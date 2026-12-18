@@ -1,0 +1,84 @@
+"""Environment and credential configuration loader (.env + environment variables)."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Optional
+
+DEFAULT_ARK_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
+
+
+def _strip_quotes(val: str) -> str:
+    if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+        return val[1:-1]
+    return val
+
+
+def load_dotenv_if_present(search_dir: Optional[Path] = None) -> Optional[Path]:
+    """Load key=value pairs from .env without overriding already-set shell env vars."""
+    candidates: list[Path] = []
+    if search_dir is not None:
+        candidates.append(search_dir / ".env")
+    candidates.append(Path.cwd() / ".env")
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    candidates.append(repo_root / ".env")
+
+    seen: set[Path] = set()
+    for path in candidates:
+        resolved = path.resolve()
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        if not resolved.is_file():
+            continue
+        for raw_line in resolved.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("export "):
+                line = line[len("export ") :].strip()
+            if "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            key = key.strip()
+            value = value.strip()
+            if value and value[0] in ('"', "'"):
+                quote_char = value[0]
+                end_idx = value.find(quote_char, 1)
+                if end_idx != -1:
+                    value = value[1:end_idx]
+            else:
+                if " #" in value:
+                    value = value.split(" #", 1)[0].strip()
+                value = _strip_quotes(value)
+            if key:
+                os.environ.setdefault(key, value)
+        return resolved
+    return None
+
+
+def get_ark_api_key() -> Optional[str]:
+    """Return Volcengine Ark API key from ARK_API_KEY or VOLC_ARK_API_KEY."""
+    for name in ("ARK_API_KEY", "VOLC_ARK_API_KEY"):
+        val = os.environ.get(name, "").strip()
+        if val:
+            return val
+    return None
+
+
+def get_ark_base_url() -> str:
+    """Return Volcengine Ark v3 base URL."""
+    val = os.environ.get("ARK_BASE_URL", "").strip()
+    return val.rstrip("/") if val else DEFAULT_ARK_BASE_URL
+
+
+def get_tos_config() -> Optional[dict[str, str]]:
+    """Return Volcengine TOS S3-compatible upload credentials if fully configured."""
+    bucket = os.environ.get("VOLC_TOS_BUCKET", "").strip()
+    ak = os.environ.get("VOLC_ACCESS_KEY", "").strip()
+    sk = os.environ.get("VOLC_SECRET_KEY", "").strip()
+    region = os.environ.get("VOLC_TOS_REGION", "cn-beijing").strip() or "cn-beijing"
+    if bucket and ak and sk:
+        return {"bucket": bucket, "access_key": ak, "secret_key": sk, "region": region}
+    return None

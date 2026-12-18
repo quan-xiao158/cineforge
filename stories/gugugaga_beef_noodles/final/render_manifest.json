@@ -1,0 +1,178 @@
+{
+  "story_id": "gugugaga_beef_noodles",
+  "title": "一碗红烧牛肉面的“大案”",
+  "final_video": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/final/gugugaga_beef_noodles_final.mp4",
+  "final_probe": {
+    "duration": 22.592,
+    "width": 1344,
+    "height": 768,
+    "nb_frames": 542,
+    "has_audio": true
+  },
+  "review_report": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/review/review_report.json",
+  "review_flagged_count": 0,
+  "shots": [
+    {
+      "id": "shot_01",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_01.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_02",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_02.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_03",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_03.mp4",
+      "rendered": true,
+      "sha256": "0ff981850a7de920e007f3ea33dc8a7e3028f7d89f3f22c98876811f2e689e88",
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/review/shot_03_contact.png",
+      "auto_flags": [],
+      "backend": "colab_h3",
+      "model": "MiniMax-H3 (int8)",
+      "gpu": "NVIDIA L4"
+    },
+    {
+      "id": "shot_04",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_04.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_05",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_05.mp4",
+      "rendered": true,
+      "sha256": "e3dfb344b4b37cc46d6dddf18150d45c4fe0bc80bcded34ac06fad5610eb96ca",
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/review/shot_05_contact.png",
+      "auto_flags": [],
+      "backend": "colab_h3",
+      "model": "MiniMax-H3 (int8)",
+      "gpu": "NVIDIA L4"
+    },
+    {
+      "id": "shot_06",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_06.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_07",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_07.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_08",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_08.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_09",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_09.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_10",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_10.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_11",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_11.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_12",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_12.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_13",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_13.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_14",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_14.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_15",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_15.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_16",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_16.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_17",
+      "mode": "fl2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_17.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_18",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_18.mp4",
+      "rendered": true,
+      "sha256": "e65689c0ac27da7203a2799704377a76636c35ad1e854c4cea6805e25a2fd9ea",
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/review/shot_18_contact.png",
+      "auto_flags": [],
+      "backend": "colab_h3",
+      "model": "MiniMax-H3 (int8)",
+      "gpu": "NVIDIA L4"
+    },
+    {
+      "id": "shot_19",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_19.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_20",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_20.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_21",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_21.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_22",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_22.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_23",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_23.mp4",
+      "rendered": false
+    },
+    {
+      "id": "shot_24",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_beef_noodles/renders/shot_24.mp4",
+      "rendered": false
+    }
+  ]
+}

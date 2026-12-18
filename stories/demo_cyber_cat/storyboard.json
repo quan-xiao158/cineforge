@@ -1,0 +1,98 @@
+{
+  "story_id": "demo_cyber_cat",
+  "title": "Rainy Neon Rooftop Escape",
+  "aspect": "16:9",
+  "fps": 24,
+  "quant": "auto",
+  "turbo": false,
+  "cast": [
+    {
+      "id": "cat_pilot",
+      "name": "Cyber Tabby Cat",
+      "identity_anchor": "Compact orange tabby cat with crisp forehead stripes, amber eyes, and confident expressive posture.",
+      "wardrobe_lock": "Brass aviator goggles strapped on forehead/eyes and a dark buckled leather chest harness.",
+      "ref_images": [
+        "assets/characters/cat_pilot.png"
+      ],
+      "must_match_phrases": [
+        "orange tabby",
+        "goggles"
+      ]
+    }
+  ],
+  "locations": [
+    {
+      "id": "neon_rooftop",
+      "name": "Rainy Neon Rooftop",
+      "spatial_layout": "Wet dark concrete rooftop with steaming metal vents foreground-left, rooftop ledge leading right, and glowing holographic billboards across the misty skyline.",
+      "lighting_lock": "Night rain reflections lit by cool cyan left key and magenta rim neon glow.",
+      "ref_images": [
+        "assets/scenes/neon_rooftop.png"
+      ],
+      "must_match_phrases": [
+        "rooftop",
+        "neon"
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "id": "shot_01",
+      "mode": "fl2va",
+      "duration_sec": 5.0,
+      "characters": [
+        "cat_pilot"
+      ],
+      "location": "neon_rooftop",
+      "continuity_note": "Cat stays crouched by the steaming vent facing screen-right, shifts weight forward at 5s without leaping yet.",
+      "first_frame": "keyframes/shot_01_first.png",
+      "last_frame": null,
+      "chain_from_previous": false,
+      "seed": 1001,
+      "prompt": "integrated_multimodal_description: [Shot 1] The scene begins from <Picture 1> on a rain-slicked neon rooftop at night. An orange tabby cat wearing brass aviator goggles and a dark leather harness crouches by a steaming metal vent, glancing back over its shoulder toward the camera as rain streaks through cyan and magenta neon reflections. The camera pushes in slowly to a medium close-up while the cat shifts its weight forward, ready to sprint.\n\noverall_soundscape: Steady night rain hitting sheet metal, soft steam hiss from the rooftop vent, and distant city hum.\n\nnon_diegetic_music: Low pulsing cyberpunk synth bass building quiet anticipation."
+    },
+    {
+      "id": "shot_02",
+      "mode": "fl2va",
+      "duration_sec": 5.0,
+      "characters": [
+        "cat_pilot"
+      ],
+      "location": "neon_rooftop",
+      "continuity_note": "Starts directly from shot_01 end pose, leaps across the billboard gap screen-left to screen-right, holds mid-air stretch at tail.",
+      "chain_from_previous": true,
+      "seed": 1002,
+      "prompt": "integrated_multimodal_description: [Shot 1] Continuing directly from <Picture 1>, the orange tabby cat wearing brass aviator goggles and a dark leather harness bursts into a sprint along the wet rooftop ledge and leaps gracefully across a glowing holographic billboard gap. The camera tracks smoothly alongside the cat in mid-air as neon droplets scatter behind its paws.\n\noverall_soundscape: Rapid paw splashes across shallow rooftop puddles, fabric flutter, and a crisp wind whoosh during the leap.\n\nnon_diegetic_music: Energetic electronic beat kicks in with tight percussion synchronized to the jump."
+    },
+    {
+      "id": "shot_03",
+      "mode": "ref2va",
+      "duration_sec": 5.0,
+      "characters": [
+        "cat_pilot"
+      ],
+      "location": "neon_rooftop",
+      "continuity_note": "Lands cleanly from screen-left onto all fours facing camera, delivers spoken line without cutting off.",
+      "ref_images": [
+        "assets/characters/cat_pilot.png",
+        "assets/scenes/neon_rooftop.png"
+      ],
+      "ref_image_size": "match",
+      "blender_script": "blender/shot_03_scene.py",
+      "blender_depth_near": 1.0,
+      "blender_depth_far": 22.0,
+      "control_video": "previs/shot_03_depth.mp4",
+      "control_strength": 0.8,
+      "control_start_percent": 0.0,
+      "control_end_percent": 0.85,
+      "guides": [
+        {
+          "image": "assets/scenes/neon_rooftop.png",
+          "frame_idx": -1
+        }
+      ],
+      "seed": 1003,
+      "prompt": "subject_definitions:\n<Subject 1> is the orange tabby cat pilot from <Picture 1>, wearing brass aviator goggles and a dark leather harness.\n<Picture 2> is the rainy neon-lit rooftop skyline environment.\n\nsummary:\n[reference generation] <Subject 1> lands confidently on the wet rooftop from <Picture 2>, looks straight into the lens, and speaks a short line before the camera holds on the neon skyline.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - orange tabby fur markings, brass aviator goggles, and dark harness match <Picture 1>.\n<Picture 2> (environment in [Shot 1]): fully_preserved - rain-slicked concrete, neon signage, and misty towers match <Picture 2>.\n\ndetailed_description:\n[Shot 1] Medium eye-level shot on the wet rooftop of <Picture 2>. <Subject 1> lands softly on all fours, splashes a thin puddle, raises its head toward the camera with a confident grin, and says clearly in Chinese: <d>出发吧！</d> The camera pulls back slightly as rain continues to shimmer under cyan and magenta neon signs.\n\noverall_soundscape: Soft thud of paws landing on wet concrete, light rain patter, and clear spoken voice.\n\nnon_diegetic_music: Uplifting synth chord resolving cleanly at the end of the shot."
+    }
+  ]
+}
