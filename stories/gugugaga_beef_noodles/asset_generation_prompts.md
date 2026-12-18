@@ -214,3 +214,29 @@
   - `police_gate_bluehour.png`、`police_duty_room.png`、`school_office_blinds.png`
 - **年代核心道具（3 张，直接文生图即可 → `stories/gugugaga_beef_noodles/assets/props/`）**：
   - `prop_red_thermos.png`、`prop_beef_noodles.png`、`prop_feather_duster.png`
+
+---
+
+## 五、 33 镜导演精剪版·防串色增补素材（已全部归档就位 · 4 张）
+
+> 以下 4 张增补高清图（`2688x1512`）已归档至 `assets/scenes/` 与 `assets/props/` 并正式接入 `storyboard.json`：
+
+### 1. 【推荐新增 #1】幼儿园办公室门外·阳光水磨石走廊空镜（供 `shot_15, 20, 21` 使用）
+- **保存路径**：`assets/scenes/school_corridor_sunlit.png`（建议以 `assets/scenes/school_office_blinds.png` 作为材质与年代风格垫图，16:9 无人空镜）
+- **English Prompt**:
+  > Empty 1998 Chinese small-town kindergarten indoor corridor outside the principal's office, 16:9 wide architectural still, no people. Speckled gray-white terrazzo stone floor, dark-green painted lower wall wainscoting with subtle age wear and off-white plaster upper wall matching the reference image. On the right wall stands the closed weathered reddish-brown wooden office door with a frosted upper glass pane and vintage brass latch. On the left corridor wall, tall wooden windows fitted with beige venetian blinds cast crisp parallel golden-amber afternoon sunbeams and shadow stripes across the terrazzo floor with floating dust motes. Authentic 1998 Kodak 250D 35mm film photography, natural practical daylight, subtle film grain, no watermark.
+
+### 2. 【推荐新增 #2】城南派出所门口·晴朗午后暖阳版空镜（供 `shot_12` 昼夜跳切蒙太奇使用）
+- **保存路径**：`assets/scenes/police_gate_sunny.png`（务必以 `assets/scenes/police_gate_bluehour.png` 图生图保持建筑 100% 一致，16:9 无人空镜）
+- **English Prompt**:
+  > Exact same 1998 Chinese neighborhood police station entrance from the reference image—identical three concrete steps, metal handrails, dark wood-framed clear glass double doors half-open, blue "光明路 24号" plate, vertical "公安派出所" sign (unlit in daytime), and parked vintage black bicycle—transposed to bright, warm golden late-afternoon sunlight on a clear 1998 day, no people. Slanting warm afternoon sun casts crisp natural tree-branch shadows across the white exterior wall and concrete steps, clear pale-blue afternoon sky, natural shaded interior visible through the open glass door. Authentic 1998 Kodak 250D 35mm film still, organic film grain, no watermark.
+
+### 3. 【可选新增 #3】家用瓷碗“煎荷包蛋+青菜升级版红烧牛肉面”（供 `shot_32` 餐桌大结局使用）
+- **保存路径**：`assets/props/prop_home_egg_noodles.png`（16:9 浅暖灰背景道具图）
+- **English Prompt**:
+  > 1990s Chinese home-cooked bowl of instant braised beef noodles served in a vintage white porcelain bowl with a subtle traditional floral rim, isolated on a clean neutral warm-gray studio backdrop, 16:9. Rich amber-red beef broth, curly wheat noodles, tender braised beef cubes, lovingly topped with one golden crispy-edged sunny-side-up fried egg and two fresh blanched green bok-choy stalks, delicate wisps of white steam rising, a pair of home bamboo chopsticks resting beside the bowl. Authentic 35mm film prop reference, natural food texture, no watermark.
+
+### 4. 【可选新增 #4】家用素白瓷碗“清汤青菜豆腐”（供 `shot_05` 与 `shot_32` 形成首尾镜像对比）
+- **保存路径**：`assets/props/prop_veggie_soup.png`（16:9 浅暖灰背景道具图）
+- **English Prompt**:
+  > Modest 1990s Chinese household white porcelain bowl filled with plain clear vegetable soup containing a few pieces of green bok-choy and plain white tofu cubes in clear light broth, a pair of plain wooden chopsticks resting beside it, isolated on a clean neutral warm-gray studio backdrop, 16:9. Thin subtle steam, authentic 35mm film prop reference, unretouched realistic food texture, no watermark.
