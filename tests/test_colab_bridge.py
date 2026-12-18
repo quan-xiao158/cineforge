@@ -1,0 +1,206 @@
+"""Unit tests for Colab Web UI session adoption, post-503 rescue, and full server cleanup."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from unittest.mock import patch
+
+from colab_cli.client import (
+    Accelerator,
+    AssignmentVariant,
+    ListedAssignment,
+    RuntimeProxyInfo,
+    Shape,
+)
+from colab_cli.state import SessionState, StateStore
+
+from h3studio import colab_bridge
+
+
+def _make_assignment(
+    *,
+    endpoint: str,
+    accelerator: Accelerator,
+    shape: Shape = Shape.STANDARD,
+    token: str = "proxy-tok-123",
+    url: str = "https://example-colab-runtime.googleusercontent.com",
+) -> ListedAssignment:
+    return ListedAssignment(
+        accelerator=accelerator,
+        endpoint=endpoint,
+        variant=AssignmentVariant.GPU,
+        machineShape=shape,
+        runtimeProxyInfo=RuntimeProxyInfo(
+            token=token,
+            tokenExpiresInSeconds=3600,
+            url=url,
+        ),
+    )
+
+
+def test_adopt_matching_browser_session_filters_gpu_and_shape(tmp_path: Path) -> None:
+    store = StateStore(str(tmp_path / "sessions.json"))
+    attempts = [("G4", False), ("H100", False), ("A100", True)]
+
+    # Rejects L4 and Standard-RAM A100 when high_mem=True is required for A100
+    unwanted = [
+        _make_assignment(endpoint="gpu-l4-s-111", accelerator=Accelerator.L4, shape=Shape.STANDARD),
+        _make_assignment(endpoint="gpu-a100-s-222", accelerator=Accelerator.A100, shape=Shape.STANDARD),
+    ]
+    assert (
+        colab_bridge._adopt_matching_server_assignment(
+            "h3-studio", attempts, assignments=unwanted, store=store
+        )
+        is None
+    )
+    assert store.get("h3-studio") is None
+
+    # Adopts Web UI A100 High-RAM `[?]` assignment immediately
+    web_a100_hm = _make_assignment(
+        endpoint="gpu-a100-hm-euw4a0-web999",
+        accelerator=Accelerator.A100,
+        shape=Shape.HIGH_RAM,
+        token="fresh-web-token",
+    )
+    adopted_gpu = colab_bridge._adopt_matching_server_assignment(
+        "h3-studio", attempts, assignments=[*unwanted, web_a100_hm], store=store
+    )
+    assert adopted_gpu == "A100"
+    saved = store.get("h3-studio")
+    assert saved is not None
+    assert saved.endpoint == "gpu-a100-hm-euw4a0-web999"
+    assert saved.token == "fresh-web-token"
+    assert saved.accelerator == "A100"
+    assert saved.machine_shape == "HIGH_RAM"
+
+
+def test_adopt_preserves_kernel_id_when_same_endpoint(tmp_path: Path) -> None:
+    store = StateStore(str(tmp_path / "sessions.json"))
+    store.add(
+        SessionState(
+            name="h3-studio",
+            token="old-token",
+            url="https://old.url",
+            endpoint="gpu-g4-s-same",
+            variant="GPU",
+            accelerator="G4",
+            machine_shape="STANDARD",
+            kernel_id="kern-abc",
+            session_id="sess-xyz",
+        )
+    )
+    g4_live = _make_assignment(
+        endpoint="gpu-g4-s-same",
+        accelerator=Accelerator.G4,
+        shape=Shape.STANDARD,
+        token="refreshed-token",
+        url="https://refreshed.url",
+    )
+    adopted_gpu = colab_bridge._adopt_matching_server_assignment(
+        "h3-studio", [("G4", False)], assignments=[g4_live], store=store
+    )
+    assert adopted_gpu == "G4"
+    saved = store.get("h3-studio")
+    assert saved is not None
+    assert saved.token == "refreshed-token"
+    assert saved.kernel_id == "kern-abc"
+    assert saved.session_id == "sess-xyz"
+
+
+def test_ensure_session_adopts_web_session_without_calling_colab_new(tmp_path: Path) -> None:
+    store = StateStore(str(tmp_path / "sessions.json"))
+    web_h100 = _make_assignment(
+        endpoint="gpu-h100-s-web777",
+        accelerator=Accelerator.H100,
+        shape=Shape.STANDARD,
+    )
+
+    with (
+        patch.object(
+            colab_bridge,
+            "check_auth_nonblocking",
+            return_value={"authenticated": True, "reason": "ok", "sessions_raw": ""},
+        ),
+        patch.object(colab_bridge, "_fetch_server_assignments", return_value=[web_h100]),
+        patch("colab_cli.common.state._store", store),
+        patch.object(colab_bridge, "_run_colab") as mock_run_colab,
+    ):
+        allocated = colab_bridge.ensure_session("h3-studio", gpu="G4", high_mem=True)
+
+    assert allocated == "H100"
+    mock_run_colab.assert_not_called()
+    assert store.get("h3-studio") is not None
+    assert store.get("h3-studio").endpoint == "gpu-h100-s-web777"
+
+
+def test_ensure_session_rescues_orphan_after_http_503(tmp_path: Path) -> None:
+    store = StateStore(str(tmp_path / "sessions.json"))
+    orphan_g4 = _make_assignment(
+        endpoint="gpu-g4-s-behind503",
+        accelerator=Accelerator.G4,
+        shape=Shape.STANDARD,
+    )
+
+    # First check before `colab new`: empty. Second check right after `colab new` 503: orphan G4 is live!
+    fetch_calls = [[], [orphan_g4]]
+
+    with (
+        patch.object(
+            colab_bridge,
+            "check_auth_nonblocking",
+            return_value={"authenticated": True, "reason": "ok", "sessions_raw": ""},
+        ),
+        patch.object(
+            colab_bridge,
+            "_fetch_server_assignments",
+            side_effect=lambda: fetch_calls.pop(0),
+        ),
+        patch("colab_cli.common.state._store", store),
+        patch.object(
+            colab_bridge,
+            "_run_colab",
+            return_value=subprocess.CompletedProcess(
+                args=["colab", "new"],
+                returncode=1,
+                stdout="",
+                stderr="[colab] Backend returned HTTP 503 while allocating G4.",
+            ),
+        ) as mock_run_colab,
+    ):
+        allocated = colab_bridge.ensure_session("h3-studio", gpu="G4", high_mem=True)
+
+    assert allocated == "G4"
+    assert mock_run_colab.call_count == 1
+    assert store.get("h3-studio") is not None
+    assert store.get("h3-studio").endpoint == "gpu-g4-s-behind503"
+
+
+def test_stop_all_sessions_unassigns_untracked_web_endpoints() -> None:
+    untracked_web = _make_assignment(
+        endpoint="gpu-a100-hm-untracked",
+        accelerator=Accelerator.A100,
+        shape=Shape.HIGH_RAM,
+    )
+    calls: list[list[str]] = []
+
+    def fake_run_colab(args: list[str], **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(
+            args=args, returncode=0, stdout="[colab] OK", stderr=""
+        )
+
+    with (
+        patch.object(
+            colab_bridge,
+            "check_auth_nonblocking",
+            return_value={"authenticated": True, "reason": "ok", "sessions_raw": ""},
+        ),
+        patch.object(colab_bridge, "_fetch_server_assignments", return_value=[untracked_web]),
+        patch.object(colab_bridge, "_run_colab", side_effect=fake_run_colab),
+    ):
+        out = colab_bridge.stop_all_sessions()
+
+    assert ["stop", "--all"] in calls
+    assert ["stop", "-s", "gpu-a100-hm-untracked"] in calls
+    assert "gpu-a100-hm-untracked" in out
