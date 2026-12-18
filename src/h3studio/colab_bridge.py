@@ -59,10 +59,15 @@ def _run_colab(
     *,
     timeout: int = 120,
     interactive: bool = False,
+    env_override: Optional[dict[str, str]] = None,
 ) -> subprocess.CompletedProcess[str]:
     cmd = [resolve_colab_bin(), *args]
+    env = None
+    if env_override:
+        env = os.environ.copy()
+        env.update(env_override)
     if interactive:
-        return subprocess.run(cmd, check=False, text=True)
+        return subprocess.run(cmd, check=False, text=True, env=env)
     return subprocess.run(
         cmd,
         stdin=subprocess.DEVNULL,
@@ -70,6 +75,7 @@ def _run_colab(
         text=True,
         timeout=timeout,
         check=False,
+        env=env,
     )
 
 
@@ -132,25 +138,79 @@ def _session_exists_in_local_state(session_name: str) -> bool:
     return False
 
 
+def _fetch_server_assignments() -> list[Any]:
+    """Query live server-side assignments via colab_cli without interactive auth."""
+    from colab_cli.common import state as colab_state
+
+    colab_state._sessions = None
+    return list(colab_state.client.list_assignments())
+
+
+def _adopt_matching_server_assignment(
+    session_name: str,
+    attempts: list[tuple[str, bool]],
+    *,
+    assignments: Optional[list[Any]] = None,
+    store: Optional[Any] = None,
+) -> Optional[str]:
+    """Adopt an active server-side Colab runtime (including Web UI `[?]` sessions) matching attempts."""
+    from colab_cli.common import state as colab_state
+    from colab_cli.state import SessionState
+
+    live_assignments = assignments if assignments is not None else _fetch_server_assignments()
+    if not live_assignments:
+        return None
+
+    target_store = store if store is not None else colab_state.store
+    existing_local = target_store.get(session_name)
+
+    for want_gpu, want_high_mem in attempts:
+        for a in live_assignments:
+            acc = a.accelerator.value.upper()
+            shape_name = a.machine_shape.name.upper()
+            if acc != want_gpu:
+                continue
+            if want_high_mem and shape_name != "HIGH_RAM":
+                continue
+
+            preserve_kernel = existing_local is not None and existing_local.endpoint == a.endpoint
+            adopted = SessionState(
+                name=session_name,
+                token=a.runtime_proxy_info.token,
+                url=a.runtime_proxy_info.url,
+                endpoint=a.endpoint,
+                token_expires_at=a.runtime_proxy_info.expires_at(),
+                variant=a.variant.name,
+                accelerator=a.accelerator.value,
+                machine_shape=a.machine_shape.name,
+                kernel_id=existing_local.kernel_id if preserve_kernel else None,
+                session_id=existing_local.session_id if preserve_kernel else None,
+            )
+            target_store.add(adopted)
+            print(
+                f"[colab_bridge] Adopted active Colab runtime '{a.endpoint}' "
+                f"({acc}, {shape_name}) as session '{session_name}'.",
+                file=sys.stderr,
+                flush=True,
+            )
+            return acc
+
+    return None
+
+
 def ensure_session(
     session_name: str,
     *,
     gpu: str = "G4",
     high_mem: bool = True,
-    fallback_gpus: tuple[str, ...] = ("A100", "H100", "L4"),
+    fallback_gpus: tuple[str, ...] = ("H100", "A100"),
 ) -> str:
-    """Ensure a named Colab GPU session exists, returning the allocated GPU type."""
+    """Ensure a named Colab GPU session exists, adopting active Web UI runtimes or allocating via CLI."""
     auth = check_auth_nonblocking()
     if not auth["authenticated"]:
         raise ColabAuthRequiredError(
             f"Colab authentication required ({auth['reason']}). Run `uv run cineforge login` in your terminal."
         )
-
-    # Refresh local session state via `colab sessions`, then check if session_name is already active.
-    if session_name in auth["sessions_raw"] or _session_exists_in_local_state(session_name):
-        st = _run_colab(["status", "-s", session_name], timeout=30)
-        if st.returncode == 0:
-            return f"existing ({gpu})"
 
     candidates: list[str] = []
     for g in (gpu.upper(), *(fg.upper() for fg in fallback_gpus)):
@@ -159,9 +219,36 @@ def ensure_session(
 
     SINGLE_SHAPE_GPUS = frozenset({"G4", "H100", "L4"})
 
+    attempts: list[tuple[str, bool]] = [
+        (candidate, bool(high_mem and candidate not in SINGLE_SHAPE_GPUS))
+        for candidate in candidates
+    ]
+
+    # 1. Zero-wait adoption of any matching active GPU runtime on the account (including Colab Web UI `[?]` sessions).
+    try:
+        adopted_gpu = _adopt_matching_server_assignment(session_name, attempts)
+        if adopted_gpu:
+            return adopted_gpu
+    except Exception as exc:
+        print(
+            f"[colab_bridge] Note: could not inspect active server assignments ({exc}); falling back to CLI.",
+            file=sys.stderr,
+            flush=True,
+        )
+        if session_name in auth["sessions_raw"] or _session_exists_in_local_state(session_name):
+            st = _run_colab(["status", "-s", session_name], timeout=30)
+            if st.returncode == 0:
+                return f"existing ({gpu})"
+
+    # 2. Keep colab-cli's post-503 same-notebook_hash GET reconciliation enabled with fast backoff.
+    assign_env = {
+        "COLAB_CLI_ASSIGN_RETRIES": "2",
+        "COLAB_CLI_RETRY_BACKOFF": "5",
+        "COLAB_CLI_REQUEST_TIMEOUT": "60",
+    }
+
     errors: list[str] = []
-    for candidate in candidates:
-        use_high_mem = bool(high_mem and candidate not in SINGLE_SHAPE_GPUS)
+    for candidate, use_high_mem in attempts:
         args = ["new", "-s", session_name, "--gpu", candidate]
         if use_high_mem:
             args.append("--high-mem")
@@ -170,22 +257,48 @@ def ensure_session(
             file=sys.stderr,
             flush=True,
         )
+        timed_out = False
+        res: Optional[subprocess.CompletedProcess[str]] = None
         try:
-            res = _run_colab(args, timeout=120)
+            res = _run_colab(args, timeout=150, env_override=assign_env)
         except subprocess.TimeoutExpired:
-            msg = "timed out after 120s"
-            print(f"[colab_bridge] {candidate} failed: {msg}", file=sys.stderr, flush=True)
-            errors.append(f"{candidate}: {msg}")
+            timed_out = True
+
+        if res is not None and res.returncode == 0:
+            return candidate
+
+        # Rescue any runtime that finished allocating on Google's backend behind a ~30.3s HTTP 503 gateway timeout.
+        try:
+            rescued_gpu = _adopt_matching_server_assignment(
+                session_name, [(candidate, use_high_mem)]
+            )
+            if rescued_gpu:
+                return rescued_gpu
+        except Exception:
+            pass
+
+        if timed_out:
+            msg = "timed out after 150s"
+            print(
+                f"[colab_bridge] {candidate} (high_mem={use_high_mem}) failed: {msg}",
+                file=sys.stderr,
+                flush=True,
+            )
+            errors.append(f"{candidate} (high_mem={use_high_mem}): {msg}")
             try:
                 _run_colab(["stop", "-s", session_name], timeout=30)
             except Exception:
                 pass
             continue
-        if res.returncode == 0:
-            return candidate
+
+        assert res is not None
         detail = (res.stderr or res.stdout).strip()
-        print(f"[colab_bridge] {candidate} failed (exit={res.returncode}): {detail}", file=sys.stderr, flush=True)
-        errors.append(f"{candidate}: {detail}")
+        print(
+            f"[colab_bridge] {candidate} (high_mem={use_high_mem}) failed (exit={res.returncode}): {detail}",
+            file=sys.stderr,
+            flush=True,
+        )
+        errors.append(f"{candidate} (high_mem={use_high_mem}): {detail}")
 
     raise ColabCommandError(
         "Failed to provision any Colab GPU runtime:\n" + "\n".join(f"  - {e}" for e in errors)
@@ -249,16 +362,37 @@ def stop_session(session_name: str) -> None:
 
 
 def stop_all_sessions() -> str:
-    """Terminate all active Colab sessions on this account."""
+    """Terminate all active Colab sessions on this account (including untracked `[?]` web/orphan sessions)."""
     auth = check_auth_nonblocking()
     if not auth["authenticated"]:
         raise ColabAuthRequiredError(
             f"Colab authentication required ({auth['reason']}). Run `uv run cineforge login` in your terminal."
         )
+    outputs: list[str] = []
     res = _run_colab(["stop", "--all"], timeout=60)
     if res.returncode != 0:
         raise ColabCommandError(f"Failed to stop all sessions: {res.stderr or res.stdout}")
-    return (res.stdout or res.stderr).strip()
+    first_out = (res.stdout or res.stderr).strip()
+    if first_out:
+        outputs.append(first_out)
+
+    # `colab stop --all` only stops locally-tracked sessions; explicitly unassign any remaining server endpoints.
+    try:
+        remaining = _fetch_server_assignments()
+    except Exception as exc:
+        outputs.append(f"[colab_bridge warning] Could not list remaining server assignments: {exc}")
+        remaining = []
+
+    for a in remaining:
+        ep_res = _run_colab(["stop", "-s", a.endpoint], timeout=60)
+        if ep_res.returncode != 0:
+            detail = (ep_res.stderr or ep_res.stdout).strip()
+            if "not found" not in detail.lower() and "no active" not in detail.lower():
+                raise ColabCommandError(f"Failed to stop server assignment '{a.endpoint}': {detail}")
+        else:
+            outputs.append(f"Stopped untracked server assignment '{a.endpoint}' ({a.accelerator.value}).")
+
+    return "\n".join(outputs).strip()
 
 
 @dataclass
