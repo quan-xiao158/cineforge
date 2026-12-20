@@ -1,53 +1,64 @@
-# CineForge（影铸）— Antigravity (`agy`) 操作守则
+# CineForge（影铸）— Antigravity (`agy`) 操作守则与标准制片工作流
 
-本项目专供 Antigravity (`agy`) 自动化执行“故事创意 + 素材 → 本地 Blender 3D 预演（可选） → 多镜头分镜 → 双引擎云端生成视频（火山方舟 Seedance/Seedream API 或 Google Colab GPU MiniMax-H3） → 本地拼接成片”。
+本项目专供 Antigravity (`agy`) 执行“故事创意讨论 → 定制生图提示词手册 → 素材逐像素质检归档 → 本地 Blender 3D 预演（可选） → 多镜头防穿帮精修分镜与人工终审 → 双引擎云端生成视频（Google Colab GPU MiniMax-H3 或火山方舟 Seedance/Seedream API） → 视觉质检与母带/高能开场切片交付”。
 
-## 核心工作流（收到用户的故事与素材后必须严格遵守）
+---
 
-1. **初始化与素材盘点**：
-   - 使用 `uv run cineforge init <story_id> --title "<故事标题>"` 创建 `stories/<story_id>/`。
-   - 将用户提供的人物图、场景图、参考图整理进 `stories/<story_id>/assets/` 或 `stories/<story_id>/keyframes/`。
-   - **必须使用 `read_file` 实际查看每一张用户提供的图片**，提取准确的外貌、服装、配色、光线与场景特征，严禁凭空猜测图片内容。
-   - 在 `storyboard.json` 顶层先固化 `cast`（角色身份/服装/参考图/必含锚点词契约）与 `locations`（空间布局/光影锁/参考图契约），再逐镜引用 `characters`、`location` 与 `continuity_note`。
+## 标准八步制片工作流（收到新短剧/故事需求后必须严格按序推进）
 
-2. **阅读项目内剧本方法论、导演、3D 预演、火山方舟与提示词技能**：
-   - 在构思剧本、编写生图手册与组装分镜前，**必须先阅读 `.agents/skills/h3-screenplay-methodology/SKILL.md` 与 `.agents/skills/h3-story-director/SKILL.md`**；若使用 `colab_h3` 后端，阅读 `.agents/skills/h3-prompt-writing/SKILL.md`；若使用 `volcengine`（Seedance / Seedream）后端，阅读 `.agents/skills/volcengine-ark-video/SKILL.md`。
-   - **生图手册先行与真实道具垫图默认规则**：当需要新增角色/场景/道具图时，默认先参照既定模板编写 `stories/<story_id>/asset_generation_prompts.md`（多季/多套角色三视图统一用 `16:9` 横版五格接力垫图锁脸锁头身比，并按季节/服装拆分为独立 `cast` ID 防串服；同空间多时段空镜用“母版基准图”图生图锁死机位透视；多机位室内保持无人，单镜群像大场面采用“含主角首帧锚点 `frame_idx: 0`”防身高比例被成人带偏；涉及真实查分网页、EMS 快递封套、录取通知书等高敏文字道具一律采用真实参考图 1:1 质感重绘 + `guides` 锁帧）。
-   - 如果故事需要精确的 3D 运镜、空间走位或 3D 建模参考：先阅读 `.agents/skills/blender-previs-builder/SKILL.md`，用 `import h3previs as hp` 在 `stories/<story_id>/blender/` 编写无界面 Blender 5.2.1 场景脚本，运行 `uv run cineforge previs stories/<story_id>/storyboard.json` 生成本地 `previs/<shot_id>_shaded.mp4`、`previs/<shot_id>_depth.mp4` 和 `previs/<shot_id>_contact.png`，并用 `read_file` 目视确认三帧拼接图无误后再上云。
-   - 如果需要专门的 2D 首帧/尾帧而用户未提供：可使用内置 `image-generator` 子智能体或 `uv run cineforge generate-keyframe --provider auto`（已配 `ARK_API_KEY` 时自动用即梦 Seedream）生成关键帧保存到 `stories/<story_id>/keyframes/`，或使用 `chain_from_previous: true` 让下一镜头自动衔接上一镜头的最后一帧，或采用 `ref2va` 多图参考模式。
+### 1. 第一步：故事创意讨论与总体方案定调（先聊透再动手）
+- **盘点既有 IP 资产与必读技能**：先检索仓库内可复用的角色与声音母带（如咕咕嘎嘎实拍清洗人脸垫图 `gugugaga_ref_01_finger.png` / `gugugaga_ref_02_thinking.png`、固定暖萌童声参考 `gugugaga_voice_warm_ref.mp4`、通用片尾等），并阅读 `.agents/skills/h3-screenplay-methodology/SKILL.md` 与 `.agents/skills/h3-story-director/SKILL.md`（`colab_h3` 必读 `.agents/skills/h3-prompt-writing/SKILL.md`；`volcengine` 必读 `.agents/skills/volcengine-ark-video/SKILL.md`）。
+- **与用户对齐核心创作设定**：通过对话确认**画幅比例**（`9:16` 竖屏或 `16:9` 横屏）、**整体影调氛围**（如全程温暖治愈 35mm 胶片调）、**幕次与镜头体量方案**（提供 2–3 套不同节奏/镜头数的方案供用户选择）、**角色随季节/剧情的换装需求**、**是否需要片头黄金高能冷开场（Cold-Open Hook）**以及**最终交付边界**（如交付无配乐纯净同期声母带供《剪映》后期配乐，或本地 FFmpeg 混音压字幕）。
+- 在用户拍板故事方案与总体规格前，不提前进入大规模分镜代码构建或云端调用。
 
-3. **编写分镜、连续动作与衔接规范、七维防穿帮强制自审与本地静态校验**：
-   - **分镜切分与片段衔接铁律（连续动作不拆分 · 镜头转换才分镜 · 动接动/态接态咬合）**：
-     - **连续动作禁拆**：同一机位、同一景别下连续一气呵成的动作（在 MiniMax-H3 `4–15s` 单镜时长甜区内，或仅需平滑推拉摇移即可完成的连续表演）**必须合并在同一个视频镜头内一次生成**，严禁人为劈成两段独立视频生成导致接缝跳帧！
-     - **有镜头转换才分两个视频**：仅在发生**明确的机位角度切换（如全景切正反打特写）、景别跳切（如桌面微距切人物怼脸）、或时空/场景转换**时，才拆分为独立视频片段生成。
-     - **相邻片段无缝咬合（Match-on-Action / Pose-Match）**：凡是同一时空内因机位/景别转换拆开的两个相邻镜头，上一镜的**落幅姿态/手部位置/运动方向**必须与下一镜的**起幅状态**严丝合缝（如桌面特写尾帧双手捧起通知书向上抬 → 人物近景起幅顺势将通知书贴抱入怀，严禁“上一帧物品平放桌面无人碰、下一帧突然瞬移到怀里”的断层跳切；同一空间需跨镜零跳帧续接时优先评估 `chain_from_previous: true` 或 `guides` 首尾帧锚点）。
-   - 遵循 MiniMax-H3 `BasicGuider (cfg=1)` 官方规范：**严禁在提示词中堆砌负面禁用词清单**（如 `never look at camera / without crumpling / no messy crying`，负面词在无负向分支的 `cfg=1` 下会反向污染正向编码，必须全部改写为正向物理状态描述；仅保留画外音官方固定触发句 `while his/her lips remain completely closed.`）；多格角色三视图必须在提示词中显式指明对应格位（如 `center back-view panel of <Picture 1>`）；`<d>` 标签内对白严禁使用省略号 `...` / `……` 或表情符号，仅用标准 `, . ? !`；全片默认 `non_diegetic_music: N/A` 输出 100% 纯净同期声母带；若需片头黄金高能冷开场（Cold-Open Hook），默认直接从渲染好的正片高潮片段无损截取前置并单独导出一份切片，不重复渲染浪费算力。
-   - **上云前强制七维防穿帮对账自审**：将分镜写入 `stories/<story_id>/storyboard.json` 前后，**必须逐镜对照用户实图的真实像素**完成七维自审（① 实图时钟数字/台灯开关/地面日照光条是否与剧本时段冲突；② 实图门窗初始开合状态是否与“开门/推窗”动作冲突；③ 正反打切换时桌面大型道具如笔记本电脑是否丢失；④ 画面左右侧与人物左右手入画/撤出方向是否一致；⑤ 真实道具文字如分数/通知书材质与台词语义是否 100% 一致；⑥ 首尾锚点帧手指数量与公章文字瑕疵排查及遮挡调度；⑦ 相邻镜头视线与轴线接力链闭环），并向用户如实汇报所有自审发现与修正措施。
-   - 必须依次运行：
-     ```bash
-     uv run cineforge validate stories/<story_id>/storyboard.json
-     uv run cineforge summary stories/<story_id>/storyboard.json
-     uv run cineforge render stories/<story_id>/storyboard.json --dry-run
-     ```
-     确认零错误、零警告且 ComfyUI 图与对齐头本地预编译无误。
+### 2. 第二步：初始化项目并输出《定制版视觉素材生图提示词手册》
+- 使用 `uv run cineforge init <story_id> --title "<故事标题>"` 创建 `stories/<story_id>/`，归档复用的清洗人脸垫图与固定参考音频。
+- 当需要新增角色、场景或道具图时，**默认先编写中英双语生图提示词文档 `stories/<story_id>/asset_generation_prompts.md`**（同步落盘初版分镜剧本 `screenplay_director_cut.md`），方便用户先去生图（或按用户指示调用生图工具），严格遵守四大生图工程规范：
+  1. **多套服装角色三视图接力垫图**：角色设定板统一采用 **`16:9` 横版五格构图**（正、侧、背全身 + 右侧两幅关键剧情表情特写，即使正片为 `9:16` 竖屏也保持 `16:9` 横版以获得 3 倍单人像素清晰度）；第 1 套用实拍清洗原图锁脸锁头身比，后续四季/换装款全部用“第 1 套三视图 + 实拍脸图”接力垫图；配角采用“先 `1:1` 正面定妆照锁脸 → 再垫图生全身三视图”两步法。
+  2. **同空间多时段“母版锁透视”**：同一房间跨清晨/四季/夜晚的多张场景图，必须先文生第 1 张**母版基准机位图**，其余时段一律上传母版图做图生图，100% 锁死门窗、桌椅、灯具与镜头透视零跳轴。
+  3. **多机位空镜 vs 单镜群像含主角首帧**：需跨全景、背影、正反打等多机位复用的室内场景保持 **0 人物纯空镜**；而“一图专供一镜”且含大量群演的大场面（如大学考点校门口、满座标准化考场），在 2D 生图阶段直接上传主角设定图**把主角与群演一起画入画面**作为 `ref2va + guides(frame_idx: 0)` 首帧锚点，提前锁死身高比例反差与坐姿透视，同时保留 `<Audio 1>` 音色绑定能力。
+  4. **真实证件/网页/专递道具 1:1 质感重绘**：涉及查分网页、EMS 录取通知书封套、高校录取通知书等高敏文字道具，拒绝纯文生图瞎编假卡片，统一编写基于**用户真实截图/实拍图垫图的 1:1 胶片质感重绘提示词**，并在分镜中配合 `guides` 首帧或尾帧锁字。
 
-3.5. **人工剧本终审硬门禁（未经用户明确批准严禁启动云端渲染 · 绝对红线）**：
-   - 本地 `validate` 与 `--dry-run` 通过**绝不等于获准上云渲染**！
-   - **必须先将经过防穿帮自审后的完整分镜剧本（逐镜画面调度、绑定实图、台词/独白、时长及防穿帮自审报告）清晰呈交用户审阅**，只有当用户明确回复“剧本审查通过 / 开始渲染”后，才允许执行正式的 `uv run cineforge render`！在获得该明确指令前，绝对禁止以“一气呵成执行计划”为由擅自启动 Colab GPU 或消耗云端算力。
+### 3. 第三步：用户生图逐张像素质检与无损归档
+- 用户生好素材后，**必须使用 `read_file` 逐张放大查看每一张真实图片**，提取准确的外貌、服装、配色、文字、光线与空间布局，严禁凭空猜测图片内容！
+- **逐像素质检并如实汇报**：重点核查角色头身比与手指数量（5 指 vs 6 指）、同机位场景的遗留元素（如电子钟时间、台灯亮灭、夜晚地板是否残留白天日照光条、门窗初始是关闭还是已 90° 敞开）、以及真实道具上的汉字/公章/英文是否有错漏，向用户提交清晰质检报告（区分满分通过项、建议微修项与剧本顺应实图的适配项）。
+- 确认定稿的图片统一通过 Pillow 无损归一化转存为标准 RGB `.png` 归档至 `stories/<story_id>/assets/`（防止 `.jpeg/.webp` 后缀与 `storyboard.json` 不一致）。
+- *(可选 3D 预演)*：若个别镜头需要复杂 3D 运镜或空间走位，先阅读 `.agents/skills/blender-previs-builder/SKILL.md`，在 `stories/<story_id>/blender/` 编写 `import h3previs as hp` 无界面 Blender 5.2.1 脚本，运行 `uv run cineforge previs stories/<story_id>/storyboard.json` 并用 `read_file` 核验 `previs/<shot_id>_contact.png`。
 
-4. **非阻塞检查后端授权（严禁直接触发交互式登录卡死）**：
-   - 若本次分镜包含 `volcengine` 镜头：先运行 `uv run cineforge volc-status`；若返回退出码 `2`，立刻提示用户在 `.env` 中填入 `ARK_API_KEY`。
-   - 若本次分镜包含 `colab_h3` 镜头：先运行 `uv run cineforge auth-status`；若返回退出码 `2`（未找到本地缓存的 OAuth 凭证），**立刻停下并提示用户**在本地终端运行一次 `uv run cineforge login` 完成浏览器授权，完成后再继续。
-   - **绝对禁止**在 Agent 中运行交互式 `colab auth`、`colab repl` 或不带 `-- CMD` 的 `colab ssh`。
+### 4. 第四步：精修分镜剧本、`storyboard.json` 组装与七维防穿帮强制自审
+- 在 `storyboard.json` 顶层固化 `cast`（不同季节/服装拆分为独立 `cast` ID 与 `must_match_phrases` 防串服）与 `locations`。
+- **分镜切分与片段衔接铁律（连续动作禁拆 · 镜头转换才分 · 动接动咬合）**：
+  - **连续动作禁拆**：同一机位、同一景别下连续一气呵成的动作（或同机位紧凑四季延时轮换，在 MiniMax-H3 `4–15s` 甜区内可利用原生 `[Shot 1] → [Shot 2] At MM:SS.mmm` 内部切点或平滑推拉完成）**必须合并在同一个视频镜头内一次生成**，严禁人为劈成两段独立视频导致接缝跳帧！
+  - **有镜头转换才分两个视频**：仅在明确的机位角度切换（如后方全景切前侧 45° 特写）、景别跳切（如桌面微距切人物胸上特写）或时空/场景转换时，才拆分为两个视频生成。
+  - **动接动（Match-on-Action）/ 态接态（Pose-Match）咬合**：同场景相邻切镜必须让上一镜的落幅姿态/手部运动方向与下一镜起幅严丝合缝（如桌面微距首帧定格通知书 2 秒后双手托角向上捧起 → 切人物胸上特写顺势贴抱入怀，严禁“物品平放桌面无人碰、下一帧瞬移到怀里”的断层跳切）。
+- **MiniMax-H3 官方提示词规范（`BasicGuider cfg=1`）**：
+  - **零负面禁用词清单**：H3 在 ComfyUI 中无负向分支，严禁写 `never look at camera / without crumpling / no messy crying / zero mouth movement` 等负面词（会把违禁词直接注入正向条件编码），必须全部改写为正向物理状态描述；**唯一保留**画外音 `</d>` 后的官方训练定式句 `while his/her lips remain completely closed.`。
+  - **五格角色图显式格位索引**：多面板设定图必须在提示词中指明具体面板格位（如 `center rear panel of <Picture 1>`、`fourth beaming-smile close-up panel of <Picture 1>` vs `far-right tear-glistening closed-lip smile panel of <Picture 1>`）。
+  - **对白与纯净同期声母带**：`<d>[Language] ...</d>` 内严禁使用省略号 `...` / `……` 或表情符号，仅用标准 `, . ? !`；全片默认 `non_diegetic_music: N/A` 绑定固定参考音频（`use_ref_video_audio: true`）输出 100% 纯净同期声母带。
+- **上云前强制七维防穿帮自审与本地三件套校验**：逐镜对照实图像素自审（① 时钟读数/台灯开关/地面光影条；② 门窗初始开合状态；③ 正反打大型道具如笔记本电脑存续；④ 左右手入画/撤出屏幕方向与 180° 窗户空间轴线；⑤ 道具真实字样/颜色如深蓝字 vs 烫金字与台词语义一致；⑥ 首尾锁帧图瑕疵的手位/构图遮挡；⑦ 四要素 `continuity_note` 接力链），随后依次运行本地校验（完全本地执行，不占 GPU）：
+  ```bash
+  uv run cineforge validate stories/<story_id>/storyboard.json
+  uv run cineforge summary stories/<story_id>/storyboard.json
+  uv run cineforge render stories/<story_id>/storyboard.json --dry-run
+  ```
 
-5. **云端渲染与 GPU 算力安全红线（极其重要）**：
-   - 使用 `uv run cineforge render stories/<story_id>/storyboard.json` 执行渲染（自动按镜头路由到 `volcengine` API 或 `colab_h3` GPU；支持 `--backend` / `--volc-model` / `--volc-resolution` / `--turbo`）。
-   - 当全部镜头都走 `volcengine` 时不会申请 Colab GPU；当包含 `colab_h3` 镜头时，命令会在结束或异常退出时自动执行 `colab stop` 释放云端 GPU。
-   - **收尾必查**：凡是动用了 `colab_h3` 的任务，结束或中途失败后必须运行 `uv run cineforge status` 确认无残留运行中的 Colab GPU 实例；如发现有未关闭的会话，立即执行 `uv run cineforge stop --all` 避免浪费用户的计算单元（CU）。
+### 5. 第五步：人工剧本终审硬门禁（未经用户明确批准严禁启动云端渲染 · 绝对红线）
+- 本地 `validate` 与 `--dry-run` 通过**绝不等于获准启动云端渲染**！
+- **必须先将防穿帮自审报告与完整终审分镜表（逐镜时长、绑定实图、具体动作、台词/独白与切点衔接说明）清晰呈交用户审阅**，支持用户多轮微调镜头节奏与台词；**只有当用户明确批准“剧本审查通过 / 开始渲染”后**，才允许执行正式渲染命令！在此之前，绝对禁止以“顺手跑完计划”为由擅自申请 Colab GPU 或调用付费视频接口。
 
-6. **渲染后视觉质检与局部重拍闭环**：
-   - `render` 结束后会自动生成绑定 `SHA-256` 的单镜抽帧拼图（`stories/<story_id>/review/<shot_id>_contact.png`）、相邻接缝对比图（`review/seam_*.png`）和 `review/review_report.json`（也可单独运行 `uv run cineforge inspect stories/<story_id>/storyboard.json`）。
-   - **必须用 `read_file` 目视检查每一张拼图与接缝图**，结合“重拍经济学”（`Keep` / `Fix in post` / `Re-roll` 最多 2 次 / `Rewrite` 每次仅改一个变量），仅使用 `--shots shot_XX` 局部重拍问题镜头，不要盲目整片重跑。
+### 6. 第六步：非阻塞授权核验、网页实例零等待接管与算力安全红线（极其重要）
+- **非阻塞授权检查（严禁触发交互式登录卡死）**：
+  - 若包含 `volcengine` 镜头：先运行 `uv run cineforge volc-status`；退出码为 `2` 时立刻提示用户在 `.env` 中填入 `ARK_API_KEY`。
+  - 若包含 `colab_h3` 镜头：先运行 `uv run cineforge auth-status`；退出码为 `2` 时**立刻停下并提示用户**在终端运行一次 `uv run cineforge login` 完成浏览器授权。**绝对禁止**在 Agent 中运行交互式 `colab auth`、`colab repl` 或不带 `-- CMD` 的 `colab ssh`。
+- **支持网页端连接 GPU + 本地零等待接管渲染**：
+  - 支持用户先在 Colab 网页端连接好 GPU 实例（如 `G4` / `H100` / `A100`），再由本地 `uv run cineforge render` 自动识别并零等待接管该活跃实例（`Adopted active Colab runtime`），不重复开新机器。
+  - 若用户要求“自动释放且无需持续监控”，采用 `PYTHONUNBUFFERED=1` + `caffeinate -i` + `--auto-stop` + Shell `trap 'uv run cineforge stop --all' EXIT INT TERM` 双重自动释放保护脚本独立后台运行，并立即告知用户实时日志路径（`stories/<story_id>/full_render.log`）。
+- **收尾必查（防算力泄漏铁律）**：凡动用了 `colab_h3` 的任务，正常结束、人为中断或异常失败后，必须运行 `uv run cineforge status`（中断时须同步排查本地是否有残留 `colab new` 子进程）确认云端无残留运行中的 Colab GPU 实例；如发现未关闭会话，立即执行 `uv run cineforge stop --all` 避免浪费计算单元（CU）。
 
-7. **Python 环境约定**：
-   - 所有命令统一通过 `uv run ...` 执行（`pyproject.toml` 锁定 Python `>=3.12`），**禁止**使用系统自带的 `/usr/bin/python3`（3.9.6）。
+### 7. 第七步：渲染后视觉质检、局部重拍与母带/高能开场切片交付
+- `render` 结束后自动生成绑定 `SHA-256` 的单镜抽帧拼图（`stories/<story_id>/review/<shot_id>_contact.png`）、相邻接缝对比图（`review/seam_*.png`）和 `review/review_report.json`（也可单独运行 `uv run cineforge inspect stories/<story_id>/storyboard.json`）。
+- 当需要审片质检时，**必须用 `read_file` 目视检查每一张拼图与接缝图**，结合四级“重拍经济学”（`Keep` / `Fix in post` / `Re-roll` 最多 2 次 / `Rewrite` 每次仅改一个变量），仅使用 `--shots shot_XX` 局部重拍问题镜头，不要盲目整片重跑。
+- **成片与前置高能冷开场（Cold-Open Hook）交付**：按约定导出尾部带 `0.8s` 音画同步温暖淡出的纯净同期声母带；若剧本设计了片头黄金高能冷开场，直接通过本地 FFmpeg 从已渲染正片高潮片段无损截取（零额外 GPU 消耗），同时交付**独立高能 Hook 切片**与**“高能 Hook 前置 + 短黑场回溯 + 正片”完整母带**，供用户直接发布或拖入《剪映》铺设整曲 BGM。
+
+### 8. 第八步：Python 环境与工程约定
+- 所有命令统一通过 `uv run ...` 执行（`pyproject.toml` 锁定 Python `>=3.12`），**禁止**使用系统自带的 `/usr/bin/python3`（3.9.6）。
