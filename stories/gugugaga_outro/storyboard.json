@@ -1,0 +1,89 @@
+{
+  "story_id": "gugugaga_outro",
+  "title": "咕咕嘎嘎通用片尾谢幕彩蛋",
+  "aspect": "16:9",
+  "fps": 24,
+  "quant": "auto",
+  "turbo": false,
+  "backend": "colab_h3",
+  "volc_model": "seedance-2.5",
+  "volc_resolution": "720p",
+  "volc_generate_audio": true,
+  "volc_watermark": false,
+  "cast": [
+    {
+      "id": "gugugaga",
+      "name": "咕咕嘎嘎 (Gugugaga, 3.5yo Toddler)",
+      "identity_anchor": "3.5-year-old chubby Chinese toddler boy with ultra-short soft dark buzz-cut baby hair, high rounded forehead, plump milk-fat cheeks, big glossy dark-grape eyes, slightly furrowed serious eyebrows that soften into crescent-moon smiles, tiny pouty lips, and 3.5-head-tall toddler proportions with short plump hands.",
+      "wardrobe_lock": "Pale sage-green chunky crew-neck knit sweater layered under a vintage crimson-red and cream-white chevron-colorblock zip-up toddler tracksuit jacket, loose dark navy sweatpants, and clean white double-velcro toddler sneakers (no backpack).",
+      "ref_images": [
+        "assets/characters/gugugaga_home.png"
+      ],
+      "must_match_phrases": [
+        "toddler boy",
+        "red-and-white"
+      ]
+    }
+  ],
+  "locations": [
+    {
+      "id": "outro_studio",
+      "name": "Warm Oatmeal Linen Portrait Studio Backdrop & Woven Fringed Rug",
+      "spatial_layout": "Minimalist warm portrait studio featuring a wide hanging oatmeal-beige natural linen-canvas backdrop cloth with soft diagonal fabric folds and a gently pooled bottom hem, flanked at the far edges by narrow off-white plaster wall strips with low white baseboards, honey-brown aged wooden floorboards running front-to-back, and a small rectangular chunky-woven cream-oatmeal wool rug with short knotted fringe tassels placed slightly diagonally in the foreground.",
+      "lighting_lock": "Warm directional tungsten key light from upper-left casting a soft golden-peach spotlight glow across the left-center folds of the oatmeal linen canvas and the woven fringed rug, with gentle natural shadow falloff toward the right.",
+      "ref_images": [
+        "assets/scenes/outro_studio_backdrop.png"
+      ],
+      "must_match_phrases": [
+        "oatmeal",
+        "linen"
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "id": "shot_01",
+      "mode": "ref2va",
+      "duration_sec": 4.5,
+      "characters": [
+        "gugugaga"
+      ],
+      "location": "outro_studio",
+      "continuity_note": "[OUTRO #1 | Full-Body Curtain-Call Bow] Gugugaga stands slightly left-of-center on the woven cream-oatmeal fringed rug inside the upper-left warm spotlight glow (leaving clean oatmeal canvas breathing room on screen-right for optional post-production end-card graphics), bows politely with both chubby hands folded over his tummy, straightens up looking directly into the lens, thanks the brothers and sisters for watching, and closes his lips into a shy proud smile.",
+      "ref_images": [
+        "assets/characters/gugugaga_home.png",
+        "assets/scenes/outro_studio_backdrop.png"
+      ],
+      "ref_videos": [
+        "assets/audio/gugugaga_voice_warm_ref.mp4"
+      ],
+      "use_ref_video_audio": true,
+      "ref_image_size": "max",
+      "seed": 3001,
+      "steps": 30,
+      "prompt": "subject_definitions:\n<Subject 1> is the 3.5-year-old chubby Chinese toddler boy in <Picture 1>, with ultra-short soft dark buzz-cut baby hair, high rounded forehead, plump milk-fat cheeks, big glossy dark-grape eyes, and 3.5-head-tall toddler proportions, wearing a pale sage-green crew-neck knit sweater under a red-and-white chevron-colorblock zip-up tracksuit jacket, loose dark navy sweatpants, and white velcro toddler sneakers; his earnest vocal cadence weakly references <Video 1>.\n<Subject 2> is the minimalist warm portrait studio in <Picture 2>, featuring a wide hanging oatmeal-beige natural linen-canvas backdrop cloth with soft diagonal folds, honey-brown aged wooden floorboards, and a small rectangular chunky-woven cream-oatmeal wool rug with short knotted fringe tassels lit by a warm directional upper-left spotlight.\n<Audio 1> is the vocal track from <Video 1> and serves as the voice-timbre reference for <Subject 1> (S1).\n\nsummary:\n[reference generation + audio reference] Standing on the woven fringed rug of <Subject 2> inside the warm spotlight pool, <Subject 1> looks directly into the camera for a curtain-call encore, gives an earnest polite toddler bow, and thanks the audience for watching in his warm toddler voice referenced from <Audio 1>.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - the toddler boy's chubby face, buzz-cut hair, 3.5-head-tall proportions, red-and-white tracksuit jacket over sage-green sweater, dark navy sweatpants, and white velcro sneakers come strictly from <Picture 1>, discarding all clothing and background from <Video 1>.\n<Subject 2> (environment in [Shot 1]): fully_preserved - the draped oatmeal-beige linen canvas backdrop with diagonal folds, honey-brown wooden floorboards, chunky-woven cream fringed rug, and upper-left golden-peach spotlight falloff match <Picture 2>.\n<Audio 1>: reference - its warm, endearing toddler vocal timbre guides <Subject 1>'s spoken curtain-call greeting without copying the original words from <Video 1>.\n\ndetailed_description:\nShot on authentic Kodak Vision 500T (5279) tungsten 35mm color negative film using a 50mm standard prime lens at f/2.8 mounted at low toddler chest height for zero wide-angle distortion, featuring warm single-source upper-left directional tungsten key lighting with soft natural shadow falloff toward screen-right, tactile linen and wool textures, and fine organic 35mm celluloid grain.\n[Shot 1] Opening as a warm post-story curtain-call encore inside the quiet portrait studio of <Subject 2>, the camera holds a static shot in a balanced full-body medium-wide composition framing the draped oatmeal-beige linen-canvas backdrop, honey-brown wooden floorboards, and the chunky-woven cream-oatmeal fringed rug. Positioned slightly left-of-center squarely atop the woven fringed rug right inside the warm golden-peach upper-left spotlight pool—leaving uncluttered soft-lit oatmeal canvas folds on screen-right—stands <Subject 1> (S1), the 3.5-year-old chubby toddler boy in his red-and-white tracksuit jacket, dark navy sweatpants, and clean white velcro sneakers planted neatly side by side. Looking directly into the camera lens with bright glossy dark-grape eyes and adorable earnestness, <Subject 1> (S1) rests both short plump hands neatly together over his round tummy on his jacket zipper, bends forward from the waist in a polite, slightly wobbly twenty-degree toddler bow with soft fabric rustle, and rises smoothly back upright onto balanced sneakers. Gazing straight into the lens with tiny earnest brows softening into warmth, <Subject 1> (S1) says clearly using the warm toddler voice timbre referenced from <Audio 1>, <d>[Chinese] 感谢各位哥哥姐姐的观看!</d> <Subject 1> (S1) closes his tiny rosy lips cleanly into a shy, proud dimpled smile while keeping both chubby hands resting politely at his tummy for a calm half-second beat before the axial cut, as gentle golden light models his plump cheeks and casts a soft toddler shadow rightward across the woven wool rug and aged wooden floorboards.\n\noverall_soundscape:\nQuiet, cozy studio room tone accompanies the soft rustle of a toddler tracksuit jacket during a polite little bow and a tiny rubber sneaker shift on the woven wool rug.\n\nnon_diegetic_music:\nN/A"
+    },
+    {
+      "id": "shot_02",
+      "mode": "ref2va",
+      "duration_sec": 6.5,
+      "characters": [
+        "gugugaga"
+      ],
+      "location": "outro_studio",
+      "continuity_note": "[OUTRO #2 | Axial 85mm Close-Up — Shy Head-Tilt & Chubby Two-Hand Heart Gesture] Direct axial punch-in from shot_01 onto Gugugaga's chest-up portrait against the softly blurred warm oatmeal linen canvas; Gugugaga speaks straight to camera asking for a little heart, forms a clumsy adorable two-hand heart at chest height on '点一个小心心', and holds a crescent-eyed closed-lip grin for the final half-second beat.",
+      "ref_images": [
+        "assets/characters/gugugaga_home.png",
+        "assets/scenes/outro_studio_backdrop.png"
+      ],
+      "ref_videos": [
+        "assets/audio/gugugaga_voice_warm_ref.mp4"
+      ],
+      "use_ref_video_audio": true,
+      "ref_image_size": "max",
+      "seed": 3002,
+      "steps": 30,
+      "prompt": "subject_definitions:\n<Subject 1> is the 3.5-year-old chubby Chinese toddler boy in <Picture 1>, with ultra-short soft dark buzz-cut baby hair, high rounded forehead, plump milk-fat apple cheeks, big glossy dark-grape eyes, and short plump toddler hands, wearing his pale sage-green crew-neck knit sweater under a red-and-white chevron-colorblock zip-up tracksuit jacket; his affectionate toddler delivery rhythm weakly references <Video 1>.\n<Subject 2> is the warm oatmeal-beige natural linen-canvas portrait studio backdrop with soft diagonal fabric folds and upper-left golden tungsten spotlight falloff in <Picture 2>.\n<Audio 1> is the vocal track from <Video 1> and serves as the voice-timbre reference for <Subject 1> (S1).\n\nsummary:\n[reference generation + audio reference] Cutting axially into an intimate 85mm portrait close-up against the softly blurred warm oatmeal linen backdrop of <Subject 2>, <Subject 1> tilts his head shyly toward the camera, asks viewers in his warm toddler voice from <Audio 1> to leave a little heart if they like Gugugaga, and presses both chubby hands together at his chest in an endearing toddler heart gesture.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - the toddler boy's chubby cheeks, buzz-cut hair, glossy dark eyes, short plump fingers, and red-and-white tracksuit collar over sage-green knit sweater come strictly from <Picture 1>, discarding all modern clothing and room elements from <Video 1>.\n<Subject 2> (environment in [Shot 1]): fully_preserved - the softly textured oatmeal-beige linen canvas folds and warm upper-left golden tungsten key lighting with gentle right-side shadow falloff match <Picture 2>.\n<Audio 1>: reference - its warm, sweet toddler vocal timbre guides <Subject 1>'s spoken request without copying the original words from <Video 1>.\n\ndetailed_description:\nShot on authentic Kodak Vision 500T (5279) tungsten 35mm color negative film using an 85mm portrait prime lens at f/2.0 shallow depth of field with tack-sharp focus on the toddler's eyes and creamy bokeh across the linen canvas folds behind him, featuring warm upper-left directional tungsten key lighting, natural baby-skin texture, soft eye catchlights, and fine organic 35mm grain.\n[Shot 1] Punching straight in along the lens axis from the full-body bow, the camera holds a static shot—shifting into a gentle, barely perceptible slow dolly-in over the final two seconds—in an intimate eye-level 85mm chest-up medium close-up inside the warm studio of <Subject 2>. Framed slightly left-of-center against the creamy out-of-focus diagonal folds of the oatmeal-beige linen backdrop bathed in warm golden-peach upper-left key light, <Subject 1> (S1), the 3.5-year-old chubby toddler boy in his red-and-white tracksuit jacket zipped over his pale sage-green sweater, gazes straight into the camera lens with bright round catchlights in his glossy dark-grape eyes. Tilting his round buzz-cut head slightly to his right with shy, hopeful earnestness, <Subject 1> (S1) begins speaking clearly at an unhurried toddler pace using the warm toddler voice timbre referenced from <Audio 1>, <d>[Chinese] 如果喜欢咕咕嘎嘎的话, 可不可以给咕咕嘎嘎点一个小心心。</d> Halfway through his line as he asks for a little heart, <Subject 1> (S1) raises both short plump hands smoothly to chest height in front of his sage-green collar and earnestly presses his stubby thumbs together at the bottom while curving his chubby little fingers together at the top to form an adorably slightly crooked toddler hand-heart gesture. Finishing the final syllable cleanly, <Subject 1> (S1) closes his tiny lips into a radiant, dimpled crescent-eyed grin while holding his chubby two-hand heart steady in the warm golden spotlight for a sweet lingering half-second beat until the final frame.\n\noverall_soundscape:\nWarm quiet studio ambience underlies the soft rustle of jacket sleeves lifting and the gentle skin tap of two chubby toddler hands meeting to form a little heart.\n\nnon_diegetic_music:\nN/A"
+    }
+  ]
+}

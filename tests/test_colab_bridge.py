@@ -204,3 +204,109 @@ def test_stop_all_sessions_unassigns_untracked_web_endpoints() -> None:
     assert ["stop", "--all"] in calls
     assert ["stop", "-s", "gpu-a100-hm-untracked"] in calls
     assert "gpu-a100-hm-untracked" in out
+
+
+def test_exec_python_file_reconnects_after_websocket_loss_and_resets_kernel(tmp_path: Path) -> None:
+    store = StateStore(str(tmp_path / "sessions.json"))
+    store.add(
+        SessionState(
+            name="h3-studio",
+            token="expiring-tok",
+            url="https://old-proxy.url",
+            endpoint="gpu-g4-s-live",
+            variant="GPU",
+            accelerator="G4",
+            machine_shape="STANDARD",
+            kernel_id="wedged-kernel-1",
+            session_id="wedged-sess-1",
+        )
+    )
+    live_g4 = _make_assignment(
+        endpoint="gpu-g4-s-live",
+        accelerator=Accelerator.G4,
+        shape=Shape.STANDARD,
+        token="rotated-fresh-tok",
+        url="https://fresh-proxy.url",
+    )
+
+    script = tmp_path / "render_shot_02.py"
+    script.write_text("print('H3_RENDER_DONE=/content/h3_outputs/shot_02.mp4')\n", encoding="utf-8")
+
+    exec_results = [
+        subprocess.CompletedProcess(
+            args=["colab", "exec"],
+            returncode=1,
+            stdout="[h3-render] Still rendering shot_02 (660s elapsed)...",
+            stderr="RuntimeError: Connection was lost.",
+        ),
+        subprocess.CompletedProcess(
+            args=["colab", "exec"],
+            returncode=0,
+            stdout="[h3-render] Resuming active shot_02 -> prompt_id=abc\nH3_RENDER_DONE=/content/h3_outputs/shot_02.mp4\n",
+            stderr="",
+        ),
+    ]
+
+    with (
+        patch("colab_cli.common.state._store", store),
+        patch.object(colab_bridge, "_fetch_server_assignments", return_value=[live_g4]),
+        patch.object(colab_bridge, "_run_colab", side_effect=lambda *a, **kw: exec_results.pop(0)) as mock_run,
+    ):
+        res = colab_bridge.exec_python_file(
+            "h3-studio",
+            script,
+            timeout=300,
+            retry_delays=(0.01,),
+        )
+
+    assert res.returncode == 0
+    assert "H3_RENDER_DONE=" in res.stdout
+    assert mock_run.call_count == 2
+    refreshed = store.get("h3-studio")
+    assert refreshed is not None
+    assert refreshed.token == "rotated-fresh-tok"
+    assert refreshed.kernel_id is None
+    assert refreshed.session_id is None
+
+
+def test_exec_python_file_does_not_retry_fatal_comfy_error(tmp_path: Path) -> None:
+    script = tmp_path / "render_shot_bad.py"
+    script.write_text("pass\n", encoding="utf-8")
+
+    with (
+        patch.object(colab_bridge, "refresh_session_token", return_value=True),
+        patch.object(
+            colab_bridge,
+            "_run_colab",
+            return_value=subprocess.CompletedProcess(
+                args=["colab", "exec"],
+                returncode=2,
+                stdout="",
+                stderr="[h3-render] H3_FATAL_ERROR: Execution error: invalid prompt",
+            ),
+        ) as mock_run,
+    ):
+        try:
+            colab_bridge.exec_python_file("h3-studio", script, timeout=300, retry_delays=(0.01,))
+            assert False, "Expected ColabCommandError"
+        except colab_bridge.ColabCommandError as exc:
+            assert "H3_FATAL_ERROR" in str(exc)
+
+    assert mock_run.call_count == 1
+
+
+def test_generate_render_shot_script_is_idempotent_and_bounded() -> None:
+    from h3studio.remote_payloads import generate_render_shot_script
+
+    src = generate_render_shot_script(
+        "shot_02",
+        {"1": {"class_type": "SaveVideo", "inputs": {}}},
+        attempt_id="att123",
+        poll_window_sec=90,
+    )
+    compile(src, "<render_shot_02.py>", "exec")
+    assert "ATTEMPT_ID = 'att123'" in src
+    assert "POLL_WINDOW_SEC = 90" in src
+    assert "H3_RENDER_RUNNING=" in src
+    assert "H3_RENDER_DONE=" in src
+    assert "_is_in_queue" in src

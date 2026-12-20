@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import time
+import uuid
 from pathlib import Path
 from typing import Any, Optional
 
@@ -12,6 +14,7 @@ from rich.table import Table
 from h3studio.blender_previs import render_blender_script
 from h3studio.colab_bridge import (
     ColabAuthRequiredError,
+    ColabCommandError,
     ColabSessionGuard,
     check_auth_nonblocking,
     download_file,
@@ -160,6 +163,8 @@ def print_storyboard_summary(
             asset_desc = ", ".join(parts) or "(text-only fl2va)"
         elif s.mode == "ref2va":
             asset_desc = f"{len(s.ref_images)} ref(s), {len(s.guides)} guide(s)"
+            if s.chain_from_previous:
+                asset_desc += ", guide0=prev_last_frame"
             if s.ref_videos:
                 asset_desc += f", {len(s.ref_videos)} ref_vid(s)"
         else:
@@ -398,7 +403,7 @@ def dry_run_storyboard(
                 )
                 for v_idx, rv in enumerate(shot.ref_videos)
             ]
-            remote_inputs["guides"] = [
+            guide_entries = [
                 {
                     "image": _remote_input_name(
                         sb.story_id,
@@ -410,6 +415,16 @@ def dry_run_storyboard(
                 }
                 for g_idx, g in enumerate(shot.guides)
             ]
+            if shot.chain_from_previous:
+                prev_shot = sb.shots[idx - 1]
+                guide_entries.insert(
+                    0,
+                    {
+                        "image": f"CHAINED_LAST_FRAME_OF_{prev_shot.id}.png",
+                        "frame_idx": 0,
+                    },
+                )
+            remote_inputs["guides"] = guide_entries
 
         graph = build_shot_comfy_prompt(
             sb,
@@ -441,6 +456,7 @@ def render_storyboard(
     storyboard_path: Path,
     *,
     shot_filter: Optional[set[str]] = None,
+    skip_existing: bool = False,
     gpu: str = "G4",
     high_mem: bool = True,
     quant_override: Optional[str] = None,
@@ -467,6 +483,21 @@ def render_storyboard(
     ]
     if not selected_pairs:
         raise RuntimeError("No shots matched the requested --shots filter.")
+
+    if skip_existing:
+        renders_check_dir = story_dir / "renders"
+        skipped_ids = [
+            shot.id
+            for _, shot in selected_pairs
+            if (renders_check_dir / f"{shot.id}.mp4").is_file()
+            and (renders_check_dir / f"{shot.id}.mp4").stat().st_size > 1024
+        ]
+        if skipped_ids:
+            console.print(
+                f"[cyan]Skipping {len(skipped_ids)} already-rendered shot(s): {', '.join(skipped_ids)}[/cyan]"
+            )
+            skipped_set = set(skipped_ids)
+            selected_pairs = [(idx, shot) for idx, shot in selected_pairs if shot.id not in skipped_set]
 
     colab_shot_ids = {
         shot.id
@@ -522,7 +553,7 @@ def render_storyboard(
 
             # Resolve chain_from_previous locally regardless of which backend rendered shot idx-1
             chained_first_png: Optional[Path] = None
-            if shot.mode == "fl2va" and shot.chain_from_previous:
+            if shot.chain_from_previous and shot.mode in ("fl2va", "ref2va"):
                 prev_shot = sb.shots[idx - 1]
                 prev_mp4 = renders_dir / f"{prev_shot.id}.mp4"
                 if not prev_mp4.is_file():
@@ -656,6 +687,10 @@ def render_storyboard(
                 remote_inputs["ref_videos"] = ref_vid_names
 
                 guide_entries: list[dict[str, Any]] = []
+                if chained_first_png is not None:
+                    r_name = _remote_input_name(sb.story_id, shot.id, "guide_chain", chained_first_png)
+                    uploads.append((chained_first_png, r_name))
+                    guide_entries.append({"image": r_name, "frame_idx": 0})
                 for g_idx, g in enumerate(shot.guides):
                     local_g = sb.resolve_asset_path(story_dir, g.image)
                     r_name = _remote_input_name(sb.story_id, shot.id, f"guide{g_idx}", local_g)
@@ -679,13 +714,54 @@ def render_storyboard(
                 encoding="utf-8",
             )
             render_script = build_dir / f"render_{shot.id}.py"
+            attempt_id = uuid.uuid4().hex[:12]
             render_script.write_text(
-                generate_render_shot_script(shot.id, prompt_graph),
+                generate_render_shot_script(
+                    shot.id,
+                    prompt_graph,
+                    attempt_id=attempt_id,
+                    poll_window_sec=90,
+                ),
                 encoding="utf-8",
             )
 
             console.print(f"[cyan]Rendering {shot.id} ({shot.mode}) on Colab GPU...[/cyan]")
-            exec_python_file(session_name, render_script, timeout=3600)
+            comfy_restarts = 0
+            while True:
+                try:
+                    exec_res = exec_python_file(session_name, render_script, timeout=300)
+                except ColabCommandError as exc:
+                    if "H3_COMFY_DEAD" in str(exc) and comfy_restarts < 1:
+                        comfy_restarts += 1
+                        console.print(
+                            f"[yellow]ComfyUI process restarted during {shot.id}; re-bootstrapping once...[/yellow]"
+                        )
+                        boot_res = exec_python_file(session_name, bootstrap_path, timeout=1800)
+                        colab_state = _parse_bootstrap_state(boot_res.stdout)
+                        attempt_id = uuid.uuid4().hex[:12]
+                        render_script.write_text(
+                            generate_render_shot_script(
+                                shot.id,
+                                prompt_graph,
+                                attempt_id=attempt_id,
+                                poll_window_sec=90,
+                            ),
+                            encoding="utf-8",
+                        )
+                        continue
+                    raise
+
+                if "H3_RENDER_DONE=" in exec_res.stdout:
+                    break
+                if "H3_RENDER_RUNNING=" in exec_res.stdout:
+                    for line in exec_res.stdout.splitlines():
+                        if line.startswith("[h3-render]") or line.startswith("H3_RENDER_RUNNING="):
+                            console.print(f"  [dim]{line}[/dim]")
+                    time.sleep(2)
+                    continue
+                raise RuntimeError(
+                    f"Render script for {shot.id} exited without H3_RENDER_DONE marker:\n{exec_res.stdout}"
+                )
 
             download_file(session_name, f"/content/h3_outputs/{shot.id}.mp4", local_mp4)
             shot_results[shot.id] = {
