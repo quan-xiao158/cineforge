@@ -1,0 +1,292 @@
+{
+  "story_id": "gugugaga_postgrad",
+  "title": "六点钟的微光：咕咕嘎嘎考研记",
+  "target_dimensions": [
+    768,
+    1344
+  ],
+  "flagged_count": 0,
+  "retake_economy": {
+    "keep": "Main visual and story beat succeeded; minor edge imperfections are acceptable.",
+    "fix_in_post": "Trim frozen tail/head frames, adjust audio crossfade, or tweak exposure in FFmpeg instead of regenerating.",
+    "reroll": "Prompt and framing are solid, failure is random sampling noise; re-run only --shots <id> (max 2 retries).",
+    "rewrite": "Same defect repeats across 2 takes; change ONE variable (simplify action, adjust camera/depth, or split shot)."
+  },
+  "shots": [
+    {
+      "shot_id": "shot_03",
+      "backend": "colab_h3",
+      "mode": "ref2va",
+      "rendered": true,
+      "video_path": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/renders/shot_03.mp4",
+      "sha256": "fa65524ffa2a562f8633e000730e7ea76c00b92658cfe602ecd44feba9a824d3",
+      "probe": {
+        "duration": 9.416688,
+        "width": 768,
+        "height": 1344,
+        "nb_frames": 226,
+        "has_audio": true
+      },
+      "expected_duration_sec": 9.417,
+      "expected_audio": true,
+      "timestamps": [
+        0.0,
+        1.883,
+        3.767,
+        5.65,
+        7.533,
+        9.417
+      ],
+      "lumas": [
+        122.3,
+        121.46,
+        114.68,
+        108.22,
+        92.81,
+        93.25
+      ],
+      "min_luma": 92.81,
+      "max_luma": 122.3,
+      "avg_motion_mae": 11.383,
+      "step_maes": [
+        3.552,
+        13.459,
+        12.607,
+        22.599,
+        4.698
+      ],
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/shot_03_contact.png",
+      "auto_flags": [],
+      "checklist": [
+        "Identity & wardrobe match cast=gugugaga_autumn,gugugaga_winter across all sampled frames.",
+        "Spatial geography & lighting match location='study_seasons_montage' without background drift.",
+        "Hands, faces, and object contact remain stable with no frozen tail or abrupt pop."
+      ]
+    },
+    {
+      "shot_id": "shot_04",
+      "backend": "colab_h3",
+      "mode": "ref2va",
+      "rendered": true,
+      "video_path": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/renders/shot_04.mp4",
+      "sha256": "83a56dbb2576b00e86d7ad11420e11d6e9a60fa33dd118bcf7804034420b88f8",
+      "probe": {
+        "duration": 3.041688,
+        "width": 768,
+        "height": 1344,
+        "nb_frames": 73,
+        "has_audio": true
+      },
+      "expected_duration_sec": 3.042,
+      "expected_audio": true,
+      "timestamps": [
+        0.0,
+        0.608,
+        1.217,
+        1.825,
+        2.433,
+        3.042
+      ],
+      "lumas": [
+        128.23,
+        129.6,
+        130.97,
+        132.35,
+        133.74,
+        134.65
+      ],
+      "min_luma": 128.23,
+      "max_luma": 134.65,
+      "avg_motion_mae": 10.549,
+      "step_maes": [
+        13.091,
+        13.156,
+        11.108,
+        9.353,
+        6.035
+      ],
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/shot_04_contact.png",
+      "auto_flags": [],
+      "checklist": [
+        "Identity & wardrobe match cast=gugugaga_winter across all sampled frames.",
+        "Spatial geography & lighting match location='exam_campus_gate' without background drift.",
+        "Hands, faces, and object contact remain stable with no frozen tail or abrupt pop."
+      ]
+    },
+    {
+      "shot_id": "shot_07",
+      "backend": "colab_h3",
+      "mode": "ref2va",
+      "rendered": true,
+      "video_path": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/renders/shot_07.mp4",
+      "sha256": "fa58d7bf24f1d32ff60d505b8dc831421423fcffe655a6c43c3d54c715a275e6",
+      "probe": {
+        "duration": 6.583333,
+        "width": 768,
+        "height": 1344,
+        "nb_frames": 158,
+        "has_audio": true
+      },
+      "expected_duration_sec": 6.583,
+      "expected_audio": true,
+      "timestamps": [
+        0.0,
+        1.317,
+        2.633,
+        3.95,
+        5.267,
+        6.583
+      ],
+      "lumas": [
+        104.73,
+        110.83,
+        109.61,
+        112.14,
+        113.34,
+        112.91
+      ],
+      "min_luma": 104.73,
+      "max_luma": 113.34,
+      "avg_motion_mae": 25.514,
+      "step_maes": [
+        19.407,
+        25.71,
+        29.142,
+        27.294,
+        26.02
+      ],
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/shot_07_contact.png",
+      "auto_flags": [],
+      "checklist": [
+        "Identity & wardrobe match cast=gugugaga_spring across all sampled frames.",
+        "Spatial geography & lighting match location='study_spring_sun' without background drift.",
+        "Hands, faces, and object contact remain stable with no frozen tail or abrupt pop."
+      ]
+    },
+    {
+      "shot_id": "shot_08",
+      "backend": "colab_h3",
+      "mode": "ref2va",
+      "rendered": true,
+      "video_path": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/renders/shot_08.mp4",
+      "sha256": "8893f8cb516b90cd22e4e1f48f569eed38b0de4bc6b15deb6b831ea34042ae55",
+      "probe": {
+        "duration": 6.583333,
+        "width": 768,
+        "height": 1344,
+        "nb_frames": 158,
+        "has_audio": true
+      },
+      "expected_duration_sec": 6.583,
+      "expected_audio": true,
+      "timestamps": [
+        0.0,
+        1.317,
+        2.633,
+        3.95,
+        5.267,
+        6.583
+      ],
+      "lumas": [
+        86.2,
+        89.74,
+        91.12,
+        91.95,
+        91.0,
+        86.46
+      ],
+      "min_luma": 86.2,
+      "max_luma": 91.95,
+      "avg_motion_mae": 18.476,
+      "step_maes": [
+        34.284,
+        18.077,
+        12.06,
+        12.809,
+        15.148
+      ],
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/shot_08_contact.png",
+      "auto_flags": [],
+      "checklist": [
+        "Identity & wardrobe match cast=gugugaga_spring,courier across all sampled frames.",
+        "Spatial geography & lighting match location='home_entrance_warm' without background drift.",
+        "Hands, faces, and object contact remain stable with no frozen tail or abrupt pop."
+      ]
+    }
+  ],
+  "seams": [
+    {
+      "prev_shot_id": "shot_02",
+      "next_shot_id": "shot_03",
+      "prev_sha256": "98a7e146592207ae40ac27dbc578c61f1ececc80defb5a53e30523c8de0b2dcb",
+      "next_sha256": "fa65524ffa2a562f8633e000730e7ea76c00b92658cfe602ecd44feba9a824d3",
+      "chain_from_previous": false,
+      "incoming_ts": 0.5,
+      "luma_delta": 9.25,
+      "boundary_mae": 81.9,
+      "seam_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/seam_shot_02__shot_03.png",
+      "auto_flags": []
+    },
+    {
+      "prev_shot_id": "shot_03",
+      "next_shot_id": "shot_04",
+      "prev_sha256": "fa65524ffa2a562f8633e000730e7ea76c00b92658cfe602ecd44feba9a824d3",
+      "next_sha256": "83a56dbb2576b00e86d7ad11420e11d6e9a60fa33dd118bcf7804034420b88f8",
+      "chain_from_previous": false,
+      "incoming_ts": 0.5,
+      "luma_delta": 34.98,
+      "boundary_mae": 75.93,
+      "seam_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/seam_shot_03__shot_04.png",
+      "auto_flags": []
+    },
+    {
+      "prev_shot_id": "shot_04",
+      "next_shot_id": "shot_05",
+      "prev_sha256": "83a56dbb2576b00e86d7ad11420e11d6e9a60fa33dd118bcf7804034420b88f8",
+      "next_sha256": "13a472e9158948917feaf45853102bcc57b70303461886a808198e26b90ac1ed",
+      "chain_from_previous": false,
+      "incoming_ts": 0.5,
+      "luma_delta": 20.87,
+      "boundary_mae": 73.18,
+      "seam_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/seam_shot_04__shot_05.png",
+      "auto_flags": []
+    },
+    {
+      "prev_shot_id": "shot_06",
+      "next_shot_id": "shot_07",
+      "prev_sha256": "2f0661a512e7ce84ad01738517ce676016649dc8f0ebd2d696307534160be1d7",
+      "next_sha256": "fa58d7bf24f1d32ff60d505b8dc831421423fcffe655a6c43c3d54c715a275e6",
+      "chain_from_previous": false,
+      "incoming_ts": 0.5,
+      "luma_delta": 48.94,
+      "boundary_mae": 74.38,
+      "seam_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/seam_shot_06__shot_07.png",
+      "auto_flags": []
+    },
+    {
+      "prev_shot_id": "shot_07",
+      "next_shot_id": "shot_08",
+      "prev_sha256": "fa58d7bf24f1d32ff60d505b8dc831421423fcffe655a6c43c3d54c715a275e6",
+      "next_sha256": "8893f8cb516b90cd22e4e1f48f569eed38b0de4bc6b15deb6b831ea34042ae55",
+      "chain_from_previous": false,
+      "incoming_ts": 0.5,
+      "luma_delta": 26.71,
+      "boundary_mae": 72.83,
+      "seam_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/seam_shot_07__shot_08.png",
+      "auto_flags": []
+    },
+    {
+      "prev_shot_id": "shot_08",
+      "next_shot_id": "shot_09",
+      "prev_sha256": "8893f8cb516b90cd22e4e1f48f569eed38b0de4bc6b15deb6b831ea34042ae55",
+      "next_sha256": "113fe74c430705441684b74360341b46538ed8425127e91d86ad845f0a26806a",
+      "chain_from_previous": false,
+      "incoming_ts": 0.5,
+      "luma_delta": 48.13,
+      "boundary_mae": 94.34,
+      "seam_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/seam_shot_08__shot_09.png",
+      "auto_flags": []
+    }
+  ],
+  "report_path": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/review_report.json"
+}

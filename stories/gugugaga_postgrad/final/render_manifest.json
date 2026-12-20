@@ -1,0 +1,100 @@
+{
+  "story_id": "gugugaga_postgrad",
+  "title": "六点钟的微光：咕咕嘎嘎考研记",
+  "final_video": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/final/gugugaga_postgrad_final.mp4",
+  "final_probe": {
+    "duration": 61.728,
+    "width": 768,
+    "height": 1344,
+    "nb_frames": 1478,
+    "has_audio": true
+  },
+  "review_report": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/review_report.json",
+  "review_flagged_count": 0,
+  "shots": [
+    {
+      "id": "shot_01",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/renders/shot_01.mp4",
+      "rendered": true
+    },
+    {
+      "id": "shot_02",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/renders/shot_02.mp4",
+      "rendered": true
+    },
+    {
+      "id": "shot_03",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/renders/shot_03.mp4",
+      "rendered": true,
+      "sha256": "fa65524ffa2a562f8633e000730e7ea76c00b92658cfe602ecd44feba9a824d3",
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/shot_03_contact.png",
+      "auto_flags": [],
+      "backend": "colab_h3",
+      "model": "MiniMax-H3 (bf16)",
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition"
+    },
+    {
+      "id": "shot_04",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/renders/shot_04.mp4",
+      "rendered": true,
+      "sha256": "83a56dbb2576b00e86d7ad11420e11d6e9a60fa33dd118bcf7804034420b88f8",
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/shot_04_contact.png",
+      "auto_flags": [],
+      "backend": "colab_h3",
+      "model": "MiniMax-H3 (bf16)",
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition"
+    },
+    {
+      "id": "shot_05",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/renders/shot_05.mp4",
+      "rendered": true
+    },
+    {
+      "id": "shot_06",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/renders/shot_06.mp4",
+      "rendered": true
+    },
+    {
+      "id": "shot_07",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/renders/shot_07.mp4",
+      "rendered": true,
+      "sha256": "fa58d7bf24f1d32ff60d505b8dc831421423fcffe655a6c43c3d54c715a275e6",
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/shot_07_contact.png",
+      "auto_flags": [],
+      "backend": "colab_h3",
+      "model": "MiniMax-H3 (bf16)",
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition"
+    },
+    {
+      "id": "shot_08",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/renders/shot_08.mp4",
+      "rendered": true,
+      "sha256": "8893f8cb516b90cd22e4e1f48f569eed38b0de4bc6b15deb6b831ea34042ae55",
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/review/shot_08_contact.png",
+      "auto_flags": [],
+      "backend": "colab_h3",
+      "model": "MiniMax-H3 (bf16)",
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition"
+    },
+    {
+      "id": "shot_09",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/renders/shot_09.mp4",
+      "rendered": true
+    },
+    {
+      "id": "shot_10",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/renders/shot_10.mp4",
+      "rendered": true
+    }
+  ]
+}
