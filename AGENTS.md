@@ -28,14 +28,16 @@
 ### 4. 第四步：精修分镜剧本、`storyboard.json` 组装与七维防穿帮强制自审
 - 在 `storyboard.json` 顶层固化 `cast`（不同季节/服装拆分为独立 `cast` ID 与 `must_match_phrases` 防串服）与 `locations`。
 - **分镜切分与片段衔接铁律（连续动作禁拆 · 镜头转换才分 · 动接动咬合）**：
-  - **连续动作禁拆**：同一机位、同一景别下连续一气呵成的动作（或同机位紧凑四季延时轮换，在 MiniMax-H3 `4–15s` 甜区内可利用原生 `[Shot 1] → [Shot 2] At MM:SS.mmm` 内部切点或平滑推拉完成）**必须合并在同一个视频镜头内一次生成**，严禁人为劈成两段独立视频导致接缝跳帧！
+  - **连续动作禁拆与零切镜延时渐变**：同一机位、同一景别下连续一气呵成的动作**必须合并在同一个视频镜头内一次生成**；特别注意——若要实现**“镜头完全不转换的一镜到底四季/时间/换装连续渐变”**，提示词中**绝对禁止出现 `[Shot 2]` 等切点标签**（写 `[Shot 2]` 必触发硬切跳景！只能保留唯一一个 `[Shot 1]` + `completely locked static shot`，并用第 1 张含人母版帧图生图产出 2–3 张 **100% 像素级同构图同姿势关键帧**通过 `guides` 钉在时间轴首/中/后段，期间人物只做稳态写字等小动作，严禁短时间内大幅度挥臂翻书防鬼畜；且当单镜传入 4 张及以上参考图时将 `ref_image_size` 设为 `"match"` 避免耗时暴涨 3 倍）。
+  - **纵深进门/进场防“原地兜圈踏步”铁律**：凡拍角色“走进校门/走进走廊/向纵深跑入”的镜头，① 首帧锚点图中角色的**双脚与后背必须直接正对大门中轴线**（严禁横站起幅导致原地转弯兜圈）；② **相机必须死锁静止（`completely locked static shot`，严禁写 `tracks forward` 跟推抵消纵深位移）**，明确描述人物随透视近大远小显著变小跑过门线（时长宜紧凑控制在 `3–5s` 或辅以门内远景尾帧锚定）。
   - **有镜头转换才分两个视频**：仅在明确的机位角度切换（如后方全景切前侧 45° 特写）、景别跳切（如桌面微距切人物胸上特写）或时空/场景转换时，才拆分为两个视频生成。
   - **动接动（Match-on-Action）/ 态接态（Pose-Match）咬合**：同场景相邻切镜必须让上一镜的落幅姿态/手部运动方向与下一镜起幅严丝合缝（如桌面微距首帧定格通知书 2 秒后双手托角向上捧起 → 切人物胸上特写顺势贴抱入怀，严禁“物品平放桌面无人碰、下一帧瞬移到怀里”的断层跳切）。
 - **MiniMax-H3 官方提示词规范（`BasicGuider cfg=1`）**：
   - **零负面禁用词清单**：H3 在 ComfyUI 中无负向分支，严禁写 `never look at camera / without crumpling / no messy crying / zero mouth movement` 等负面词（会把违禁词直接注入正向条件编码），必须全部改写为正向物理状态描述；**唯一保留**画外音 `</d>` 后的官方训练定式句 `while his/her lips remain completely closed.`。
+  - **严禁文学修辞直译诱发奇幻特效眼**：真人写实短剧中，中文“眼里闪着光 / 眼底星光”**绝对禁止**直译为 `starlight / sparkle like stars / shining brightly`（会导致眼珠中央发出金色激光灯泡特效！），必须写为摄影光学事实：`realistic natural dark-brown irises and normal dark pupils with tiny pinpoint daylight catchlights`。
   - **五格角色图显式格位索引**：多面板设定图必须在提示词中指明具体面板格位（如 `center rear panel of <Picture 1>`、`fourth beaming-smile close-up panel of <Picture 1>` vs `far-right tear-glistening closed-lip smile panel of <Picture 1>`）。
   - **对白与纯净同期声母带**：`<d>[Language] ...</d>` 内严禁使用省略号 `...` / `……` 或表情符号，仅用标准 `, . ? !`；全片默认 `non_diegetic_music: N/A` 绑定固定参考音频（`use_ref_video_audio: true`）输出 100% 纯净同期声母带。
-- **上云前强制七维防穿帮自审与本地三件套校验**：逐镜对照实图像素自审（① 时钟读数/台灯开关/地面光影条；② 门窗初始开合状态；③ 正反打大型道具如笔记本电脑存续；④ 左右手入画/撤出屏幕方向与 180° 窗户空间轴线；⑤ 道具真实字样/颜色如深蓝字 vs 烫金字与台词语义一致；⑥ 首尾锁帧图瑕疵的手位/构图遮挡；⑦ 四要素 `continuity_note` 接力链），随后依次运行本地校验（完全本地执行，不占 GPU）：
+- **上云前强制七维防穿帮自审与本地三件套校验**：逐镜对照实图像素自审（① 时钟读数/台灯开关/地面光影条；② 门窗初始开合与物理接触可达性——**已 90° 敞开的门严禁写“敲门”防敲空气穿帮**；③ 正反打大型道具如笔记本电脑存续；④ 左右手入画/撤出屏幕方向与 180° 窗户空间轴线防窗户瞬移到背后；⑤ 道具真实字样/颜色如深蓝字 vs 烫金字与台词语义一致；⑥ 首尾锁帧图瑕疵的手位/构图遮挡；⑦ 四要素 `continuity_note` 接力链），随后依次运行本地校验（完全本地执行，不占 GPU）：
   ```bash
   uv run cineforge validate stories/<story_id>/storyboard.json
   uv run cineforge summary stories/<story_id>/storyboard.json
@@ -53,6 +55,7 @@
 - **支持网页端连接 GPU + 本地零等待接管渲染**：
   - 支持用户先在 Colab 网页端连接好 GPU 实例（如 `G4` / `H100` / `A100`），再由本地 `uv run cineforge render` 自动识别并零等待接管该活跃实例（`Adopted active Colab runtime`），不重复开新机器。
   - 若用户要求“自动释放且无需持续监控”，采用 `PYTHONUNBUFFERED=1` + `caffeinate -i` + `--auto-stop` + Shell `trap 'uv run cineforge stop --all' EXIT INT TERM` 双重自动释放保护脚本独立后台运行，并立即告知用户实时日志路径（`stories/<story_id>/full_render.log`）。
+  - **边跑边审与热机零重载无缝接力重拍**：长片首轮渲染期间可对已落盘的前序 `renders/shot_XX.mp4` 提前抽帧预检，尽早汇总需微调的镜头；在首轮最后一镜结束销毁实例前，经用户授权可通过热机接力脚本按原 `attempt_id` 无损接完在途镜头后，直接在同一台已加载 60GB 模型的热机上 0 秒续跑 `--shots <重拍列表> --auto-stop` 并重切母带，省去二次冷启动拉模型耗时。
 - **收尾必查（防算力泄漏铁律）**：凡动用了 `colab_h3` 的任务，正常结束、人为中断或异常失败后，必须运行 `uv run cineforge status`（中断时须同步排查本地是否有残留 `colab new` 子进程）确认云端无残留运行中的 Colab GPU 实例；如发现未关闭会话，立即执行 `uv run cineforge stop --all` 避免浪费计算单元（CU）。
 
 ### 7. 第七步：渲染后视觉质检、局部重拍与母带/高能开场切片交付

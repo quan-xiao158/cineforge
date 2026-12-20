@@ -227,6 +227,102 @@
    - [ ] **`exam_classroom_warm_9x16.png`（新增第三幕 · 垫 `gugugaga_winter_puffer.png`：冬日暖阳考场含端坐考位的冬装咕咕嘎嘎与满座考生首帧图）**
    - [ ] `home_entrance_warm_9x16.png`（温暖午后阳光入户玄关）
 5. **`9:16` 竖屏真实参考重绘道具图（3 张 · 上传你的真实截图/照片做图生图 → `stories/gugugaga_postgrad/assets/props/`；你的 3 张真实原图也建议顺手存进 `stories/gugugaga_postgrad/assets/props/source/` 备用）**：
-   - [ ] `prop_laptop_admitted_9x16.png`（垫你的真实考研成绩查询/拟录取界面图 + 可选 `study_spring_sun_9x16.png`）
-   - [ ] `prop_ems_envelope_9x16.png`（垫你的真实 EMS 研究生录取通知书快递封套图）
-   - [ ] `prop_admission_letter_9x16.png`（垫你的真实高校硕士研究生录取通知书图 + 可选 `study_spring_sun_9x16.png`）
+   - [x] `prop_laptop_admitted_9x16.png`（垫你的真实考研成绩查询/拟录取界面图 + 可选 `study_spring_sun_9x16.png`）
+   - [x] `prop_ems_envelope_9x16.png`（垫你的真实 EMS 研究生录取通知书快递封套图）
+   - [x] `prop_admission_letter_9x16.png`（垫你的真实高校硕士研究生录取通知书图 + 可选 `study_spring_sun_9x16.png`）
+
+---
+
+## 五、 `shot_03` 专属补图：一镜到底零切镜「四季换装写题渐变」3 张像素级同机位关键帧（`9:16` 竖构图 · 存入 `keyframes/`）
+
+> **⚠️ 这 3 张图不切镜头、不跳景别的唯一铁律（必看）**：
+> 1. **第 1 张（盛夏写题 `shot_03_kf1_summer.png`）先生成**，确认景别合适（**卡在温莎木椅碎花坐垫以上的中近景左后偏侧背影，上方带六格木窗，绝对不拍底下木地板**，咕咕嘎嘎左手轻按书页、右手正常握笔低头写题）后，将第 1 张定为**唯一构图母版**！
+> 2. **生第 2 张（金秋）和第 3 张（寒冬）时，主构图垫图必须都传第 1 张 `shot_03_kf1_summer.png`！** 确保三张图里的相机远近、窗框大小、椅子位置、以及咕咕嘎嘎左手按书右手写题的坐姿 **100% 像素级原位重合**——这样钉进 MiniMax-H3 时间轴（`frame_idx: 0 -> 77 -> 155`）后，镜头纹丝不动，只有衣服、书堆高度与窗外四季丝滑流淌渐变！
+
+### 5-1. 【构图母版帧 #1】盛夏绿窗 · 纯白跨栏小背心安静写题（锚定 `frame_idx: 0`）
+- **保存路径**：`stories/gugugaga_postgrad/keyframes/shot_03_kf1_summer.png`
+- **操作方式**：**双图参考生图（`9:16` 竖版构图）**
+  - **必传参考图 1（锁书房环境）**：`stories/gugugaga_postgrad/assets/scenes/study_summer_dawn_9x16.png`
+  - **必传参考图 2（锁夏装萌娃）**：`stories/gugugaga_postgrad/assets/characters/gugugaga_summer_tank.png`
+- **中文提示词（直接复制）**：
+  > 温暖治愈系中国家庭电影竖屏室内实景剧照，柯达Vision3 250D 35mm电影胶片拍摄，50mm定焦镜头自然景深，**9:16竖画幅构图**。**构图严格卡在温莎木书桌椅的碎花加高坐垫及椅背上半部分以上（中近景左后方偏侧越肩视角，画面下缘停在碎花坐垫处，不拍下方的桌腿与木地板）**：画面上半部分完整展现深胡桃木书桌正前方的六格深木框透明玻璃窗与两侧米白亚麻窗帘，窗外是盛夏白昼阳光下繁茂鲜亮的翠绿梧桐树叶；画面中下半部分，严格保持人物参考图中那位3.5岁超短小毛寸圆脑袋中国小萌娃（约3.5头身圆滚滚幼童体态，身穿纯白色罗纹棉跨栏小背心，完整露出圆润肉乎乎的小肩膀与小藕节胳膊），正端坐在碎花加高坐垫上面朝书桌低头认真学习（呈左后方三分之四背影，微露一点粉嘟嘟的左脸颊奶膘轮廓）；**他的左手小胖手自然平按在桌面摊开的习题册左页边缘，右手小胖手握着一支黑色中性笔正稳稳落在右页上正常安静写题（姿态自然沉稳，不要挥手翻书）**。书桌左侧整洁放着一小摞考研复习教材，桌右放着插有几支笔的木笔筒与复古黄铜琥珀玻璃罩银行家台灯（白日自然暖光充足）。温暖柔和的夏日胶片光影与颗粒质感，无水印。
+- **English Prompt**:
+  > Photorealistic warm healing Chinese cinema vertical interior film still, shot on Kodak Vision3 250D 35mm film, 50mm prime lens, **9:16 vertical aspect ratio**. **Framed tightly as a left-rear three-quarter medium close-up cropped from the Windsor chair's floral booster cushion upward (excluding the lower chair legs and wooden floor)**: the upper half frames the tall six-pane dark-wood glass window flanked by cream linen curtains looking out onto bright, lush green summer plane-tree foliage in warm daylight; in the lower-middle foreground sits the exact 3.5-year-old ultra-short buzz-cut chubby Chinese toddler boy from the character reference image wearing his pure-white ribbed cotton sleeveless tank top revealing his plump round toddler shoulders and dimpled chubby arms, seated squarely on the floral booster cushion facing the walnut wooden study desk (seen from a left-rear three-quarter back view showing a hint of his chubby left cheek profile). **His chubby left hand rests calmly flat on the left page of an open practice workbook while his plump right hand grips a black gel pen writing steadily and naturally on the right page (calm natural writing posture, no page-flipping)**. A modest neat stack of textbooks sits on desk-left, with a wooden pen cup and vintage brass amber-glass banker's lamp on desk-right. Warm nostalgic 35mm film texture, no watermark.
+
+---
+
+### 5-2. 【原位换装换景帧 #2】金秋落叶 · 暖驼粗针织毛衣开衫安静写题（锚定 `frame_idx: 77`）
+- **保存路径**：`stories/gugugaga_postgrad/keyframes/shot_03_kf2_autumn.png`
+- **操作方式**：**双图参考 / 原位局部换装换景生图（`9:16` 竖版构图）**
+  - **必传参考图 1（主构图锁死！）**：**刚生成的第 1 张 `shot_03_kf1_summer.png`**
+  - **必传参考图 2（锁秋装毛衣）**：`stories/gugugaga_postgrad/assets/characters/gugugaga_autumn_knit.png`
+- **中文提示词（直接复制）**：
+  > 温暖治愈系中国家庭电影竖屏室内实景剧照，柯达Vision3 250D 35mm电影胶片拍摄，**9:16竖画幅构图**。**严格100%像素级锁死参考图1（夏装写题图）的完全相同相机机位、景别远近、六格木窗窗框大小、胡桃木书桌角度、温莎椅背位置，以及3.5岁小毛寸萌娃坐在椅垫上左手平按书页、右手握黑笔在右页低头安静写题的完全同一身体位置与头部角度（相机距离与人物大小分毫不变，绝不拉远或推近！）**。仅在原位做金秋季节流转替换：**① 上方六格木窗外的绿叶全部变成金秋十月灿烂浓郁的金黄色与红橙色梧桐枫叶，几片金黄枫叶正在窗外飘落，温暖醇厚的秋日金色斜阳洒在桌面上；② 小萌娃身上的白色跨栏小背心原位无缝更换为参考图2同款的温暖焦糖暖驼色粗棒针编织毛衣开衫（袖子自然包裹他保持完全相同写题姿势的小胳膊）；③ 书桌左侧的复习书与写满演算题的练习卷比参考图1明显增高了一大截，桌右木笔筒里已经攒满了大半筒用空的透明中性笔芯**。温暖治愈的金秋胶片光影，无水印。
+- **English Prompt**:
+  > Photorealistic warm healing Chinese cinema vertical interior film still, Kodak Vision3 250D 35mm film, **9:16 vertical aspect ratio**. **Strictly lock 100% pixel-identical camera framing, focal distance, six-pane wooden window position, walnut study desk angle, upper Windsor chair back, and the exact seated posture, head angle, flat left hand, and pen-writing right hand of the 3.5-year-old buzz-cut toddler boy from Reference Image 1 (zero camera zoom or crop shift)**. Apply only seamless in-place autumn time-lapse changes: **(1) outside the identical six-pane window, the foliage transforms into brilliant golden-yellow and amber-orange October autumn leaves with a few maple leaves drifting in warm slanting golden autumn sunlight; (2) the toddler boy's white tank top seamlessly changes in-place into the cozy caramel-brown chunky-knit cardigan sweater from Reference Image 2 covering his arms in the exact same calm writing pose; (3) the textbook and worksheet stack on desk-left grows noticeably taller, and the wooden pen cup on desk-right is now over half-filled with used empty clear pen refills**. Cozy golden 35mm film warmth, no watermark.
+
+---
+
+### 5-3. 【原位换装换景帧 #3】寒冬雪夜暖灯 · 蓬松暖奶黄小羽绒服安静写题（锚定 `frame_idx: 155`）
+- **保存路径**：`stories/gugugaga_postgrad/keyframes/shot_03_kf3_winter.png`
+- **操作方式**：**双图参考 / 原位局部换装换景生图（`9:16` 竖版构图）**
+  - **必传参考图 1（主构图锁死！）**：**第 1 张 `shot_03_kf1_summer.png`**（确保与夏、秋 100% 同一景别大小！）
+  - **必传参考图 2（锁冬装黄羽绒服）**：`stories/gugugaga_postgrad/assets/characters/gugugaga_winter_puffer.png`
+- **中文提示词（直接复制）**：
+  > 温暖治愈系中国家庭电影竖屏室内实景剧照，柯达Vision3 500T 35mm电影胶片拍摄，**9:16竖画幅构图**。**严格100%像素级锁死参考图1（夏装写题图）的完全相同相机机位、景别大小（卡在碎花坐垫以上中近景，绝不拉远拍全身椅子！）、六格木窗窗框位置、胡桃木书桌角度，以及3.5岁小毛寸萌娃左手平按习题页、右手握黑笔在右页低头安静写题的完全同一坐姿与头部角度**。仅在原位做寒冬深夜季节流转替换：**① 上方六格木窗外变为静谧飘雪的寒冬夜晚，玻璃窗角结着晶莹薄霜，洁白雪花在窗外轻柔飘落；同时桌右的复古黄铜琥珀玻璃罩台灯明亮温暖点亮，散发浓郁温馨的橘黄色钨丝灯光晕（带柔和胶片光晕halation）温暖照亮桌面与小萌娃，台灯旁多一只冒着细微暖白热气的浅色陶瓷水杯；② 小萌娃身上的衣服原位无缝更换为参考图2同款蓬松圆润的暖奶黄色连帽小羽绒服（小兜帽自然垂在脑后完整露出超短小毛寸圆脑袋，裹着蓬松黄羽绒袖的小手依然保持完全相同的按书与握笔写题姿势）；③ 书桌左侧的考研资料与试卷山堆叠至四季最高最厚状态，桌右木笔筒里满满当当插满整整一筒用空的透明中性笔芯**。极致温暖治愈的冬夜孤灯读书氛围，无水印。
+- **English Prompt**:
+  > Photorealistic warm healing Chinese cinema vertical interior film still, Kodak Vision3 500T 35mm tungsten film, **9:16 vertical aspect ratio**. **Strictly lock 100% pixel-identical camera framing, medium-close crop above the floral chair cushion (never pull back to a wide shot!), six-pane wooden window position, walnut study desk angle, and the exact seated posture, head angle, flat left hand, and pen-writing right hand of the 3.5-year-old buzz-cut toddler boy from Reference Image 1**. Apply only seamless in-place winter-night time-lapse changes: **(1) outside the identical six-pane window, soft white snowflakes drift across a quiet winter night with delicate frost along the glass corners, while inside the right-hand brass amber-glass banker's lamp glows brightly, enveloping the desk and boy in rich, cozy golden-amber tungsten warmth alongside a gently steaming ceramic mug; (2) the toddler boy's outfit seamlessly changes in-place into the plump warm butter-yellow hooded puffer jacket from Reference Image 2 (hood resting down behind his shoulders leaving his buzz-cut head fully visible, puffy yellow sleeves holding the exact same calm writing pose); (3) the left exam-paper stacks reach their highest peak of the year and the wooden pen cup is packed brim-full with empty clear pen refills**. Heartwarming 35mm film halation and grain, no watermark.
+
+---
+
+## 六、 `shot_04` 12月寒冬考研校门重制提示词：彻底去秋叶变寒冬（落叶枯枝 + 檐顶花坛薄雪 + 笔直跑进校门首帧 · `9:16` 竖构图）
+
+> **⚠️ 为什么优先推荐直接拿现有 `keyframes/shot_04_kf1_outside_gate.png` 做图生图季节替换？**
+> 现有这张图已经完美锁死了**「正背影笔直对准大门中轴线（防原地兜圈）+ 右手拎透明准考证文具袋 + 100% 端正无乱码的『硕士研究生招生考试考点』红金立牌 + 最萌身高差」**，唯一穿帮点是门内外的梧桐树还挂着黄绿秋叶。
+> 用它垫图做**原位寒冬替换**，只需 **1 张图**（替换保存到 `stories/gugugaga_postgrad/keyframes/shot_04_kf1_outside_gate.png`），就能 100% 保住已验证成功的笔直跑进校门构图与牌匾文字，同时把季节彻底变成 **12 月下旬中国北方寒冬考研日（干爽落叶枯枝 + 红砖门檐与路边花坛薄积雪 + 清扫干净的石板路 + 温暖冬日金色朝阳）**！
+
+### 6-1. 【推荐 · 原位去秋叶变 12 月寒冬】基于现有校门正背影首帧图生图（替换 `keyframes/shot_04_kf1_outside_gate.png`）
+- **保存路径**：`stories/gugugaga_postgrad/keyframes/shot_04_kf1_outside_gate.png`
+- **操作方式**：**图生图 / 构图参考生图（`9:16` 竖版构图）**
+  - **必传参考图 1（锁构图、锁背影、锁牌匾字）**：`stories/gugugaga_postgrad/keyframes/shot_04_kf1_outside_gate.png`
+  - **可选参考图 2（锁冬装背面）**：`stories/gugugaga_postgrad/assets/characters/gugugaga_winter_puffer.png`
+- **中文提示词（直接复制）**：
+  > 温暖治愈系中国青春励志电影竖屏外景实景剧照，柯达Vision3 250D 35mm电影胶片拍摄，**9:16竖画幅构图**。**严格100%像素级保持参考图1完全一致的相机机位、暖红砖与花岗岩大学校门立柱、敞开的黑色铁栅栏门、右侧红砖柱上笔画100%清晰端正的“硕士研究生招生考试考点”红底金字立牌、前方步入校园的厚冬装大学生背影，以及画面前景正中央那位身穿蓬松暖奶黄色连帽小羽绒服、深藏青厚棉裤与驼色小雪地短靴、右手拎着装有黑笔与白色“准考证”透明拉链文具袋、正背面笔直朝着校门内部迈步的3.5岁小毛寸萌娃位置与姿态完全不变**。**核心季节修正（将秋天彻底改为12月下旬寒冬考研清晨）：① 将校门上方与校园大道两旁所有树木上的黄绿色、金黄色秋叶100%彻底清除，全部替换为中国北方十二月寒冬落尽树叶、干爽苍劲的深灰褐色冬日梧桐裸露枯枝（枝头完全无黄叶无绿叶，仅在门柱旁低矮花坛保留深墨绿色耐寒冬青松柏灌木）；② 在大学校门花岗岩横梁石檐顶面、红砖门柱墙角根部以及校园大道两侧路牙与花坛边缘，铺上薄薄一层干净晶莹的冬日清晨白色残雪与薄霜（而中央供考生行走的灰色石板主干道已清扫得干净干爽）；③ 清冽通透的十二月寒冬清晨空气中，低角度温暖明亮的冬日金色朝阳斜照穿过枯枝与校门拱洞，在小萌娃蓬松的暖奶黄色小羽绒服肩头、薄雪边缘与石板路上勾勒出温暖治愈的金色轮廓光与修长晨影，考生呼吸间隐约可见极轻微自然的冬日清冷白气**。真实35mm胶片颗粒质感，温暖治愈不阴冷，无水印。
+- **English Prompt**:
+  > Photorealistic warm healing Chinese inspirational cinema vertical exterior film still, shot on Kodak Vision3 250D 35mm film, **9:16 vertical aspect ratio**. **Strictly lock 100% pixel-identical camera framing, red-brick and granite university gate archway, open black iron gates, the exact crisp crimson-and-gold vertical signboard reading "硕士研究生招生考试考点" on the right pillar, the winter-coated college examinees walking ahead, and the exact foreground direct-rear figure of the 3.5-year-old buzz-cut toddler boy in his plump warm butter-yellow hooded puffer jacket, dark-navy winter pants, and camel snow boots striding straight toward the open gate while carrying his clear "准考证" exam stationery pouch in his right hand from Reference Image 1**. **Crucial seasonal transformation from autumn to late-December Chinese winter exam morning: (1) completely remove 100% of the yellow, golden, and green autumn leaves from all tall trees above the gate and along the campus avenue inside, replacing them entirely with bare, leafless late-December winter deciduous plane-tree branches reaching into the crisp winter morning sky (zero autumn foliage, with only low dark wintergreen pine shrubs along the base hedges); (2) add clean, delicate patches of thin white winter residual snow and crisp morning frost resting along the top stone cornice of the university gate, pillar bases, and roadside flowerbed curbs while keeping the central stone walkway swept clean and dry for examinees; (3) bathe the crisp December winter scene in low-angle warm golden winter sunrise slanting through the bare winter branches and open gate archway, casting glowing golden rim light across the thin snow edges and the toddler's butter-yellow puffer jacket, with a faint natural wisp of white cold-air breath mist**. Authentic 35mm film grain, warm healing winter atmosphere, no watermark.
+
+---
+
+### 6-2. （备选 · 不垫旧校门图全新生图版）仅垫冬装角色图直接生成 12 月寒冬考研校门口首帧
+- **保存路径**：`stories/gugugaga_postgrad/keyframes/shot_04_kf1_outside_gate.png`
+- **操作方式**：**单图角色参考生图（`9:16` 竖版构图 —— 仅上传冬装三视图 `assets/characters/gugugaga_winter_puffer.png`）**
+- **中文提示词（直接复制）**：
+  > 温暖治愈系中国青春励志电影竖屏外景实景剧照，柯达Vision3 250D 35mm电影胶片拍摄，35mm定焦镜头自然景深，**9:16竖画幅构图**。**十二月下旬中国北方寒冬考研日清晨**洒满温暖金色朝阳的大学庄重老校门入口：暖红砖与浅灰白花岗岩校门立柱及敞开的黑色铁艺大门向校园纵深敞开；**校门上方与门内校园大道两旁全都是落尽树叶的十二月寒冬干爽梧桐枯枝（树枝上绝无任何黄叶或绿叶！），校门石梁顶檐、门柱角落与道路两侧花坛边缘留有薄薄一层干净晶莹的白色冬日残雪与晨霜，中央石板主路已清扫干净**；右侧红砖门柱上端正悬挂一块红底金字竖向考点指示牌，牌面仅用端庄清晰、笔画100%精准的中文大字写着：**“硕士研究生招生考试考点”**（无任何杂乱小字或乱码）。**核心人物正背影笔直进门构图：画面前景正中央清扫干净的石板路上，严格匹配参考图正中背面格的那位3.5岁超短小毛寸中国小萌娃（约3.5头身圆滚滚幼童体态，身穿蓬松暖奶黄色哑光连帽小羽绒服且小兜帽自然垂在脑后完整露出小毛寸后脑勺、深藏青加厚保暖棉裤、暖驼棕翻毛皮小雪地短靴），正以100%正背面姿态笔直面朝敞开的大学校门内部中轴线方向，左脚微抬向前迈步准备小步快跑冲进校门，右手小胖手拎着一只装有黑笔、铅笔与白色“准考证”的透明拉链考试文具袋（绝不横着站或回头看镜头！）。在他前方校门拱洞内外的中远景处，有六七位身穿厚羽绒服大衣、背着双肩包的中国青年大学生考生背影正步入冬日校园（呼吸间带有轻微冬日白气），与前景仅到成年人腰腿高度的三岁半小萌娃形成温暖动人的最萌身高差**。冬日清晨温暖金色朝阳穿过枯枝勾勒出小羽绒服与薄雪边缘的金色轮廓光，无水印。
+
+---
+
+## 七、 宣发封面海报提示词（竖屏 `9:16` + 横屏 `16:9` 成套院线电影海报 · 存入 `final/covers/`）
+
+> **垫图建议（两张海报通用同一组 3 张垫图，锁脸 + 锁真实通知书 + 锁温暖书房）**：
+> 1. `stories/gugugaga_postgrad/assets/characters/gugugaga_spring_shirt.png`（春天款：重点提取最右侧含泪骄傲微笑与右二灿烂笑容）；
+> 2. `stories/gugugaga_postgrad/assets/props/prop_admission_letter_9x16.png`（真实东北大学《硕士研究生录取通知书》）；
+> 3. `stories/gugugaga_postgrad/assets/props/prop_ems_envelope_9x16.png`（红色东北大学 EMS 录取通知书专递封套）。
+> *(小贴士：如果希望海报自带电影级片名大字，直接整段复制下方提示词；如果更喜欢纯画面无字底图自己进《剪映》加花字标题，只需把提示词最后一句“海报标题排版…”改成“画面纯净无任何海报排版文字与水印”即可！)*
+
+### 7-1. 竖屏主海报（`9:16` 竖版 · 适配抖音 / 小红书 / 视频号竖版封面）
+- **建议保存路径**：`stories/gugugaga_postgrad/final/covers/poster_vertical_9x16.png`
+- **操作方式**：多图参考生图（上传上述 3 张参考图，选 **`9:16` 竖版 2K/4K**）
+- **中文提示词（直接复制）**：
+  > 温暖治愈系中国院线剧情电影官方竖版主视觉海报，柯达Vision3 250D 35mm胶片人像摄影质感，85mm f/1.8浅景深，**9:16竖画幅构图**。洒满醇厚金色暖阳与璀璨浮动微尘的温馨胡桃木书桌前：画面中下部视觉中心，严格保持人物参考图中那位3.5岁超短小毛寸、饱满圆脑门、鼓鼓奶膘圆脸的中国小萌娃（约3.5头身幼童比例，身穿敞怀挽袖的暖杏色水洗棉麻小衬衫内搭奶白圆领T恤），端坐在书桌前正面略微仰头迎着金色暖阳；他两只肉乎乎的小短手在胸前珍重而平整地捧着参考图2那张米白底深藏青字的**《东北大学 · 硕士研究生录取通知书》**（正面清晰端正展示“東北大學”与“硕士研究生录取通知书”字样，不遮挡核心大字），桌角旁斜露出一半参考图3喜庆的红色“EMS 研究生录取通知书”专递封套，左后方虚化背景里整齐摞着见证一年苦读的高高考研旧资料书山与插满一整筒透明空笔芯的木笔筒。**小萌娃乌黑透亮的黑葡萄大眼睛里自然盈着晶莹感动的泪光（眼角挂着一滴晶莹泪珠，真实自然人类黑眼珠，绝不夸张发光），粉扑扑的奶膘脸颊却高高扬起无比骄傲、治愈、苦尽甘来的灿烂微笑**。画面上方三分之一为微风轻拂的米白窗纱与温暖柔和的琥珀金光虚化留白区，**海报标题排版：在上方暖光留白处居中印有极具院线治愈电影质感的手写书法烫金暖白主标题大字“咕咕嘎嘎考研记”（七个汉字笔画100%端正清晰），主标题下方配一行小巧精致的中文副标题“每一盏熬过的灯，终有回响”（严禁出现其他多余乱码英文或水印）**。电影级温暖逆光轮廓光，极致催泪又治愈。
+- **English Prompt**:
+  > Official theatrical vertical movie poster for a warm healing Chinese live-action drama, shot on Kodak Vision3 250D 35mm film, 85mm f/1.8 shallow depth of field, **9:16 vertical aspect ratio**. Seated at a warm sunlit walnut wooden study desk filled with luminous golden sunbeams and dancing golden dust motes: centered in the middle-lower frame is the exact 3.5-year-old ultra-short buzz-cut chubby Chinese toddler boy from Reference Image 1 (3.5-head-tall toddler proportions, plump milk-fat cheeks, wearing his open rolled-sleeve warm-apricot cotton-linen shirt over a creamy-white tee). With both chubby little hands, he proudly holds the crisp cream-ivory cardstock admission certificate from Reference Image 2 flat across his chest—clearly displaying the exact crisp dark-navy Chinese characters **"東北大學"** and **"硕士研究生录取通知书"**—while a corner of the crimson **"EMS 研究生录取通知书"** envelope from Reference Image 3 rests visibly on the sunlit desk beside a softly blurred tall stack of worn study books and a wooden cup packed full of empty clear pen refills. **His realistic natural dark-brown toddler eyes glisten tenderly with one crystalline happy tear on his lower lashes while his rosy chubby cheeks lift into a deeply proud, radiant, heartwarming smile**. The upper third offers soft golden sunlit sheer-curtain bokeh negative space featuring clean, dignified Chinese theatrical calligraphy poster title lettering centered at top: **"咕咕嘎嘎考研记"** with a smaller clean subtitle **"每一盏熬过的灯，终有回响"** directly beneath (100% accurate crisp Chinese strokes, no extra garbled text, no watermark).
+
+---
+
+### 7-2. 横屏主海报（`16:9` 横版 · 适配 B 站 / 西瓜 / 抖音横版视频封面与朋友圈横图）
+- **建议保存路径**：`stories/gugugaga_postgrad/final/covers/poster_horizontal_16x9.png`
+- **操作方式**：多图参考生图（上传上述同组 3 张参考图，选 **`16:9` 横版 2K/4K**）
+- **中文提示词（直接复制）**：
+  > 温暖治愈系中国院线电影官方宽银幕横版主视觉海报，柯达Vision3 250D 35mm胶片摄影质感，50mm f/1.8电影浅景深，**16:9横画幅构图**。沐浴在金色斜阳与浮动微尘中的温馨书房：采用极具叙事感的左右黄金分割构图——**画面右侧至黄金分割点**，严格保持人物参考图中那位3.5岁超短小毛寸奶膘圆脸中国小萌娃（约3.5头身圆滚滚幼童比例，身穿挽袖暖杏色小衬衫叠穿奶白T恤），坐在加高碎花坐垫木椅上，两只短短胖胖的小手在胸前稳稳捧着参考图2那张米白色深藏青字的**《东北大学 · 硕士研究生录取通知书》**（“東北大學”与“硕士研究生录取通知书”标题清晰端正），乌黑清澈的真实大眼睛里泛着晶莹感动的泪光，嘴角扬起无比骄傲治愈的灿烂笑容；**画面左侧胡桃木书桌延伸区**，前景斜放着参考图3喜庆的红色“EMS 研究生录取通知书”封套，中后景柔和虚化着高高堆叠的四季考研真题书山、插满整整一筒透明空笔芯的木笔筒、复古黄铜琥珀台灯以及窗外摇曳的暖金树影。**海报标题排版：在画面左上侧温暖柔和的浅景深光影留白区，端正排版极具电影感的大号中文书法主标题“咕咕嘎嘎考研记”，下方配一行温暖精致的副标题“熬过四季孤灯 · 终见繁花盛开”（汉字笔画100%精准清晰，绝无杂乱小字乱码或水印）**。醇厚胶片暖金影调，院线大片海报质感。
+- **English Prompt**:
+  > Official widescreen horizontal theatrical movie poster for a warm healing Chinese live-action film, shot on Kodak Vision3 250D 35mm film, 50mm f/1.8 shallow depth of field, **16:9 widescreen aspect ratio**. Golden rule-of-thirds composition inside a sunlit home study room filled with warm golden sunbeams and floating dust motes: **on the right third-to-center**, the exact 3.5-year-old ultra-short buzz-cut chubby Chinese toddler boy from Reference Image 1 (wearing his open rolled-sleeve warm-apricot cotton-linen shirt over a creamy-white tee on his floral booster chair) proudly holds the crisp cream-ivory admission certificate from Reference Image 2 flat against his chest with both chubby hands—clearly showing the crisp dark-navy characters **"東北大學"** and **"硕士研究生录取通知书"**—his realistic dark-brown eyes glistening with crystalline happy tears while flashing a radiant, proud, heart-melting smile. **Across the left side of the sunlit walnut wooden desk**, the crimson **"EMS 研究生录取通知书"** mailer from Reference Image 3 rests in the foreground before softly blurred towers of worn exam books, a wooden pen cup packed full of empty clear pen refills, a vintage brass amber banker's lamp, and golden window curtain bokeh. **In the warm soft-focus upper-left negative space appears dignified theatrical Chinese calligraphy title lettering: "咕咕嘎嘎考研记" above a clean smaller subtitle "熬过四季孤灯 · 终见繁花盛开"** (100% accurate crisp Chinese characters, zero garbled text, no watermark).
