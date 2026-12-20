@@ -1,0 +1,132 @@
+{
+  "story_id": "gugugaga_outro",
+  "title": "咕咕嘎嘎通用片尾谢幕彩蛋",
+  "target_dimensions": [
+    1344,
+    768
+  ],
+  "flagged_count": 0,
+  "retake_economy": {
+    "keep": "Main visual and story beat succeeded; minor edge imperfections are acceptable.",
+    "fix_in_post": "Trim frozen tail/head frames, adjust audio crossfade, or tweak exposure in FFmpeg instead of regenerating.",
+    "reroll": "Prompt and framing are solid, failure is random sampling noise; re-run only --shots <id> (max 2 retries).",
+    "rewrite": "Same defect repeats across 2 takes; change ONE variable (simplify action, adjust camera/depth, or split shot)."
+  },
+  "shots": [
+    {
+      "shot_id": "shot_01",
+      "backend": "colab_h3",
+      "mode": "ref2va",
+      "rendered": true,
+      "video_path": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_outro/renders/shot_01.mp4",
+      "sha256": "0241f675de2dcbe8ba3375632c27529b39c0c4130842298dac4a50df1ce0dec1",
+      "probe": {
+        "duration": 5.166688,
+        "width": 1344,
+        "height": 768,
+        "nb_frames": 124,
+        "has_audio": true
+      },
+      "expected_duration_sec": 5.167,
+      "expected_audio": true,
+      "timestamps": [
+        0.0,
+        1.033,
+        2.067,
+        3.1,
+        4.133,
+        5.167
+      ],
+      "lumas": [
+        102.64,
+        103.54,
+        103.16,
+        103.26,
+        103.31,
+        103.2
+      ],
+      "min_luma": 102.64,
+      "max_luma": 103.54,
+      "avg_motion_mae": 4.189,
+      "step_maes": [
+        5.521,
+        5.178,
+        4.704,
+        3.159,
+        2.384
+      ],
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_outro/review/shot_01_contact.png",
+      "auto_flags": [],
+      "checklist": [
+        "Identity & wardrobe match cast=gugugaga across all sampled frames.",
+        "Spatial geography & lighting match location='outro_studio' without background drift.",
+        "Hands, faces, and object contact remain stable with no frozen tail or abrupt pop."
+      ]
+    },
+    {
+      "shot_id": "shot_02",
+      "backend": "colab_h3",
+      "mode": "ref2va",
+      "rendered": true,
+      "video_path": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_outro/renders/shot_02.mp4",
+      "sha256": "3e04d25c518418e6a5cec81a32d55e9f179b407963d8daf268a3a57d84d6d668",
+      "probe": {
+        "duration": 6.583333,
+        "width": 1344,
+        "height": 768,
+        "nb_frames": 158,
+        "has_audio": true
+      },
+      "expected_duration_sec": 6.583,
+      "expected_audio": true,
+      "timestamps": [
+        0.0,
+        1.317,
+        2.633,
+        3.95,
+        5.267,
+        6.583
+      ],
+      "lumas": [
+        118.64,
+        120.72,
+        120.19,
+        115.54,
+        116.18,
+        118.27
+      ],
+      "min_luma": 115.54,
+      "max_luma": 120.72,
+      "avg_motion_mae": 18.829,
+      "step_maes": [
+        8.176,
+        10.336,
+        18.99,
+        30.629,
+        26.016
+      ],
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_outro/review/shot_02_contact.png",
+      "auto_flags": [],
+      "checklist": [
+        "Identity & wardrobe match cast=gugugaga across all sampled frames.",
+        "Spatial geography & lighting match location='outro_studio' without background drift.",
+        "Hands, faces, and object contact remain stable with no frozen tail or abrupt pop."
+      ]
+    }
+  ],
+  "seams": [
+    {
+      "prev_shot_id": "shot_01",
+      "next_shot_id": "shot_02",
+      "prev_sha256": "0241f675de2dcbe8ba3375632c27529b39c0c4130842298dac4a50df1ce0dec1",
+      "next_sha256": "3e04d25c518418e6a5cec81a32d55e9f179b407963d8daf268a3a57d84d6d668",
+      "chain_from_previous": false,
+      "incoming_ts": 0.5,
+      "luma_delta": 15.44,
+      "boundary_mae": 48.97,
+      "seam_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_outro/review/seam_shot_01__shot_02.png",
+      "auto_flags": []
+    }
+  ],
+  "report_path": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_outro/review/review_report.json"
+}

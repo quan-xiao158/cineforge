@@ -1,0 +1,412 @@
+{
+  "story_id": "gugugaga_postgrad",
+  "title": "六点钟的微光：咕咕嘎嘎考研记",
+  "aspect": "9:16",
+  "fps": 24,
+  "quant": "auto",
+  "turbo": false,
+  "backend": "colab_h3",
+  "volc_model": "seedance-2.5",
+  "volc_resolution": "720p",
+  "volc_generate_audio": true,
+  "volc_watermark": false,
+  "cast": [
+    {
+      "id": "gugugaga_summer",
+      "name": "咕咕嘎嘎 · 夏装跨栏背心版 (Gugugaga Summer Tank)",
+      "identity_anchor": "3.5-year-old chubby Chinese toddler boy with ultra-short soft dark-brown buzz-cut baby hair, high rounded forehead, plump milk-fat cheeks, big glossy dark-grape eyes, earnest slightly furrowed eyebrows, tiny rosy pouty lips, and 3.5-head-tall toddler proportions with plump dimpled lotus-root arms and short chubby hands.",
+      "wardrobe_lock": "Pure-white ribbed cotton sleeveless toddler tank top revealing chubby round shoulders and arms, loose dark-navy cotton shorts, and pale cream-yellow soft indoor slide sandals.",
+      "ref_images": [
+        "assets/characters/gugugaga_summer_tank.png"
+      ],
+      "must_match_phrases": [
+        "toddler boy",
+        "white ribbed cotton sleeveless"
+      ]
+    },
+    {
+      "id": "gugugaga_autumn",
+      "name": "咕咕嘎嘎 · 秋装暖驼针织开衫版 (Gugugaga Autumn Cardigan)",
+      "identity_anchor": "Exact same 3.5-year-old chubby Chinese toddler boy with ultra-short soft dark-brown buzz-cut baby hair, high rounded forehead, plump milk-fat cheeks, big glossy dark-grape eyes, serious furrowed brows, and 3.5-head-tall toddler proportions.",
+      "wardrobe_lock": "Warm caramel-brown chunky-knit V-neck toddler cardigan sweater buttoned neatly over a soft cream crew-neck top, loose warm khaki corduroy trousers, and white velcro toddler sneakers.",
+      "ref_images": [
+        "assets/characters/gugugaga_autumn_knit.png"
+      ],
+      "must_match_phrases": [
+        "toddler boy",
+        "caramel-brown chunky-knit"
+      ]
+    },
+    {
+      "id": "gugugaga_winter",
+      "name": "咕咕嘎嘎 · 冬装暖奶黄羽绒服版 (Gugugaga Winter Puffer)",
+      "identity_anchor": "Exact same 3.5-year-old chubby Chinese toddler boy with ultra-short soft dark-brown buzz-cut baby hair, high rounded forehead, plump milk-fat cheeks, big glossy dark-grape eyes, earnest furrowed brows, and 3.5-head-tall toddler proportions.",
+      "wardrobe_lock": "Plump fluffy warm butter-yellow matte hooded toddler puffer jacket with the hood resting down behind his shoulders over an oatmeal-gray knit turtleneck collar, dark-navy padded winter trousers, and camel-tan suede mini winter snow boots.",
+      "ref_images": [
+        "assets/characters/gugugaga_winter_puffer.png"
+      ],
+      "must_match_phrases": [
+        "toddler boy",
+        "butter-yellow"
+      ]
+    },
+    {
+      "id": "gugugaga_spring",
+      "name": "咕咕嘎嘎 · 春夏暖杏小衬衫圆梦版 (Gugugaga Spring Shirt)",
+      "identity_anchor": "Exact same 3.5-year-old chubby Chinese toddler boy with ultra-short soft dark-brown buzz-cut baby hair, high rounded forehead, plump milk-fat cheeks, big glossy dark-grape eyes, and 3.5-head-tall toddler proportions.",
+      "wardrobe_lock": "Open warm-apricot washed cotton-linen collared toddler shirt with sleeves neatly rolled to the forearms layered over a creamy-white cotton crew-neck tee, soft light-blue washed denim trousers, and white velcro toddler sneakers.",
+      "ref_images": [
+        "assets/characters/gugugaga_spring_shirt.png"
+      ],
+      "must_match_phrases": [
+        "toddler boy",
+        "warm-apricot"
+      ]
+    },
+    {
+      "id": "courier",
+      "name": "阳光快递小哥 (Sunny Postal Courier, 25yo)",
+      "identity_anchor": "25-year-old sunny friendly young Chinese male postal express courier with neat short black hair, warm sincere congratulatory brotherly smile, and lean upright build.",
+      "wardrobe_lock": "Dark-postal-green baseball cap with cream brim piping, clean dark-postal-green and warm cream colorblock short-sleeve collared polo courier uniform shirt, dark-navy utility work trousers, and dark work sneakers.",
+      "ref_images": [
+        "assets/characters/courier.png"
+      ],
+      "must_match_phrases": [
+        "courier",
+        "dark-postal-green"
+      ]
+    }
+  ],
+  "locations": [
+    {
+      "id": "study_summer_dawn",
+      "name": "6:00 AM Warm Summer Dawn Study Desk",
+      "spatial_layout": "9:16 vertical home study nook with a tall six-pane dark-wood window in front of the desk flanked by sheer cream linen curtains showing green summer foliage, a walnut wooden study desk holding a wooden LED clock displaying '06:00' atop left textbook stacks, an open center textbook, wooden pen cup, glowing amber-glass brass banker's desk lamp and red flip-calendar on the right, warm plaster interior wall behind the chair, and a Windsor wooden chair with a tied floral toddler booster cushion.",
+      "lighting_lock": "Gentle warm peach-gold 6:00 AM summer morning window glow harmonized with cozy amber tungsten desk-lamp warmth.",
+      "ref_images": [
+        "assets/scenes/study_summer_dawn_9x16.png"
+      ],
+      "must_match_phrases": [
+        "wooden study desk",
+        "06:00"
+      ]
+    },
+    {
+      "id": "study_seasons_montage",
+      "name": "Same-Angle Four-Seasons Study Desk Time-Lapse Nook",
+      "spatial_layout": "Identical pixel-aligned 9:16 vertical walnut wooden study desk and tall six-pane wooden window framed from the floral chair cushion upward across summer green foliage, golden autumn drifting maple leaves with half-full empty pen refills, and 22:00 frosted snowy winter night with peak-height exam paper towers, brim-full empty pen refills, steaming mug, and glowing amber banker's lamp.",
+      "lighting_lock": "Rapid seasonal window light rotation from warm summer daylight to golden autumn sunbeams into cozy golden-amber winter night lamp glow.",
+      "ref_images": [
+        "assets/scenes/study_summer_dawn_9x16.png",
+        "assets/scenes/study_autumn_day_9x16.png",
+        "assets/scenes/study_winter_night_9x16.png"
+      ],
+      "must_match_phrases": [
+        "wooden study desk",
+        "six-pane"
+      ]
+    },
+    {
+      "id": "exam_campus_gate",
+      "name": "Winter Morning Sunlit University Exam Campus Gate",
+      "spatial_layout": "9:16 vertical dignified red-brick and cream-granite Chinese university main gate bathed in golden winter sunrise, with a crimson-and-gold signboard on the right pillar reading '硕士研究生招生考试考点', adult college examinees with backpacks walking ahead into campus, and Gugugaga in his butter-yellow puffer jacket mid-step holding a clear exam stationery pouch in the foreground.",
+      "lighting_lock": "Warm golden winter morning sunrise slanting through the campus gate with glowing rim light and long warm stone-pavement shadows.",
+      "ref_images": [
+        "assets/scenes/exam_campus_gate_9x16.png"
+      ],
+      "must_match_phrases": [
+        "campus",
+        "硕士研究生招生考试考点"
+      ]
+    },
+    {
+      "id": "exam_classroom",
+      "name": "8:30 AM Sunlit Standardized University Exam Classroom",
+      "spatial_layout": "9:16 vertical sunlit university examination classroom with tall left windows, a round wall clock above the blackboard pointing to 8:30, rows of single wooden exam desks occupied by bowed-head adult examinees and an attentive standing proctor, and Gugugaga seated on a beige booster cushion at the center-foreground wooden desk writing on his exam sheet beside his clear stationery pouch and admission ticket.",
+      "lighting_lock": "Warm golden winter morning sunbeams slanting obliquely from the left windows with floating dust motes.",
+      "ref_images": [
+        "assets/scenes/exam_classroom_warm_9x16.png"
+      ],
+      "must_match_phrases": [
+        "examination classroom",
+        "8:30"
+      ]
+    },
+    {
+      "id": "study_laptop_desk",
+      "name": "Sunlit Walnut Study Desk with 376-Point Score Laptop",
+      "spatial_layout": "9:16 vertical close-up of the warm sunlit walnut wooden study desk in front of sheer cream window curtains, featuring an open sleek silver-gray laptop displaying the 376-point postgraduate exam score sheet, a white wireless mouse at lower-right, and a ceramic mug edge on the far right.",
+      "lighting_lock": "Warm golden spring morning sunlight diffusing through sheer cream curtains across the walnut desktop and backlit LCD screen.",
+      "ref_images": [
+        "assets/props/prop_laptop_admitted_9x16.png"
+      ],
+      "must_match_phrases": [
+        "wooden study desk",
+        "376"
+      ]
+    },
+    {
+      "id": "study_spring_sun",
+      "name": "Radiant Spring & Early-Summer Sunlit Study Desk",
+      "spatial_layout": "Identical 9:16 vertical walnut wooden study desk perspective with the right casement window swung open to fresh green leaves in front of the desk, sheer cream curtains gently billowing, a thriving green pothos plant atop one neat left book stack, warm interior bedroom wall behind the chair, and a sunlit wooden desktop.",
+      "lighting_lock": "Luminous warm golden spring-summer sunlight pouring through the open window and sheer curtains with sparkling dust motes.",
+      "ref_images": [
+        "assets/scenes/study_spring_sun_9x16.png"
+      ],
+      "must_match_phrases": [
+        "wooden study desk",
+        "sunlight"
+      ]
+    },
+    {
+      "id": "home_entrance_warm",
+      "name": "Warm Sunlit Home Entrance Foyer with Open Door & Sunflowers",
+      "spatial_layout": "9:16 vertical warm Chinese home entrance foyer featuring an already 90-degree inward-opened dark-wood front door on the right spilling golden afternoon hallway light across honey-wood flooring and a woven doormat, and a warm wooden shoe cabinet topped with a ceramic vase of sunflowers on the left.",
+      "lighting_lock": "Rich warm golden afternoon sunlight slanting from the bright open hallway across the honey-toned wooden floor.",
+      "ref_images": [
+        "assets/scenes/home_entrance_warm_9x16.png"
+      ],
+      "must_match_phrases": [
+        "entrance",
+        "sunflowers"
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "id": "shot_01",
+      "mode": "ref2va",
+      "duration_sec": 5.0,
+      "characters": [
+        "gugugaga_summer"
+      ],
+      "location": "study_summer_dawn",
+      "continuity_note": "[ACT 1 — SHOT 01 | Fixed Landmarks: six-pane window center-top, '06:00' clock desk-left, glowing amber banker's lamp desk-right | Character Pos & Facing: Gugugaga center-foreground on floral booster chair facing forward toward desk/window | Lighting: warm 06:00 peach-gold dawn + amber lamp | Pose-Match Handoff -> shot_02 (Camera Angle Cut 35mm Rear -> 85mm 45° Front-Side): ends with left hand steadying open textbook page and plump right hand already gripping the black gel pen poised over the page]",
+      "ref_images": [
+        "assets/characters/gugugaga_summer_tank.png",
+        "assets/scenes/study_summer_dawn_9x16.png"
+      ],
+      "ref_image_size": "max",
+      "seed": 3001,
+      "steps": 30,
+      "prompt": "subject_definitions:\n<Picture 1> is a five-panel horizontal character sheet for the 3.5-year-old toddler boy, showing full-body front, full-body side, and full-body rear views from left to center, followed by a pen-gripping furrowed-brow close-up in the fourth panel and a raised-finger close-up on the far right.\n<Subject 1> is the 3.5-year-old chubby Chinese toddler boy defined by the full-body views in the far-left, second-from-left, and center panels of <Picture 1>, featuring ultra-short soft dark-brown buzz-cut baby hair, a high rounded forehead, plump milk-fat cheeks, and 3.5-head-tall toddler proportions with dimpled chubby arms, wearing a pure-white ribbed cotton sleeveless tank top, dark-navy cotton shorts, and cream-yellow slide sandals.\n<Subject 2> is the warm 9:16 vertical home study nook at 6:00 AM summer dawn in <Picture 2>, featuring a tall six-pane dark-wood window with sheer cream curtains and green summer leaves, a walnut wooden study desk holding a wooden LED clock displaying \"06:00\" atop left textbook stacks, an open center study textbook, a wooden pen cup, a glowing warm amber-glass brass banker's lamp and red flip-calendar on the right, and a Windsor wooden chair tied with a thick floral booster cushion.\n\nsummary:\n[reference generation] In the peaceful, warm 6:00 AM summer morning glow of <Subject 2>, <Subject 1> sits alone on the floral booster chair at his book-stacked wooden study desk beneath the glowing amber lamp, turns open his thick review textbook, and positions his black gel pen over the page.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - the 3.5-year-old toddler boy's chubby build, ultra-short buzz-cut hair, white ribbed cotton sleeveless tank top, dark-navy shorts, and cream sandals match the full-body panels of <Picture 1>.\n<Subject 2> (environment in [Shot 1]): fully_preserved - the tall six-pane wooden window, sheer cream curtains, walnut wooden study desk, \"06:00\" LED clock on left textbook stacks, open center study textbook, glowing amber banker's lamp, and Windsor floral booster chair match <Picture 2>.\n\ndetailed_description:\nShot on warm, healing Kodak Vision3 500T 35mm color negative film using a 35mm spherical prime lens at f/2.8 in 9:16 vertical framing, with gentle warm peach-gold summer morning window light blending harmoniously into soft golden-amber tungsten halation from the desk lamp and fine organic 35mm celluloid grain.\n[Shot 1] Opening in tranquil early-morning stillness inside <Subject 2>, gentle 6:00 AM summer dawn light filters through lush green tree leaves outside the tall six-pane wooden window above while the small wooden LED clock atop the left stack of thick review books glows cleanly at \"06:00\" and the right-hand brass banker's lamp bathes the walnut wooden study desk in comforting amber warmth. Seated alone atop the thick tied floral booster cushion of the Windsor wooden chair facing forward toward the desk and window—matching the rear and side toddler proportions in the center and second-from-left panels of <Picture 1>, with his chubby round shoulders and dimpled arms bare in his pure-white ribbed cotton sleeveless tank top—<Subject 1> straightens his small spine between the neat stacks of study materials. Reaching forward onto the open thick review textbook resting in the warm amber pool of lamp light, <Subject 1> carefully turns one crisp printed page from right to left, plants his chubby left palm steadily on the left page margin, picks up the black gel pen in his plump right hand, and leans gently forward positioning the pen tip right above the top margin as the camera pushes in with small amplitude at slow speed.\n\noverall_soundscape:\nFaint, gentle summer-dawn sparrow chirps outside the closed wooden window mingle with quiet warm bedroom room tone, soft cotton cushion rustling, and one crisp paper page turn across the wooden desk.\n\nnon_diegetic_music:\nN/A"
+    },
+    {
+      "id": "shot_02",
+      "mode": "ref2va",
+      "duration_sec": 5.8,
+      "characters": [
+        "gugugaga_summer"
+      ],
+      "location": "study_summer_dawn",
+      "continuity_note": "[ACT 1 — SHOT 02 | 45° Front-Side Angle Preserving 180° Window Axis | Pose-Match from shot_01 Pen Poised Over Textbook | Fixed Landmarks: six-pane window & '06:00' warm glow on desk side, glowing amber lamp screen-left foreground, warm interior bedroom wall bokeh behind Gugugaga | Handoff -> shot_03: Camera Angle Cut back to Rear-Side Desk Frame for Rapid Single-Shot Seasonal Rotation]",
+      "ref_images": [
+        "assets/characters/gugugaga_summer_tank.png",
+        "assets/scenes/study_summer_dawn_9x16.png"
+      ],
+      "ref_videos": [
+        "assets/audio/gugugaga_voice_warm_ref.mp4"
+      ],
+      "use_ref_video_audio": true,
+      "ref_image_size": "max",
+      "seed": 3002,
+      "steps": 30,
+      "prompt": "subject_definitions:\n<Picture 1> is a five-panel horizontal character sheet for the 3.5-year-old toddler boy in a white tank top, where the fourth (second-from-right) panel shows a chest-up close-up of him gripping a black gel pen with earnest furrowed brows.\n<Subject 1> is the 3.5-year-old chubby Chinese toddler boy matching the fourth pen-gripping close-up panel and far-left front panel of <Picture 1>, with ultra-short dark-brown buzz-cut baby hair, high rounded forehead, plump milk-fat cheeks, big glossy dark-grape eyes, earnest furrowed brows, and chubby dimpled arms in a pure-white ribbed cotton sleeveless tank top.\n<Subject 2> is the warm 6:00 AM summer dawn walnut wooden study desk environment in <Picture 2>, featuring the open thick study textbook, glowing amber-glass brass banker's lamp, \"06:00\" clock on textbook stacks, sheer window curtains on the desk side, and warm plaster interior wall behind the chair.\n<Audio 1> is the vocal track of <Video 1> and serves as the warm toddler voice-timbre reference for <Subject 1> (S1).\n\nsummary:\n[reference generation + audio reference] From an intimate 45-degree front-side 85mm close-up beside the warm lamp-lit desk of <Subject 2>, <Subject 1> grips his black gel pen, writes his opening study note in the margin of his open textbook, and gives a solemn little nod while his off-screen inner monologue referenced from <Audio 1> plays.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact toddler facial identity, furrowed-brow concentration, pen-holding right hand, dimpled chubby arms, and white ribbed cotton sleeveless tank top are sourced exclusively from the fourth close-up panel and far-left panel of <Picture 1>.\n<Subject 2> (environment in [Shot 1]): partially_preserved - the walnut wooden study desk surface, open thick review textbook, warm amber banker's lamp glow on the desk side, \"06:00\" morning ambiance, and soft warm plaster interior wall bokeh behind the chair remain spatially consistent with <Picture 2>.\n<Audio 1>: reference - guides vocal timbre and warm milky toddler cadence exclusively for <Subject 1>'s voiceover.\n\ndetailed_description:\nShot on warm Kodak Vision3 500T 35mm film using an 85mm portrait prime lens at f/2.0 shallow depth of field in 9:16 vertical framing, with rich golden-amber desk-lamp light illuminating the toddler's face from the front-left desk corner while soft peach-gold 06:00 window light grazes from screen-right and the warm plaster interior bedroom wall melts into creamy bokeh behind his head.\n[Shot 1] Framed from the front-right corner of the walnut wooden study desk of <Subject 2> in an intimate 45-degree front-side vertical chest-up close-up—keeping the glowing amber lamp and open thick review textbook in front of him and the soft warm interior wall behind his back—<Subject 1> (S1) leans earnestly over his open textbook in his pure-white ribbed cotton sleeveless tank top. Matching the exact furrowed-brow pen-holding close-up in the fourth panel of <Picture 1>, <Subject 1> steadies the open textbook margin with his chubby left hand while his plump right hand lowers the black gel pen nib onto the page and writes three neat opening study notes along the top margin. Keeping his big glossy dark-grape eyes anchored steadily downward on the textbook page and his tiny pouty mouth gently sealed in deep focus, he inhales softly through his nose and gives one small, solemn, determined nod of his buzz-cut head as the camera pushes in with small amplitude at slow speed. Using the warm toddler voice timbre referenced from <Audio 1>, <Subject 1> (S1) says in an off-screen voiceover: <d>[Chinese] 早上六点啦, 从今天起, 咕咕嘎嘎一定要考上研究生!</d> while his lips remain completely closed.\n\noverall_soundscape:\nQuiet 6:00 AM warm indoor room tone frames the crisp, tactile scratch of a gel-pen nib writing across textbook paper and one soft, earnest toddler nasal breath.\n\nnon_diegetic_music:\nN/A"
+    },
+    {
+      "id": "shot_03",
+      "mode": "ref2va",
+      "duration_sec": 9.4,
+      "characters": [
+        "gugugaga_autumn",
+        "gugugaga_winter"
+      ],
+      "location": "study_seasons_montage",
+      "continuity_note": "[ACT 2 — SHOT 03 | SINGLE-VIDEO COMPACT FOUR-SEASONS ROTATION MONTAGE (9.42s / 226f) | Locked Rear-Three-Quarter Desk & Six-Pane Window Framing Above Chair Cushion (excluding floor) | Internal Fast-Paced Match-Cuts: 0.0–2.1s Summer green window + white tank top writing -> 2.1–4.3s Golden autumn drifting maple leaves + caramel-brown cardigan rapid page-flipping -> 4.3–9.42s 22:00 snowy frosted winter night + amber lamp + butter-yellow puffer jacket rubbing sore right shoulder, straightening spine to resume writing + inner monologue | Handoff -> shot_04: HARD TIME/SPACE CUT Winter Night Desk -> December Morning University Exam Gate]",
+      "ref_images": [
+        "assets/characters/gugugaga_summer_tank.png",
+        "assets/scenes/study_summer_dawn_9x16.png",
+        "assets/characters/gugugaga_autumn_knit.png",
+        "assets/scenes/study_autumn_day_9x16.png",
+        "assets/characters/gugugaga_winter_puffer.png",
+        "assets/scenes/study_winter_night_9x16.png"
+      ],
+      "ref_videos": [
+        "assets/audio/gugugaga_voice_warm_ref.mp4"
+      ],
+      "use_ref_video_audio": true,
+      "ref_image_size": "max",
+      "seed": 3003,
+      "steps": 30,
+      "prompt": "subject_definitions:\n<Picture 1> is a five-panel character sheet for the 3.5-year-old toddler boy in his summer white sleeveless tank top (center rear and second-from-left side panels).\n<Subject 1> is the 3.5-year-old toddler boy in his pure-white ribbed cotton sleeveless tank top matching the center rear and side panels of <Picture 1>.\n<Subject 2> is the summer walnut wooden study desk and tall six-pane wooden window showing lush green summer leaves in <Picture 2>.\n<Picture 3> is a five-panel character sheet for the same toddler boy in his autumn caramel-brown chunky-knit cardigan (center rear and side panels).\n<Subject 3> is the same 3.5-year-old toddler boy dressed in his warm caramel-brown chunky-knit cardigan matching the center rear and side panels of <Picture 3>.\n<Subject 4> is the identical six-pane window and walnut wooden study desk in golden autumn afternoon in <Picture 4>, showing brilliant golden-yellow foliage, drifting maple leaves, \"16:00\" clock, taller worksheet stacks, and a half-full cup of empty pen refills.\n<Picture 5> is a five-panel character sheet for the same toddler boy in his winter butter-yellow hooded puffer jacket (center rear panel showing the resting back hood).\n<Subject 5> is the same 3.5-year-old toddler boy bundled in his plump warm butter-yellow hooded puffer jacket matching the center rear panel of <Picture 5>.\n<Subject 6> is the identical six-pane window and walnut wooden study desk on a 22:00 snowy winter night in <Picture 6>, showing frosted windowpanes with falling white snowflakes, peak-height paper towers, brim-full empty pen refills, a steaming ceramic mug, and the glowing warm amber banker's lamp.\n<Audio 1> is the vocal track of <Video 1> and serves as the warm toddler voice-timbre reference for the toddler boy (S1).\n\nsummary:\n[reference generation + audio reference] Locked on the identical walnut wooden study desk and tall six-pane window framing above the chair cushion, a brisk, tightly paced three-beat seasonal time-lapse montage rotates seamlessly from <Subject 1> writing in summer greenery (<Subject 2>), to <Subject 3> flipping worksheets as golden autumn leaves fall (<Subject 4>), to <Subject 5> on a snowy winter night (<Subject 6>) rubbing his aching right little shoulder beneath the warm amber desk lamp before straightening his small back to keep writing while his off-screen inner monologue referenced from <Audio 1> plays.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - toddler rear-three-quarter proportions, chubby bare arms, and white tank top match the center and side panels of <Picture 1>.\n<Subject 2> (environment in [Shot 1]): partially_preserved - six-pane wooden window with green summer foliage and walnut wooden study desk match <Picture 2> framed above chair-cushion level.\n<Subject 3> (appears in [Shot 2]): fully_preserved - identical toddler seated posture now wearing the caramel-brown chunky-knit cardigan from the center and side panels of <Picture 3>.\n<Subject 4> (environment in [Shot 2]): partially_preserved - identical six-pane window and walnut desk perspective now showing golden autumn leaves, taller paper stacks, and half-full empty pen refills from <Picture 4>.\n<Subject 5> (appears in [Shot 3]): fully_preserved - identical toddler seated posture now wearing the plump warm butter-yellow puffer jacket with resting back hood from the center rear panel of <Picture 5>.\n<Subject 6> (environment in [Shot 3]): partially_preserved - identical six-pane window and walnut desk perspective at \"22:00\" snowy winter night with frosted panes, peak paper mountains, brim-full empty pen refills, steaming mug, and glowing amber lamp from <Picture 6> framed cleanly above floor level.\n<Audio 1>: reference - guides vocal timbre and calm, resilient toddler cadence exclusively for (S1)'s off-screen voiceover.\n\ndetailed_description:\nShot on warm Kodak Vision3 35mm film using a 35mm-to-50mm spherical lens aesthetic in 9:16 vertical framing, executing a crisp, energetic same-camera time-lapse match-cut montage where the wooden desk and six-pane window stay locked in spatial registration while outdoor seasons, paper stacks, and the toddler's wardrobe rotate briskly.\n[Shot 1] Framed from the floral chair cushion upward in a locked rear-three-quarter vertical medium view looking across the walnut wooden study desk toward the tall six-pane wooden window of <Subject 2>, bright summer green tree leaves shimmer in warm daylight outside while <Subject 1> sits small and focused in his pure-white sleeveless tank top, his plump right hand writing briskly across an open workbook.\n[Shot 2] At 00:02.100, the shot transitions in a crisp, rhythmic same-angle time-lapse match-cut to golden autumn in <Subject 4>: the identical six-pane wooden window instantly blazes with golden-yellow foliage and drifting red-gold maple leaves beside the \"16:00\" clock as the tabletop worksheet stacks surge higher and used clear pen refills fill over half the wooden cup, while <Subject 3>—in the exact same seated position now wearing his warm caramel-brown chunky-knit cardigan—briskly flips a densely written practice sheet onto the left stack with his left hand and immediately drives his right pen rapidly across the next page.\n[Shot 3] At 00:04.300, the shot transitions in a second crisp same-angle time-lapse match-cut to snowy winter night in <Subject 6> as the camera pushes in with small amplitude at slow speed: white snowflakes drift outside the frosted six-pane window beside the \"22:00\" clock while the glowing brass banker's lamp wraps the steaming mug, brim-full cup of empty pen refills, and peak-height towers of exam papers in rich golden-amber warmth. Now bundled in his plump butter-yellow puffer jacket with its resting back hood, <Subject 5> (S1) lays his black gel pen flat on the page, tilts his little buzz-cut head slightly leftward, and raises his puffy yellow left sleeve to gently rub and knead his sore right little shoulder twice with a soft tired sigh; making peace with fatigue, he resolutely straightens his tiny spine, picks the black gel pen back up, and leans steadily back into his practice problems while saying in an off-screen voiceover using the warm toddler voice timbre referenced from <Audio 1>: <d>[Chinese] 题做不完也没关系, 肩膀酸了就揉一揉, 咕咕嘎嘎不怕慢.</d> while his lips remain completely closed.\n\noverall_soundscape:\nEnergetic gel-pen writing and a crisp autumn worksheet flip transition smoothly into hushed winter-night quiet: the soft tap of a pen set down, gentle matte puffer-fabric rubbing a tired shoulder, one soft toddler exhale, and steady pen-on-paper strokes resuming.\n\nnon_diegetic_music:\nN/A"
+    },
+    {
+      "id": "shot_04",
+      "mode": "ref2va",
+      "duration_sec": 5.8,
+      "characters": [
+        "gugugaga_winter"
+      ],
+      "location": "exam_campus_gate",
+      "continuity_note": "[ACT 3 — SHOT 04 | HARD TIME/SPACE CUT: Winter Night Desk Back View -> December Exam Morning University Gate | Visual Match on Butter-Yellow Puffer Back/Side | Frame-0 Anchored on exam_campus_gate_9x16.png (right heel lifted mid-stride, head angled toward right '硕士研究生招生考试考点' sign) | Handoff -> shot_05: Gugugaga marches forward through sunlit university gate behind adult examinees]",
+      "ref_images": [
+        "assets/characters/gugugaga_winter_puffer.png",
+        "assets/scenes/exam_campus_gate_9x16.png"
+      ],
+      "guides": [
+        {
+          "image": "assets/scenes/exam_campus_gate_9x16.png",
+          "frame_idx": 0
+        }
+      ],
+      "ref_image_size": "max",
+      "seed": 3006,
+      "steps": 30,
+      "prompt": "subject_definitions:\n<Picture 1> is a five-panel horizontal character sheet for the 3.5-year-old toddler boy in his winter butter-yellow puffer jacket and camel suede mini snow boots, whose second-from-left panel shows his full-body right-facing side profile.\n<Picture 2> is the exact opening frame of [Shot 1] at 0.00 seconds, showing the 3.5-year-old boy mid-step in the sunlit foreground outside the university gate.\n<Subject 1> is the 3.5-year-old chubby Chinese toddler boy matching the second-from-left side-profile panel of <Picture 1> and his foreground figure in <Picture 2>, wearing his plump warm butter-yellow hooded puffer jacket, dark-navy padded winter pants, and camel-tan suede mini snow boots, hugging a clear transparent zippered exam stationery pouch holding pens, pencils, and a white \"准考证\" card.\n<Subject 2> is the sunlit 9:16 vertical Chinese university main campus gate on December exam morning in <Picture 2>, featuring red-brick and granite gate pillars, the vertical crimson-and-gold signboard on the right pillar reading \"硕士研究生招生考试考点\", golden tree-lined campus walkway, and tall adult college examinees with backpacks walking ahead into campus.\n\nsummary:\n[reference generation + keyframe completion] Continuing fluidly from his mid-step pose in <Picture 2>, tiny <Subject 1> turns his gaze from the exam signboard straight ahead into <Subject 2> and marches steadily on his short toddler legs through the golden-sunlit university gate behind taller college examinees.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact 3.5-head-tall toddler scale (reaching adult hip height), chubby profile cheek, butter-yellow puffer jacket, camel snow boots, and hugged clear exam pouch match the second-from-left panel of <Picture 1> and <Picture 2>.\n<Picture 2> ([Shot 1] first frame): fully_preserved - anchors the exact 0.00-second mid-stride posture, lighting, and crowd composition.\n<Subject 2> (environment in [Shot 1]): fully_preserved - red-brick and granite university gate pillars, crisp crimson-and-gold signboard reading \"硕士研究生招生考试考点\", golden winter morning sunlight, and forward-walking background examinees match <Picture 2>.\n\ndetailed_description:\nShot on warm Kodak Vision3 250D 35mm daylight film using a 35mm prime lens at f/2.8 in 9:16 vertical framing, illuminated by rich golden December morning sunrise casting warm rim light and long shadows across the stone pavement.\n[Shot 1] Continuing directly in motion from the exact mid-stride posture of <Picture 2> outside the sunlit university gate of <Subject 2>—where his right camel snow-boot heel is already lifting into a step and his round chubby face glances earnestly toward the crimson-and-gold signboard reading \"硕士研究生招生考试考点\" on the right red-brick pillar—tiny 3.5-year-old <Subject 1> completes his step smoothly onto the stone paver in one continuous fluid motion. Hugging his clear zippered exam stationery pouch snugly against his butter-yellow puffer chest with both chubby hands, <Subject 1> pivots his earnest gaze straight ahead toward the sunlit campus avenue and marches steadily forward on his sturdy short toddler legs toward the open gate archway. Ahead of him in the softly blurred midground, the tall adult examinees in winter coats and backpacks keep their heads and shoulders oriented steadily forward as they walk deeper into the golden tree-lined campus, highlighting the endearing height contrast while the camera tracks forward with small amplitude at slow speed behind the determined little examinee.\n\noverall_soundscape:\nCrisp winter morning air and gentle campus ambience accompany rhythmic footsteps of examinees on stone pavers, tiny cushioned snow-boot steps, and a light plastic-and-pen tap inside the hugged clear stationery pouch.\n\nnon_diegetic_music:\nN/A"
+    },
+    {
+      "id": "shot_05",
+      "mode": "ref2va",
+      "duration_sec": 6.5,
+      "characters": [
+        "gugugaga_winter"
+      ],
+      "location": "exam_classroom",
+      "continuity_note": "[ACT 3 — SHOT 05 | SPACE/TIME CUT: Campus Gate -> 8:30 AM Standardized Exam Classroom Underway | Frame-0 Anchored on exam_classroom_warm_9x16.png (clock at 8:30, upper half of exam sheet written, pen nib mid-page, clear stationery pouch at screen-left) | Handoff -> shot_06: HARD SEASON CUT Winter Exam Writing Right Hand -> Sunlit Spring Study Desk Right Hand Clicking Mouse]",
+      "ref_images": [
+        "assets/characters/gugugaga_winter_puffer.png",
+        "assets/scenes/exam_classroom_warm_9x16.png"
+      ],
+      "ref_videos": [
+        "assets/audio/gugugaga_voice_warm_ref.mp4"
+      ],
+      "use_ref_video_audio": true,
+      "guides": [
+        {
+          "image": "assets/scenes/exam_classroom_warm_9x16.png",
+          "frame_idx": 0
+        }
+      ],
+      "ref_image_size": "max",
+      "seed": 3007,
+      "steps": 30,
+      "prompt": "subject_definitions:\n<Picture 1> is a five-panel horizontal character sheet for the 3.5-year-old toddler boy in his winter butter-yellow puffer jacket, whose far-left panel shows his full-body front view.\n<Picture 2> is the exact opening frame of [Shot 1] at 0.00 seconds inside the 8:30 AM sunlit examination hall.\n<Subject 1> is the 3.5-year-old chubby Chinese toddler boy matching the far-left front panel of <Picture 1> and his seated figure in <Picture 2>, with ultra-short dark buzz-cut hair, plump milk-fat cheeks, serious furrowed brows, and 3.5-head-tall proportions in his plump warm butter-yellow hooded puffer jacket over an oatmeal turtleneck collar.\n<Subject 2> is the warm golden-sunlit 9:16 vertical standardized university examination classroom in <Picture 2>, featuring tall left windows streaming golden morning sunbeams, a round wall clock above the blackboard pointing to 8:30, rows of single wooden exam desks occupied by quietly writing adult college examinees, a calm female proctor standing near the back-right blackboard, and the foreground wooden exam desk with a beige booster cushion, clear stationery pouch and admission card on screen-left, and the white exam sheet.\n<Audio 1> is the vocal track of <Video 1> and serves as the warm toddler voice-timbre reference for <Subject 1> (S1).\n\nsummary:\n[reference generation + keyframe completion + audio reference] Developing smoothly from <Picture 2> during the 8:30 morning session inside <Subject 2>, <Subject 1> continues writing answers methodically across the middle of his exam paper surrounded by quietly writing adult examinees while his off-screen inner monologue referenced from <Audio 1> plays.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact toddler facial identity, furrowed-brow downward focus, butter-yellow puffer jacket, and upright seated posture atop the beige booster cushion match the far-left panel of <Picture 1> and <Picture 2>.\n<Picture 2> ([Shot 1] first frame): fully_preserved - anchors the exact 0.00-second seated exam composition at 8:30.\n<Subject 2> (environment in [Shot 1]): fully_preserved - tall sunlit left windows, 8:30 wall clock, blackboard, quietly bowed adult examinees, standing proctor, wooden desk, clear stationery pouch on screen-left, and white exam sheet match <Picture 2>.\n<Audio 1>: reference - guides vocal timbre and composed toddler cadence exclusively for <Subject 1>'s voiceover.\n\ndetailed_description:\nShot on warm Kodak Vision3 250D 35mm daylight film using a 50mm prime lens at f/2.2 natural shallow depth of field in 9:16 vertical framing, with rich golden morning sunbeams slanting across the wooden exam desks and floating dust motes.\n[Shot 1] Beginning directly from <Picture 2> inside the sun-drenched examination classroom of <Subject 2>—as the final gentle resonance of the 8:30 morning chime fades into hushed concentration beneath the round wall clock pointing to 8:30, with the female proctor standing attentively by the blackboard and rows of adult college examinees bowed quietly in soft focus—<Subject 1> (S1) sits upright on his thick beige booster cushion at the center-foreground wooden desk in his plump butter-yellow puffer jacket, his clear stationery pouch and admission card resting neatly on screen-left. Keeping his downward gaze locked intently on the printed exam lines and his tiny mouth gently sealed in solemn focus, <Subject 1> steadies the right edge of the white exam sheet with his left hand while his plump right hand glides the black gel pen steadily and methodically across the middle lines of the page, writing neat answers in the warm golden window sunbeam. Behind him, the soft-focus adult examinees continue subtle natural writing micro-motions while the camera pushes in with small amplitude at slow speed toward the tiny examinee. Using the warm toddler voice timbre referenced from <Audio 1>, <Subject 1> (S1) says in an off-screen voiceover: <d>[Chinese] 终于坐进考场啦, 每一道题, 咕咕嘎嘎都会认真写完!</d> while his lips remain completely closed.\n\noverall_soundscape:\nA faint, lingering resonance of the morning hall chime settles into the sacred quiet of a full examination classroom filled with the soft, rhythmic chorus of dozens of pens scratching steadily across paper.\n\nnon_diegetic_music:\nN/A"
+    },
+    {
+      "id": "shot_06",
+      "mode": "ref2va",
+      "duration_sec": 5.8,
+      "characters": [
+        "gugugaga_spring"
+      ],
+      "location": "study_laptop_desk",
+      "continuity_note": "[ACT 4 — SHOT 06 | HARD SEASON CUT: December Exam Hall -> Spring Sunlit Walnut Desk (Completing Summer->Autumn->Winter->Spring Cycle) | Fixed Landmarks: open silver-gray laptop center-left, white wireless mouse lower-right, closed sheer cream curtains behind | Vector Lock: right hand clicks mouse at lower-right and retracts cleanly off bottom-right edge | Final Frame Anchored on prop_laptop_admitted_9x16.png ('姓名 咕咕嘎嘎 / 总分 376')]",
+      "ref_images": [
+        "assets/characters/gugugaga_spring_shirt.png",
+        "assets/props/prop_laptop_admitted_9x16.png"
+      ],
+      "guides": [
+        {
+          "image": "assets/props/prop_laptop_admitted_9x16.png",
+          "frame_idx": -1
+        }
+      ],
+      "ref_image_size": "max",
+      "seed": 3008,
+      "steps": 30,
+      "prompt": "subject_definitions:\n<Picture 1> is a five-panel horizontal character sheet for the 3.5-year-old toddler boy in his spring outfit, whose far-left and second-from-left panels show his rolled warm-apricot cotton-linen shirt sleeves and chubby dimpled toddler hands.\n<Picture 2> is the exact final frame of [Shot 1], showing the open silver-gray laptop and white wireless mouse on the warm sunlit walnut wooden study desk.\n<Subject 1> is the chubby dimpled right hand and forearm of the 3.5-year-old toddler boy wearing the rolled-sleeve warm-apricot shirt from the far-left and second-from-left panels of <Picture 1>.\n<Subject 2> is the warm sunlit walnut wooden study desk in front of sheer cream window curtains holding the open silver-gray laptop and white wireless mouse at lower-right in <Picture 2>, displaying the crisp Chinese postgraduate initial exam score sheet reading \"全国硕士研究生招生考试部分\", \"姓名 咕咕嘎嘎\", \"总分 376\", and \"(408)计算机专业基础：125\".\n\nsummary:\n[reference generation + keyframe completion] In a steady close-up over the sunlit walnut wooden study desk of <Subject 2>, <Subject 1> clicks the white wireless mouse at lower-right and retracts smoothly off the bottom-right edge as the laptop display refreshes onto the exact 376-point score table of <Picture 2>.\n\nretention_analysis:\n<Subject 1> (appears in opening beat of [Shot 1]): partially_preserved - the toddler boy's plump dimpled right hand and rolled warm-apricot shirt cuff match the full-body panels of <Picture 1> before retracting cleanly off the bottom-right frame edge.\n<Picture 2> ([Shot 1] final frame): fully_preserved - anchors the unobstructed final laptop composition and razor-sharp Chinese score table.\n<Subject 2> (environment and hero prop in [Shot 1]): fully_preserved - sunlit walnut wooden study desk, sheer cream curtains, ceramic mug edge on far right, white wireless mouse at lower-right, and silver-gray laptop displaying \"姓名 咕咕嘎嘎\" and \"总分 376\" match <Picture 2>.\n\ndetailed_description:\nShot on warm Kodak Vision3 250D 35mm daylight film using a 50mm prime lens at f/2.2 shallow depth of field in 9:16 vertical framing, with golden spring sunlight diffusing softly through sheer cream curtains across the walnut wooden study desk.\n[Shot 1] The camera holds a steady static shot looking closely at the open silver-gray laptop and white wireless mouse on the sunlit walnut wooden study desk of <Subject 2>. Entering naturally from the bottom-right foreground edge, <Subject 1>—the toddler boy's plump dimpled right hand wearing his rolled warm-apricot cotton-linen shirt cuff—hovers tensely over the white wireless mouse at lower-right for half a second, presses the left mouse button down with one crisp audible click, and immediately draws smoothly backward out of frame past the bottom-right corner in breathless excitement. Right on the click, the bright LCD screen refreshes cleanly into crisp focus and holds completely steady for three full seconds on the official score sheet displaying \"姓名 咕咕嘎嘎\", \"总分 376\", \"(101)思想政治理论：73\", \"(204)英语（二）：83\", \"(302)数学（二）：95\", and \"(408)计算机专业基础：125\" as golden dust motes float gently in the sunlit air, settling seamlessly onto the exact framing and legible Chinese typography of <Picture 2>.\n\noverall_soundscape:\nHushed, sunlit spring study room tone frames a tiny held breath, one crisp wireless mouse click, and subtle cotton-sleeve movement as the small hand draws back.\n\nnon_diegetic_music:\nN/A"
+    },
+    {
+      "id": "shot_07",
+      "mode": "ref2va",
+      "duration_sec": 6.5,
+      "characters": [
+        "gugugaga_spring"
+      ],
+      "location": "study_spring_sun",
+      "continuity_note": "[ACT 4 — SHOT 07 | COLD-OPEN HOOK SOURCE | Camera Angle Cut: Tabletop Screen -> 45° Front-Side 85mm Close-Up Preserving Laptop Persistence & 180° Window Axis | Fixed Landmarks: blurred silver-gray laptop lid edge at lower-left foreground casting cool-white catchlights, sunlit window at front-left, warm interior bedroom wall bokeh behind Gugugaga | Eyeline: focused downward-left at laptop screen | Handoff -> shot_08: HARD TIME/SPACE CUT Spring Score Check -> Early-Summer Afternoon Entrance Foyer]",
+      "ref_images": [
+        "assets/characters/gugugaga_spring_shirt.png",
+        "assets/scenes/study_spring_sun_9x16.png",
+        "assets/props/prop_laptop_admitted_9x16.png"
+      ],
+      "ref_videos": [
+        "assets/audio/gugugaga_voice_warm_ref.mp4"
+      ],
+      "use_ref_video_audio": true,
+      "ref_image_size": "max",
+      "seed": 3009,
+      "steps": 30,
+      "prompt": "subject_definitions:\n<Picture 1> is a five-panel horizontal character sheet for the 3.5-year-old toddler boy in his warm-apricot shirt, where the fourth (second-from-right) panel shows his beaming open-mouth joyful cheering close-up.\n<Subject 1> is the 3.5-year-old chubby Chinese toddler boy matching the far-left front panel and specifically the fourth beaming open-mouth joyful close-up panel of <Picture 1>, with ultra-short dark-brown buzz-cut hair, high rounded forehead, plump rosy milk-fat cheeks, and big glossy dark-grape eyes, wearing his open warm-apricot rolled-sleeve linen shirt over a creamy-white crew-neck tee.\n<Subject 2> is the sunlit walnut wooden study desk environment from <Picture 2>, with golden window sunlight streaming from the front-left desk side and a soft warm plaster interior wall behind the chair.\n<Subject 3> is the open sleek silver-gray laptop resting on the sunlit walnut desk from <Picture 3>, seen in soft foreground blur from behind its upper aluminum lid edge.\n<Audio 1> is the vocal track of <Video 1> and serves as the warm toddler voice-timbre reference for <Subject 1> (S1).\n\nsummary:\n[reference generation + audio reference] In a radiant 45-degree front-side 85mm close-up behind the open silver-gray laptop <Subject 3> at the sunlit desk of <Subject 2>, bright screen glow and golden sunlight sparkle like stars in <Subject 1>'s dark eyes as he lowers his hands in amazement, bursts into the beaming joyful smile of the fourth panel of <Picture 1>, cheers his 376-point score aloud in his warm toddler voice referenced from <Audio 1>, and pumps both chubby fists.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact toddler likeness, dry sparkling joyful eyes, beaming open-mouth cheering smile from the fourth (second-from-right) panel of <Picture 1>, warm-apricot shirt, and creamy-white inner tee are sourced exclusively from <Picture 1>.\n<Subject 2> (environment in [Shot 1]): partially_preserved - warm golden window sunlight from the front-left desk side, sunlit walnut wooden study desk edge, and creamy warm interior wall bokeh behind the boy remain spatially faithful to <Picture 2> framed tight at chest height.\n<Subject 3> (foreground prop in [Shot 1]): partially_preserved - the softly blurred upper aluminum back edge of the open silver-gray laptop from <Picture 3> occupies the lower-left foreground corner, preserving prop continuity and casting crisp screen light onto <Subject 1>'s face.\n<Audio 1>: reference - guides vocal timbre and spirited toddler cheering delivery exclusively for <Subject 1>'s spoken line.\n\ndetailed_description:\nShot on warm Kodak Vision3 250D 35mm daylight film using an 85mm portrait prime lens at f/2.0 shallow depth of field in 9:16 vertical framing, with golden window sunlight illuminating the toddler from the front-left desk side against warm creamy interior wall bokeh behind him while soft laptop screen glow puts crisp starlight catchlights into both pupils.\n[Shot 1] Cutting to a radiant 45-degree front-side 85mm vertical chest-up close-up across the sunlit walnut wooden study desk of <Subject 2>—with the softly blurred silver-gray aluminum upper lid edge of the open laptop <Subject 3> anchored in the lower-left foreground corner—<Subject 1> (S1) keeps his sparkling eyeline focused slightly downward-left toward the glowing laptop display. For the opening second, <Subject 1> sits stunned in wonder with both chubby hands pressed over his tiny mouth, his wide glossy dark-grape eyes shining brightly with crystal-clear starlight reflections. Lowering both plump hands smoothly away from his cheeks, his amazed expression blossoms into the radiant, dry-eyed beaming smile shown in the fourth close-up panel of <Picture 1> as his rosy milk-fat cheeks lift high; using the warm, spirited toddler voice timbre referenced from <Audio 1> with clear natural synchronized lip movements, <Subject 1> (S1) cheers joyfully: <d>[Chinese] 三百七十六分, 咕咕嘎嘎肯定能上岸啦!</d> Immediately as he finishes speaking, he beams in a proud grin and pumps both chubby little fists triumphantly up in front of his warm-apricot shirt collar while the camera pushes in with small amplitude at slow speed.\n\noverall_soundscape:\nGentle spring breeze and distant cheerful birdsong frame a tiny delighted toddler gasp of surprise and the crisp cotton rustle of two little arms pumping in celebration.\n\nnon_diegetic_music:\nN/A"
+    },
+    {
+      "id": "shot_08",
+      "mode": "ref2va",
+      "duration_sec": 6.5,
+      "characters": [
+        "gugugaga_spring",
+        "courier"
+      ],
+      "location": "home_entrance_warm",
+      "continuity_note": "[ACT 5 — SHOT 08 | HARD TIME/SPACE CUT: Spring Score Check -> Early-Summer Afternoon Sunlit Entrance Foyer | Fixed Landmarks: wooden shoe cabinet with sunflower vase screen-left, already 90°-open dark-wood front door screen-right | Action: courier taps open wooden door frame three times at threshold and hands over crimson EMS envelope; Gugugaga grips left & right edges | Handoff -> shot_09: SPACE CUT Entrance -> Sunlit Study Desk Macro]",
+      "ref_images": [
+        "assets/characters/gugugaga_spring_shirt.png",
+        "assets/characters/courier.png",
+        "assets/scenes/home_entrance_warm_9x16.png",
+        "assets/props/prop_ems_envelope_9x16.png"
+      ],
+      "ref_image_size": "max",
+      "seed": 3010,
+      "steps": 30,
+      "prompt": "subject_definitions:\n<Picture 1> is a five-panel horizontal character sheet for the 3.5-year-old toddler boy in his warm-apricot shirt, light-blue jeans, and white sneakers.\n<Picture 2> is a five-panel horizontal character sheet for the 25-year-old postal courier in his dark-postal-green cap and green-and-cream polo shirt, showing full-body views on the left and a beaming congratulatory smile in the fourth panel.\n<Subject 1> is the 3.5-year-old chubby Chinese toddler boy matching the far-left and second-from-left full-body panels of <Picture 1>, with ultra-short buzz-cut hair, plump cheeks, and 3.5-head-tall proportions in his open warm-apricot rolled-sleeve shirt over a creamy-white tee, light-blue jeans, and white sneakers.\n<Subject 2> is the sunny 25-year-old young Chinese male postal express courier matching the far-left full-body panel and fourth beaming-smile panel of <Picture 2>, wearing a dark-postal-green baseball cap with cream piping, dark-postal-green and cream polo shirt, and dark-navy utility trousers.\n<Subject 3> is the warm golden-sunlit 9:16 vertical home entrance foyer in <Picture 3>, featuring a wooden shoe cabinet topped with a ceramic vase of sunflowers on screen-left, honey-toned wood flooring, and the already inward-opened dark-wood front door on screen-right opening onto a bright sunlit hallway.\n<Subject 4> is the rigid landscape crimson-red and gold EMS express document mailer envelope printed with white \"EMS\" lettering and gold \"研究生录取通知书\" characters in <Picture 4>.\n\nsummary:\n[reference generation] At the already open, sunlit entrance doorway of <Subject 3>, <Subject 2> gives three polite knuckle knocks on the open wooden door frame to announce his arrival and bends warmly to hand the crimson EMS admission envelope <Subject 4> to tiny <Subject 1>, who receives it solemnly with both chubby hands.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - authentic 3.5-head-tall toddler height (reaching adult waist height), buzz-cut hair, warm-apricot shirt over cream tee, light-blue jeans, and white sneakers match the full-body panels of <Picture 1>.\n<Subject 2> (appears in [Shot 1]): fully_preserved - young courier's beaming face, dark-postal-green cap, and green-and-cream polo uniform match the full-body and fourth portrait panels of <Picture 2>.\n<Subject 3> (environment in [Shot 1]): fully_preserved - wooden shoe cabinet with ceramic vase of sunflowers on screen-left, already wide-open dark-wood front door on screen-right, woven doormat, and golden afternoon hallway sunlight match <Picture 3>.\n<Subject 4> (prop in [Shot 1]): fully_preserved - rigid landscape crimson-red and gold EMS mailer printed with \"研究生录取通知书\" matches <Picture 4> at realistic A4 width relative to the toddler.\n\ndetailed_description:\nShot on warm Kodak Vision3 250D 35mm daylight film using a 35mm spherical prime lens at f/2.8 in 9:16 vertical framing, bathed in rich golden afternoon hallway sunlight streaming through the open doorway across the honey-toned wood floor.\n[Shot 1] The camera holds a steady static shot in a warm eye-level vertical medium-wide two-shot inside the sunlit entrance foyer of <Subject 3>, where the wooden shoe cabinet with its ceramic vase of sunflowers stands on screen-left and the dark-wood front door already stands open inward on screen-right to let in the golden afternoon breeze. Stepping up to the sunlit open doorway threshold from the hallway on screen-right while holding ONE crimson-red and gold EMS mailer <Subject 4>, <Subject 2> (S1)—the smiling 25-year-old courier in his dark-postal-green cap and green-and-cream polo shirt—taps his right knuckles politely three times against the open wooden door frame to announce himself, then bends warmly at the waist and extends <Subject 4> forward with both hands, saying in a warm, cheerful young man's voice: <d>[Chinese] 你好同学, 你的研究生录取通知书到啦!</d> Standing on the sunlit wood floor beside the shoe cabinet at screen-left, tiny <Subject 1> tilts his round buzz-cut head up with shining eyes, steps onto the edge of the woven mat, grasps the left and right sides of the crimson EMS envelope <Subject 4> securely with both chubby hands as <Subject 2> releases it cleanly, hugs the mailer proudly against his chest, and gives an earnest grateful little nod.\n\noverall_soundscape:\nThree crisp knuckle knocks against the open wooden door frame open the shot, followed by warm sunlit hallway ambience, light footsteps on wood and woven mat, and the crisp cardstock handoff of the rigid EMS mailer.\n\nnon_diegetic_music:\nN/A"
+    },
+    {
+      "id": "shot_09",
+      "mode": "ref2va",
+      "duration_sec": 4.5,
+      "characters": [
+        "gugugaga_spring"
+      ],
+      "location": "study_spring_sun",
+      "continuity_note": "[ACT 5 — SHOT 09 | SPACE CUT: Entrance Foyer -> Tabletop Macro on Sunlit Walnut Study Desk | Frame-0 Anchored on prop_admission_letter_9x16.png (holds razor-sharp '東北大學 · 硕士研究生录取通知书 · 咕咕嘎嘎 同学' for 2.0s) | Match-on-Action Handoff -> shot_10 (Camera Angle Cut 50mm Tabletop Macro -> 85mm 45° Chest-Up Close-Up): chubby hands grasp lower-left & bottom-right corners and lift the stiff certificate upward off the desk toward his chest]",
+      "ref_images": [
+        "assets/characters/gugugaga_spring_shirt.png",
+        "assets/props/prop_admission_letter_9x16.png",
+        "assets/scenes/study_spring_sun_9x16.png"
+      ],
+      "guides": [
+        {
+          "image": "assets/props/prop_admission_letter_9x16.png",
+          "frame_idx": 0
+        }
+      ],
+      "ref_image_size": "max",
+      "seed": 3011,
+      "steps": 30,
+      "prompt": "subject_definitions:\n<Picture 1> is a five-panel horizontal character sheet for the 3.5-year-old toddler boy showing his rolled warm-apricot cotton-linen shirt sleeves and chubby dimpled hands in the far-left panel.\n<Picture 2> is the exact opening frame of [Shot 1] at 0.00 seconds, displaying the unobstructed formal admission certificate resting flat in golden sunlight on the walnut wooden study desk.\n<Subject 1> is the pair of chubby dimpled toddler hands in rolled warm-apricot shirt cuffs from the far-left panel of <Picture 1>.\n<Subject 2> is the formal cream-ivory cardstock Northeastern University Master's admission certificate printed with crisp dark-navy characters \"東北大學\", \"硕士研究生录取通知书\", \"咕咕嘎嘎 同学\", \"085404 计算机技术\", and a crimson-and-gold patterned bottom-right corner accent resting on the warm sunlit walnut wooden study desk in <Picture 2> and <Picture 3>.\n\nsummary:\n[reference generation + keyframe completion] Starting directly on <Picture 2>, the camera holds on the sunlit cream-ivory admission certificate <Subject 2> for two full seconds so every character reads clearly before <Subject 1> enters gently from below, grasps both lower corners of the rigid certificate, and lifts it smoothly upward off the wooden study desk toward his chest.\n\nretention_analysis:\n<Picture 2> ([Shot 1] first frame): fully_preserved - locks the exact 0.00-second sunlit walnut desk framing and razor-sharp Chinese typography of the admission certificate.\n<Subject 1> (appears in second half of [Shot 1]): partially_preserved - the toddler boy's plump dimpled hands and rolled warm-apricot cuffs match the far-left panel of <Picture 1> as they enter from the bottom edge to pick up the certificate.\n<Subject 2> (hero prop and sunlit desk in [Shot 1]): fully_preserved - rigid cream-ivory cardstock printed with crisp dark-navy \"東北大學\" and \"硕士研究生录取通知书\", crimson-and-gold bottom-right corner accent, sheer window curtain bokeh, and sunlit walnut wooden study desk match <Picture 2> and <Picture 3>.\n\ndetailed_description:\nShot on warm Kodak Vision3 250D 35mm daylight film using a 50mm prime lens at f/2.2 shallow depth of field in 9:16 vertical framing, with slanting golden afternoon sunlight casting warm window-curtain shadows and sparkling dust motes across the walnut wooden study desk.\n[Shot 1] Beginning directly on <Picture 2> in a steady static shot looking closely down at the warm sunlit walnut wooden study desk, the formal cream-ivory cardstock admission certificate <Subject 2> rests flat in a warm golden sunbeam for two full tranquil seconds, clearly displaying its crisp dark-navy printed header \"東北大學\", bold title \"硕士研究生录取通知书\", recipient line \"咕咕嘎嘎 同学\", and crimson-and-gold bottom-right corner accent. Midway through the shot, <Subject 1>—the toddler boy's two chubby dimpled hands in rolled warm-apricot linen shirt cuffs—reaches gently into frame from the bottom edge, cradles the lower-left corner and the crimson-and-gold bottom-right corner of the stiff cardstock certificate <Subject 2> with reverent care, and lifts the rigid certificate smoothly upward off the sunlit wood toward himself to motivate an action-matched cut into his chest-up embrace.\n\noverall_soundscape:\nGentle afternoon breeze through the open window frames two seconds of warm sunlit stillness followed by the crisp, dignified paper-on-wood sound of stiff cardstock lifted smoothly by small hands.\n\nnon_diegetic_music:\nN/A"
+    },
+    {
+      "id": "shot_10",
+      "mode": "ref2va",
+      "duration_sec": 7.2,
+      "characters": [
+        "gugugaga_spring"
+      ],
+      "location": "study_spring_sun",
+      "continuity_note": "[ACT 5 — SHOT 10 | Match-on-Action Cut from shot_09 Upward Certificate Lift -> 85mm 45° Front-Side Chest-Up Embrace | Framed Chest-Up Above Desk Surface (excluding desk clock) | Fixed Landmarks: golden sunlit window light from front-left, warm interior wall bokeh behind Gugugaga | Blemish Masking: chubby hands cradle lower-left & bottom-right red-gold corners against his chest | Panel Lock: far-right tear-glistening closed-lip smile panel of <Picture 1> + closing VO + 0.8s warm fade-out in master]",
+      "ref_images": [
+        "assets/characters/gugugaga_spring_shirt.png",
+        "assets/scenes/study_spring_sun_9x16.png",
+        "assets/props/prop_admission_letter_9x16.png"
+      ],
+      "ref_videos": [
+        "assets/audio/gugugaga_voice_warm_ref.mp4"
+      ],
+      "use_ref_video_audio": true,
+      "ref_image_size": "max",
+      "seed": 3012,
+      "steps": 30,
+      "prompt": "subject_definitions:\n<Picture 1> is a five-panel horizontal character sheet for the 3.5-year-old toddler boy in his warm-apricot shirt, whose far-right fifth panel shows an emotional close-up of him with crystalline happy tears glistening along his lower lashes and a tender, proud closed-lip smile.\n<Subject 1> is the 3.5-year-old chubby Chinese toddler boy matching the far-left outfit panel and specifically the far-right tear-glistening tender closed-lip smile panel of <Picture 1>, with ultra-short dark-brown buzz-cut hair, plump milk-fat cheeks, and big glossy dark-grape eyes, wearing his open warm-apricot rolled-sleeve linen shirt over a creamy-white tee.\n<Subject 2> is the upper sunlit room atmosphere of the 9:16 vertical walnut wooden study desk in <Picture 2>, featuring luminous golden window sunlight from the front-left side with floating golden dust motes and soft warm plaster interior wall bokeh behind the boy.\n<Subject 3> is the rigid cream-ivory cardstock Northeastern University admission certificate printed with dark-navy \"東北大學\" and \"硕士研究生录取通知书\" and a crimson-and-gold bottom-right corner accent in <Picture 3>.\n<Audio 1> is the vocal track of <Video 1> and serves as the warm toddler voice-timbre reference for <Subject 1> (S1).\n\nsummary:\n[reference generation + audio reference] Completing the upward lifting motion from the previous shot in a 45-degree front-side 85mm chest-up close-up bathed in the golden sunlight of <Subject 2>, <Subject 1> draws the rigid cream-ivory admission certificate <Subject 3> smoothly against his chest, matching the tear-glistening proud closed-lip smile in the far-right panel of <Picture 1> as the camera slowly pushes in and his final off-screen inner monologue referenced from <Audio 1> plays.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact toddler likeness, warm-apricot rolled-sleeve shirt over cream tee, crystalline happy tears glistening cleanly along his lower lashes, and proud tender sealed-lip smile are sourced exclusively from the far-left and far-right panels of <Picture 1>.\n<Subject 2> (environment in [Shot 1]): partially_preserved - warm golden sunlight streaming from the front-left window side, floating golden dust motes, and creamy warm interior wall bokeh behind the boy match <Picture 2> framed tightly from the chest upward above the wooden study desk.\n<Subject 3> (hero prop in [Shot 1]): partially_preserved - the rigid cream-ivory cardstock admission certificate reading \"硕士研究生录取通知书\" from <Picture 3> is held completely smooth and flat against <Subject 1>'s chest with his chubby hands cradling its lower-left and bottom-right corners.\n<Audio 1>: reference - guides vocal timbre and tender toddler delivery exclusively for <Subject 1>'s closing voiceover.\n\ndetailed_description:\nShot on warm Kodak Vision3 250D 35mm daylight film using an 85mm portrait prime lens at f/2.0 shallow depth of field in 9:16 vertical framing, filled with luminous golden afternoon window sunlight slanting from the front-left side across floating golden dust motes against soft warm interior wall bokeh.\n[Shot 1] Cutting seamlessly on the upward lifting action into a tight 45-degree front-side 85mm vertical chest-up close-up framed above the sunlit walnut wooden study desk of <Subject 2>, <Subject 1> (S1) completes drawing the rigid cream-ivory cardstock admission certificate <Subject 3>—displaying crisp dark-navy \"東北大學\" and \"硕士研究生录取通知书\" across its upper center—smoothly and flatly against his chest just beneath his chin, cradling its lower-left and crimson-gold bottom-right corners securely with both short chubby hands. Directing his soft, shining gaze slightly upward-left toward the warm golden window sunbeam, his expression settles into the exact deeply moved portrait in the far-right panel of <Picture 1>: crystalline tears of joy well gently along his lower eyelashes and glisten like tiny diamonds in the golden sunlight while he takes one tiny, heartfelt nasal sniffle and curves his gently sealed lips into a deeply proud, peaceful, radiant smile. The camera pushes in with small amplitude at slow speed toward his glistening dark eyes and warm smile. Using the warm, tender toddler voice timbre referenced from <Audio 1>, <Subject 1> (S1) says in an off-screen voiceover: <d>[Chinese] 原来天黑路远的时候, 每一盏熬过的灯, 真的都会有回响呀.</d> while his lips remain completely closed.\n\noverall_soundscape:\nSoft warm afternoon breeze and gentle distant birdsong frame the tender cotton rustle of drawing stiff cardstock close against the boy's shirt and one tiny, deeply moved toddler nasal sniffle.\n\nnon_diegetic_music:\nN/A"
+    }
+  ]
+}

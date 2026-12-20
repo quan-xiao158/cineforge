@@ -1,0 +1,147 @@
+{
+  "story_id": "guga_tiger",
+  "title": "咕嘎打虎",
+  "aspect": "9:16",
+  "fps": 24,
+  "quant": "auto",
+  "turbo": false,
+  "backend": "colab_h3",
+  "cast": [
+    {
+      "id": "guga",
+      "name": "咕咕嘎嘎 (Guga)",
+      "identity_anchor": "A chubby 1-to-2-year-old Chinese toddler boy with a round baby face, full puffy cheeks, wide rounded forehead, fine short black baby hair, big round dark glossy eyes, tiny button nose, slightly downturned pouty lips, and an iconic earnest furrowed-brow fiercely cute expression.",
+      "wardrobe_lock": "Ancient Chinese Wu Song martial outfit: a dark crimson martial tunic with antique gold-brown brocade trim and pale slate-blue inner collar, a deep blue cloth headband tied with trailing tails, a flowing purple waist sash, loose off-white linen trousers, and woven straw sandals. Never wear the modern red-and-white jacket.",
+      "ref_images": [
+        "assets/characters/guga_sheet.jpeg",
+        "assets/scenes/guga_tiger_realistic.jpeg"
+      ],
+      "must_match_phrases": [
+        "dark crimson martial tunic",
+        "blue cloth headband",
+        "purple waist sash"
+      ]
+    },
+    {
+      "id": "tiger",
+      "name": "景阳冈猛虎 (Jingyang Tiger)",
+      "identity_anchor": "A massive, muscular orange-and-black striped tiger with thick fur, broad powerful paws, crisp white whiskers, fierce amber eyes during combat, and a comical begrudging subdued expression when pinned down.",
+      "wardrobe_lock": null,
+      "ref_images": [
+        "assets/scenes/guga_tiger_realistic.jpeg"
+      ],
+      "must_match_phrases": [
+        "orange-and-black striped tiger"
+      ]
+    }
+  ],
+  "locations": [
+    {
+      "id": "jingyang_ridge",
+      "name": "景阳冈荒山松林 (Jingyang Ridge Pine Slope)",
+      "spatial_layout": "An overcast autumn mountain pine forest slope scattered with brown fallen pine needles, rugged gray boulders, uneven dirt ground, and gnarled dark-green pine trees framing the hillside.",
+      "lighting_lock": "Cool, moody natural overcast mountain daylight with soft directional skylight and authentic 35mm live-action film grain.",
+      "ref_images": [
+        "assets/scenes/guga_tiger_realistic.jpeg"
+      ],
+      "must_match_phrases": [
+        "pine forest slope"
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "id": "shot_01",
+      "mode": "ref2va",
+      "duration_sec": 5.0,
+      "blender_script": "blender/shot_01_scene.py",
+      "blender_depth_near": 0.9,
+      "blender_depth_far": 6.5,
+      "control_video": "previs/shot_01_depth.mp4",
+      "control_strength": 0.8,
+      "control_start_percent": 0.0,
+      "control_end_percent": 0.85,
+      "ref_images": [
+        "assets/characters/guga_sheet.jpeg",
+        "assets/scenes/guga_tiger_realistic.jpeg"
+      ],
+      "ref_image_size": "match",
+      "seed": 2001,
+      "characters": ["guga", "tiger"],
+      "location": "jingyang_ridge",
+      "continuity_note": "Ends on a tight hero front push-in of Guga planted in a wide toddler martial stance downslope, right baby fist clenched high near his chest, facing upslope toward the oncoming tiger.",
+      "prompt": "subject_definitions:\n<Subject 1> is the 1-to-2-year-old Chinese toddler boy whose exact chubby round face, puffy cheeks, big round dark eyes, tiny button nose, short fine black baby hair, and iconic furrowed-brow fiercely cute expression come from <Picture 1>, wearing ONLY the ancient Wu Song martial outfit from <Picture 2> (dark crimson martial tunic with gold-brown brocade trim, blue cloth headband with fluttering tails, flowing purple waist sash, off-white trousers, and straw sandals) and never wearing the modern red-and-white jacket from <Picture 1>.\n<Subject 2> is the massive, muscular orange-and-black striped tiger from <Picture 2>, with thick striped fur, broad paws, and white whiskers.\n<Subject 3> is the overcast autumn Jingyang Ridge mountain pine forest slope from <Picture 2>, covered in fallen brown pine needles, rugged boulders, and gnarled dark-green pine trees.\n\nsummary:\n[reference generation] A cinematic live-action martial-arts confrontation set on <Subject 3>. <Subject 2> charges aggressively down the slope with a thunderous roar, followed by a fast whip-arc camera swing revealing tiny <Subject 1> fearlessly planting a sturdy martial stance, clenching his chubby fist, and shouting his battle cry.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact toddler facial identity and furrowed-brow pout from <Picture 1> combined seamlessly with the dark crimson martial tunic, blue cloth headband, and purple waist sash from <Picture 2>; the modern jacket from <Picture 1> is completely excluded.\n<Subject 2> (appears in [Shot 1]): fully_preserved - massive orange-and-black striped tiger proportions, coat markings, and intense wild presence from <Picture 2> are retained.\n<Subject 3> (appears in [Shot 1]): fully_preserved - overcast autumn pine forest slope, fallen pine needles, rugged rocks, and cool natural lighting from <Picture 2> are retained.\n\ndetailed_description:\nThe target video is a photorealistic 35mm live-action Chinese wuxia action comedy film with natural overcast mountain daylight, crisp dirt and fabric textures, and dynamic kinetic camera choreography.\n[Shot 1] Opening at a dramatic low-angle close to the pine-needle dirt of <Subject 3>, <Subject 2>, the massive orange-and-black striped tiger, coils behind rugged hillside boulders and erupts into a ferocious full-speed charge down the pine forest slope, kicking up brown pine needles and dirt while baring its fangs in a deep resonant roar. The camera pulls back rapidly ahead of the charging beast with subtle kinetic shake as its muscular shoulders surge toward the lens. At 00:02.400, following the furious momentum of the charge, the camera executes a fast sweeping whip-arc orbit around the slope and snaps into a rapid push-in onto <Subject 1> standing bravely downslope facing the tiger. Completely unfazed by the rushing mountain wind whipping his blue cloth headband tails and purple waist sash behind him, <Subject 1> wears his dark crimson martial tunic with gold-brown brocade trim and drops his chubby toddler legs into a sturdy wide martial horse stance. His chubby cheeks puff slightly as his brows knit intensely into his iconic serious grumpy frown; he snaps his plump right baby fist up near his chest, thrusts his little chin forward, and <Subject 1> (S1) shouts in an adorably crisp, earnest, piping 2-year-old boy's Chinese voice: <d>[Chinese] 吃我一拳！</d> Immediately after the final word, he tightens both little fists as the camera locks tightly onto his fiercely cute face.\n\noverall_soundscape:\nCold mountain wind rushes through dense pine needles while heavy tiger paws pound rapidly across dirt and gravel. A deep, earth-shaking tiger roar echoes down the rocky valley, followed by a brief sharp rush of air, crisp fabric flapping from the headband and waist sash, and tiny toddler footsteps planting firmly onto dry pine needles.\n\nnon_diegetic_music:\nHeavy, urgent traditional Chinese war drums and low dramatic bowed strings build rapidly during the tiger's charge, then cut cleanly to dead silence right before the toddler's voice lands, punctuating his line with a single crisp percussive woodblock and deep drum hit."
+    },
+    {
+      "id": "shot_02",
+      "mode": "ref2va",
+      "duration_sec": 5.0,
+      "blender_script": "blender/shot_02_scene.py",
+      "blender_depth_near": 1.4,
+      "blender_depth_far": 7.5,
+      "control_video": "previs/shot_02_depth.mp4",
+      "control_strength": 0.82,
+      "control_start_percent": 0.0,
+      "control_end_percent": 0.85,
+      "ref_images": [
+        "assets/characters/guga_sheet.jpeg",
+        "assets/scenes/guga_tiger_realistic.jpeg"
+      ],
+      "ref_image_size": "match",
+      "seed": 2002,
+      "characters": ["guga", "tiger"],
+      "location": "jingyang_ridge",
+      "continuity_note": "Continues directly from Shot 1's standoff. Tiger leaps and misses on empty dirt while Guga vaults high off a roadside boulder over the tiger's head; ends with Guga descending legs-astride right above the tiger's back.",
+      "prompt": "subject_definitions:\n<Subject 1> is the 1-to-2-year-old Chinese toddler boy whose exact round baby face, chubby cheeks, big round dark eyes, and intense furrowed-brow expression come from <Picture 1>, dressed solely in the ancient Wu Song outfit from <Picture 2> (dark crimson martial tunic with gold-brown brocade trim, blue cloth headband, flowing purple waist sash, off-white trousers, and straw sandals) without any modern clothes.\n<Subject 2> is the massive orange-and-black striped tiger from <Picture 2>, leaping through the air with outstretched claws.\n<Subject 3> is the overcast autumn Jingyang Ridge pine forest slope from <Picture 2>, with fallen pine needles, rugged gray boulders, and crooked mountain pine trees.\n\nsummary:\n[reference generation] A kinetic live-action wuxia action sequence on <Subject 3>. <Subject 2> launches a terrifying mid-air pounce with outstretched claws, but tiny <Subject 1> nimbly steps onto a gray boulder, vaults soaring high right over the tiger's roaring head with billowing robes, and dives down toward the tiger's exposed back.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact toddler likeness from <Picture 1> and full ancient dark crimson martial tunic, blue cloth headband, and purple waist sash from <Picture 2> remain locked throughout the agile leap.\n<Subject 2> (appears in [Shot 1]): fully_preserved - massive orange-and-black striped tiger body, musculature, and coat stripes from <Picture 2> are preserved during its leap and skid.\n<Subject 3> (appears in [Shot 1]): fully_preserved - overcast autumn pine forest slope, boulders, dirt, and pine trees from <Picture 2> remain consistent.\n\ndetailed_description:\nThe target video maintains a photorealistic 35mm live-action Chinese wuxia action film aesthetic with crisp motion clarity, natural overcast mountain light, and heroic soaring camera movement.\n[Shot 1] Captured from a low side-action angle on the pine forest slope of <Subject 3>, <Subject 2>, the massive orange-and-black striped tiger, coils its hind legs and explodes forward into a ferocious mid-air lunge, jaws gaping wide and huge forepaws slashing straight toward the spot where <Subject 1> stood. In a flash of nimble martial agility, tiny <Subject 1>—wearing his dark crimson martial tunic, blue cloth headband, and flowing purple waist sash—sidesteps effortlessly onto a rugged gray boulder beside him and springs high into the overcast sky. As <Subject 2> hurtles through the air underneath him and slams its heavy paws down onto the empty pine-needle dirt in a burst of flying dust and brown needles, the camera sweeps upward in a dramatic low-angle rising arc shot following <Subject 1> soaring gracefully high above the tiger's back. At the apex of his vault, his crimson tunic hem, blue cloth headband tails, and purple waist sash stream dramatically against the dark green pine canopy while his serious, chubby furrowed-brow toddler face stays laser-focused downward. <Subject 2> skids to a sudden halt on the dirt slope and snaps its head upward in stunned surprise as the camera orbits smoothly to a front-three-quarter angle, tracking <Subject 1> descending swiftly from above with his chubby legs spread wide to straddle the tiger's spine, his left baby hand reaching forward and his right fist poised high.\n\noverall_soundscape:\nExplosive tiger roar and sharp whooshing air accompany the beast's leap, followed by a brisk crisp stone push-off, fluttering silk-and-linen robes whipping violently in mid-air, a heavy thud of massive paws crashing into dry dirt and pine needles, and swirling mountain wind.\n\nnon_diegetic_music:\nFast-paced driving Chinese war drums, rapid rhythmic pipa plucking, and soaring erhu accents surge dynamically at the apex of the toddler's vault, heightening tension as he dives toward the tiger's back."
+    },
+    {
+      "id": "shot_03",
+      "mode": "ref2va",
+      "duration_sec": 5.0,
+      "blender_script": "blender/shot_03_scene.py",
+      "blender_depth_near": 1.3,
+      "blender_depth_far": 6.2,
+      "control_video": "previs/shot_03_depth.mp4",
+      "control_strength": 0.78,
+      "control_start_percent": 0.0,
+      "control_end_percent": 0.8,
+      "ref_images": [
+        "assets/characters/guga_sheet.jpeg",
+        "assets/scenes/guga_tiger_realistic.jpeg"
+      ],
+      "ref_image_size": "match",
+      "guides": [
+        {
+          "image": "keyframes/shot_04_first_realistic.png",
+          "frame_idx": -1
+        }
+      ],
+      "seed": 2003,
+      "characters": ["guga", "tiger"],
+      "location": "jingyang_ridge",
+      "continuity_note": "Continues from Shot 2's dive. Guga lands astride tiger's back, withstands wild bucking, slams tiger's head flat to ground with one chubby left hand, and raises his right baby fist high. Final frame lands exactly on keyframes/shot_04_first_realistic.png.",
+      "prompt": "subject_definitions:\n<Subject 1> is the 1-to-2-year-old Chinese toddler boy whose exact chubby round face, puffy cheeks, big round dark eyes, tiny button nose, and serious furrowed-brow expression come from <Picture 1>, wearing the ancient Wu Song outfit from <Picture 2> (dark crimson martial tunic with gold-brown brocade trim, blue cloth headband with fluttering tails, flowing purple waist sash, off-white trousers, and straw sandals) with no modern clothing.\n<Subject 2> is the massive orange-and-black striped tiger from <Picture 2>, thrashing wildly before being comically pinned flat onto the dirt.\n<Subject 3> is the overcast autumn Jingyang Ridge pine forest slope from <Picture 2>, covered in fallen brown pine needles, stones, and dark green pine trees.\n\nsummary:\n[reference generation + keyframe completion] Continuing the battle on <Subject 3>, <Subject 1> lands astride <Subject 2>, rides out its furious bucking, effortlessly pins the huge tiger's head flat to the dirt with his chubby left hand, and raises his clenched right baby fist high in triumph as the camera orbits into the exact heroic final composition.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact toddler identity from <Picture 1> and ancient dark crimson martial tunic, blue cloth headband, and purple waist sash from <Picture 2> are preserved throughout.\n<Subject 2> (appears in [Shot 1]): fully_preserved - massive orange-and-black striped tiger markings, paws, whiskers, and final begrudging pinned expression from <Picture 2> are preserved.\n<Subject 3> (appears in [Shot 1]): fully_preserved - overcast autumn pine forest slope, fallen pine needles, rocks, and pine trees from <Picture 2> are retained.\n\ndetailed_description:\nThe target video is a photorealistic 35mm live-action Chinese wuxia action comedy scene with authentic overcast daylight, flying pine needles, and a sweeping heroic camera orbit.\n[Shot 1] Opening with energetic handheld kinetic intensity on the pine forest slope of <Subject 3>, <Subject 1>—wearing his dark crimson martial tunic, blue cloth headband, and purple waist sash—drops cleanly astride the back of <Subject 2>, the massive orange-and-black striped tiger, clamping his sturdy little toddler legs tightly around its ribs. Shocked and furious, <Subject 2> arches its spine, bucks upward, whips its long striped tail violently, and thrashes its head side to side to throw the tiny rider off as pine needles scatter in the air. Keeping his solemn, intensely furrowed-brow toddler expression completely unshaken, <Subject 1> leans forward, reaches out his plump little left hand, and plants it squarely onto the crown of the tiger's head. With hilarious supernatural toddler strength, <Subject 1> pushes straight downward—instantly flattening the massive tiger onto its belly against the pine-needle dirt with a heavy cushioned thud and a puff of mountain dust! The tiger's huge forepaws splay out helplessly on the ground, its head presses low with a comically bewildered, begrudging sideways glance, and its striped tail curls upward behind the boy. Simultaneously, the camera executes a sweeping 110-degree heroic arc orbit from the side around to a slightly high-angle front-three-quarter view with a subtle kinetic impact shake on landing, then pushes in gently as <Subject 1> raises his chubby right baby fist high overhead while his blue cloth headband tails and purple waist sash billow dynamically to the right, settling precisely into the exact pose, framing, and composition of the final reference keyframe.\n\noverall_soundscape:\nA soft solid thump as the toddler lands on the tiger's back is followed by frantic snorts, heavy paws scraping dirt and dry pine needles, a comical deep resonant bass thud as the tiny palm flattens the huge beast to the ground, a defeated low feline whine, and crisp wind rustling fabric and pine trees.\n\nnon_diegetic_music:\nRapid, thunderous traditional Chinese war drums and sharp percussion drive through the tiger's thrashing, hitting a massive emphatic drum boom on the palm-pin slam before swelling into triumphant heroic guzheng and brassy Chinese suona accents as the toddler's fist rises high."
+    },
+    {
+      "id": "shot_04",
+      "mode": "fl2va",
+      "duration_sec": 5.8,
+      "first_frame": "keyframes/shot_04_first_realistic.png",
+      "last_frame": "keyframes/shot_04_last_ink.png",
+      "blender_script": "blender/shot_04_scene.py",
+      "blender_depth_near": 1.3,
+      "blender_depth_far": 6.2,
+      "control_video": "previs/shot_04_depth.mp4",
+      "control_strength": 0.72,
+      "control_start_percent": 0.0,
+      "control_end_percent": 0.7,
+      "auto_alignment_header": true,
+      "internal_final_shot_index": 1,
+      "seed": 2004,
+      "characters": ["guga", "tiger"],
+      "location": "jingyang_ridge",
+      "continuity_note": "Starts pixel-aligned on keyframes/shot_04_first_realistic.png, delivers two crisp real downward baby-fist punches onto the tiger's head driven by Blender 3D depth control, then sweeps the fist back overhead and transforms via Chinese ink wash cleanly onto keyframes/shot_04_last_ink.png.",
+      "prompt": "integrated_multimodal_description: [Shot 1] Live-action transitioning seamlessly into traditional Chinese gongbi-and-xieyi ink wash painting, the shot begins exactly on Picture 1 on the overcast autumn pine forest slope, where the chubby 1-to-2-year-old Chinese toddler boy in his dark crimson martial tunic, blue cloth headband, and purple waist sash straddles the pinned orange-and-black striped tiger, pinning the tiger's crown with his left little hand while holding his chubby right baby fist raised high overhead. Immediately shifting into explosive comedic martial-arts action, the toddler twists his chubby torso forward and slams his clenched right baby fist straight downward with hilarious superhero force squarely onto the top of the tiger's head! On impact, the camera shakes slightly as the huge tiger's head jolts downward into the pine needles, its ears flatten, its splayed forepaws twitch, its tail snaps upward, and dry pine needles scatter in a crisp puff of dust. Without losing his solemn furrowed-brow toddler concentration, the boy immediately swings his right arm high overhead again and delivers a second emphatic, heavy downward fist strike squarely onto the tiger's head—compressing the bewildered, begrudging tiger even flatter onto the dirt while his blue headband tails and flowing purple waist sash whip dynamically with the punch. After landing the second punch, the toddler sweeps his chubby right baby fist smoothly and triumphantly back high overhead, holding the exact iconic Wu Song victory pose with his left hand anchoring the dazed tiger's head. At 00:03.750, as the camera pulls out with small amplitude at slow speed into a monumental framing, a thunderous transformation radiates outward from the boy and tiger: the realistic brown pine-needle dirt, gray rocks, and overcast hillside dissolve like water spreading across absorbent rice paper into warm off-white textured Xuan paper. Simultaneously, the real dark pine trees on the right edge abstract into bold black ink calligraphy pine branches with flying-white brushwork, while crisp hand-drawn Chinese ink outlines and delicate mineral color washes sweep across the toddler's crimson martial tunic, purple sash, blue headband, chubby rosy face, and the tiger's striped fur. In the final second, delicate black calligraphy script and vermilion red artist seals bloom cleanly into place along the lower right margin as every motion freezes with timeless poise, landing precisely on the exact pose, brushwork, colors, and classical Chinese ink painting established by Picture 2.\n\noverall_soundscape: Two crisp, comical heavy bass thuds echo as the toddler's tiny fist slams down twice onto the tiger's head, each paired with a quick whoosh of air, fluttering linen robes, scattering pine needles, and two comical defeated feline grunts. Right as the fist rises back into its victory hold, a single thunderous traditional Chinese opera gong crash and resonant big drum strike erupt, followed by the tactile whisper of wet ink gliding across rice paper and a subtle wooden seal stamp thud.\n\nnon_diegetic_music: Punchy, driving traditional Chinese war drums and sharp wooden clappers accentuate both downward fist impacts, pausing for a split-second before exploding into a stirring Chinese orchestral crescendo of Peking opera cymbals, soaring suona, and resonant guzheng glissando during the ink transformation, resolving into a single heroic lingering gong chord as the painting freezes."
+    }
+  ]
+}

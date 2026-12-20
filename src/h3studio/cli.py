@@ -297,6 +297,7 @@ def render(
     gpu: str = typer.Option("G4", "--gpu", help="Preferred Colab GPU: G4, A100, H100, L4, T4."),
     high_mem: bool = typer.Option(True, "--high-mem/--standard-mem", help="Request high-RAM Colab machine shape."),
     shots: Optional[str] = typer.Option(None, "--shots", help="Comma-separated shot IDs to render (e.g. shot_01,shot_03)."),
+    skip_existing: bool = typer.Option(False, "--skip-existing/--no-skip-existing", help="Skip shots whose renders/<shot_id>.mp4 already exist locally."),
     auto_stop: bool = typer.Option(True, "--auto-stop/--keep-alive", help="Automatically stop Colab GPU after render."),
     session: str = typer.Option("h3-studio", "--session", "-s", help="Colab session name."),
 ) -> None:
@@ -319,6 +320,7 @@ def render(
         final_mp4 = render_storyboard(
             storyboard,
             shot_filter=shot_filter,
+            skip_existing=skip_existing,
             gpu=gpu,
             high_mem=high_mem,
             quant_override=quant,

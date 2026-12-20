@@ -151,9 +151,9 @@ class Shot(BaseModel):
                 raise ValueError(
                     f"Shot '{self.id}': mode='ref2va' supports at most 3 ref_videos, got {len(self.ref_videos)}."
                 )
-            if self.first_frame or self.last_frame or self.chain_from_previous:
+            if self.first_frame or self.last_frame:
                 raise ValueError(
-                    f"Shot '{self.id}': mode='ref2va' uses ref_images/ref_videos/guides instead of first_frame/last_frame/chain_from_previous."
+                    f"Shot '{self.id}': mode='ref2va' uses ref_images/ref_videos/guides instead of first_frame/last_frame."
                 )
         return self
 

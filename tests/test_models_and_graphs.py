@@ -231,3 +231,117 @@ def test_bf16_weights_graph_and_bootstrap_vram_selection() -> None:
     boot_bf16 = generate_bootstrap_script("bf16", hf_by_quant)
     assert "Requested bf16 requires >=64GB VRAM" in boot_bf16
     assert "falling back to fp8" in boot_bf16
+
+
+def test_ref2va_allows_chain_from_previous_with_guide_anchor() -> None:
+    sb = Storyboard(
+        story_id="ref_chain_story",
+        title="Ref Chain Story",
+        shots=[
+            Shot(
+                id="s1",
+                mode="ref2va",
+                duration_sec=5.0,
+                ref_images=["assets/room.png"],
+                prompt="subject_definitions:\n<Subject 1> <Picture 1>\n\ndetailed_description:\n[Shot 1] Empty room.",
+            ),
+            Shot(
+                id="s2",
+                mode="ref2va",
+                chain_from_previous=True,
+                duration_sec=6.0,
+                ref_images=["assets/char.png", "assets/room.png"],
+                prompt="subject_definitions:\n<Subject 1> <Picture 1>\n<Subject 2> <Picture 2>\n\ndetailed_description:\n[Shot 1] Enter room.",
+            ),
+        ],
+    )
+    g = build_shot_comfy_prompt(
+        sb,
+        1,
+        quant="bf16",
+        remote_inputs={
+            "ref_images": ["r0.png", "r1.png"],
+            "guides": [{"image": "chained_s1_last.png", "frame_idx": 0}],
+        },
+    )
+    guide_nodes = [n for n in g.values() if n["class_type"] == "MiniMaxH3AddGuide"]
+    assert len(guide_nodes) == 1
+    assert guide_nodes[0]["inputs"]["frame_idx"] == 0
+
+
+def test_bootstrap_parallelizes_comfy_setup_and_weight_downloads(
+    tmp_path: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sys
+    import threading
+    import types
+
+    needed = [
+        "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+        "diffusion_models/minimax_h3_ref2va_pruned_bf16.safetensors",
+    ]
+    script_src = generate_bootstrap_script(
+        "bf16",
+        {"int8": needed, "fp8": needed, "bf16": needed},
+    )
+
+    mod = types.ModuleType("_test_h3_bootstrap_mod")
+    exec(compile(script_src, "<bootstrap>", "exec"), mod.__dict__)
+
+    comfy_dir = tmp_path / "ComfyUI"
+    state_dir = tmp_path / "h3_state"
+    output_dir = tmp_path / "h3_outputs"
+    models_cache_dir = tmp_path / "h3_models"
+    log_file = tmp_path / "comfyui.log"
+
+    mod.COMFY_DIR = comfy_dir
+    mod.STATE_DIR = state_dir
+    mod.OUTPUT_DIR = output_dir
+    if hasattr(mod, "MODELS_CACHE_DIR"):
+        mod.MODELS_CACHE_DIR = models_cache_dir
+    mod.LOG_FILE = log_file
+
+    overlap_barrier = threading.Barrier(2, timeout=1.5)
+    download_started = threading.Event()
+
+    def fake_hf_hub_download(*, repo_id: str, filename: str, local_dir: str) -> str:
+        assert repo_id == "Comfy-Org/MiniMax-H3"
+        out = tmp_path.__class__(local_dir) / filename
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b"x" * 2048)
+        if not download_started.is_set():
+            download_started.set()
+            overlap_barrier.wait()
+        return str(out)
+
+    fake_hf_mod = types.ModuleType("huggingface_hub")
+    fake_hf_mod.hf_hub_download = fake_hf_hub_download
+    monkeypatch.setitem(sys.modules, "huggingface_hub", fake_hf_mod)
+
+    def fake_run(cmd, cwd=None, check=True, capture=False, env=None):
+        cmd_list = [str(c) for c in cmd]
+        if cmd_list[:2] == ["git", "clone"]:
+            # Give download worker a chance to write first to prove it cannot collide with git clone target
+            download_started.wait(timeout=0.3)
+            assert not comfy_dir.exists(), "Weight download pre-created COMFY_DIR and would break git clone!"
+            (comfy_dir / "comfy_extras").mkdir(parents=True, exist_ok=True)
+            (comfy_dir / "comfy_extras" / "nodes_minimax_h3.py").write_text("# stub\n", encoding="utf-8")
+            (comfy_dir / "requirements.txt").write_text("einops\n", encoding="utf-8")
+            (comfy_dir / "main.py").write_text("# stub\n", encoding="utf-8")
+        elif "-r" in cmd_list and any("requirements.txt" in c for c in cmd_list):
+            overlap_barrier.wait()
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    mod.run = fake_run
+    mod.ensure_uv = lambda: None
+    mod.get_driver_cuda_version = lambda: "13.0"
+    mod.get_torch_info = lambda: {"cuda": "12.8", "gpu": "NVIDIA G4", "vram_gb": 96.0}
+    mod.comfy_alive = lambda: True
+    mod.fetch_object_info = lambda name: {name: {"input": {"required": {}}}}
+
+    mod.main()
+
+    for rel in needed:
+        final_weight = comfy_dir / "models" / rel
+        assert final_weight.is_file() and final_weight.stat().st_size == 2048, f"Missing linked weight: {final_weight}"

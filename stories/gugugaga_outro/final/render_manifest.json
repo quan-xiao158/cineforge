@@ -1,0 +1,40 @@
+{
+  "story_id": "gugugaga_outro",
+  "title": "咕咕嘎嘎通用片尾谢幕彩蛋",
+  "final_video": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_outro/final/gugugaga_outro_final.mp4",
+  "final_probe": {
+    "duration": 11.776,
+    "width": 1344,
+    "height": 768,
+    "nb_frames": 282,
+    "has_audio": true
+  },
+  "review_report": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_outro/review/review_report.json",
+  "review_flagged_count": 0,
+  "shots": [
+    {
+      "id": "shot_01",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_outro/renders/shot_01.mp4",
+      "rendered": true,
+      "sha256": "0241f675de2dcbe8ba3375632c27529b39c0c4130842298dac4a50df1ce0dec1",
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_outro/review/shot_01_contact.png",
+      "auto_flags": [],
+      "backend": "colab_h3",
+      "model": "MiniMax-H3 (bf16)",
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition"
+    },
+    {
+      "id": "shot_02",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_outro/renders/shot_02.mp4",
+      "rendered": true,
+      "sha256": "3e04d25c518418e6a5cec81a32d55e9f179b407963d8daf268a3a57d84d6d668",
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_outro/review/shot_02_contact.png",
+      "auto_flags": [],
+      "backend": "colab_h3",
+      "model": "MiniMax-H3 (bf16)",
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition"
+    }
+  ]
+}
