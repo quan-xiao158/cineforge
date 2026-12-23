@@ -754,6 +754,8 @@ def ensure_session(
 _FATAL_EXEC_MARKERS = (
     "H3_FATAL_ERROR",
     "H3_COMFY_DEAD",
+    "WAN_FATAL_ERROR",
+    "WAN_COMFY_DEAD",
 )
 
 _TRANSIENT_COLAB_MARKERS = (

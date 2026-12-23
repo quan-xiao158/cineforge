@@ -10,6 +10,11 @@ stories/*/final/*.mp4
 stories/*/previs/*.mp4
 stories/*/blender/*.blend
 stories/*/.build/
+swaps/*/.build/
+swaps/*/inputs/*.mp4
+swaps/*/renders/*.mp4
+swaps/*/final/*.mp4
+swaps/*/review/*.mp4
 .DS_Store
 .env
 .env.local

@@ -18,6 +18,13 @@ from h3studio.audio_studio import (
     register_voice_profile,
 )
 from h3studio.blender_previs import check_blender_version
+from h3studio.character_swap import (
+    init_character_swap_job,
+    load_character_swap_job,
+    parse_point_option,
+    run_character_swap,
+)
+from h3studio.wan_animate import CharacterSwapJob
 from h3studio.colab_bridge import (
     ColabAuthRequiredError,
     check_auth_nonblocking,
@@ -124,7 +131,9 @@ def models() -> None:
     console.print(i_table)
 
     console.print(
-        "\n[bold]Colab GPU Backend (--backend colab_h3):[/bold] Open-weights [cyan]MiniMax-H3[/cyan] (t2va / fl2va / ref2va + Blender Depth ControlNet) on G4/A100/H100."
+        "\n[bold]Colab GPU Backends:[/bold]\n"
+        "  • [cyan]MiniMax-H3[/cyan] (--backend colab_h3): t2va / fl2va / ref2va + Blender Depth ControlNet on G4/A100/H100.\n"
+        "  • [cyan]Wan2.2-Animate-14B[/cyan] (`cineforge char-swap`): standalone video character replacement (replace / move + SAM2 + DWPose + Relighting LoRA + LightX2V) on G4/A100/H100."
     )
 
 
@@ -1051,3 +1060,199 @@ def queue_douyin_cmd(
     )
     console.print(f"[green]Queued Douyin video post:[/green] {res['queue_dir']}")
     console.print(f"  Video: {res['video']} | Cover: {res['cover']}")
+
+
+def _default_swaps_root() -> Path:
+    return Path.cwd() / "swaps"
+
+
+@app.command("char-swap-init")
+def char_swap_init_cmd(
+    video: Path = typer.Option(..., "--video", "-v", help="Source reference video (.mp4/.mov)."),
+    character: Path = typer.Option(..., "--character", "-c", help="Target replacement character image (.png/.jpg/.webp)."),
+    job_id: Optional[str] = typer.Option(None, "--job-id", help="Optional job directory identifier under swaps/."),
+    mode: Literal["replace", "move"] = typer.Option(
+        "replace",
+        "--mode",
+        help="replace = swap character while preserving original background (SAM2 + Relight); move = drive character image with source motion.",
+    ),
+    prompt: Optional[str] = typer.Option(None, "--prompt", "-p", help="Optional positive motion/style guidance prompt."),
+    max_side: int = typer.Option(832, "--max-side", help="Max width/height in pixels (auto-aligned to multiples of 16)."),
+    fps: int = typer.Option(16, "--fps", help="Working FPS for Wan2.2-Animate (default 16)."),
+    start: float = typer.Option(0.0, "--start", help="Optional trim start time in seconds."),
+    duration: Optional[float] = typer.Option(None, "--duration", help="Optional trim duration in seconds."),
+    quant: Literal["auto", "fp8", "bf16", "int8"] = typer.Option("auto", "--quant", help="Model precision: auto, bf16, fp8, int8."),
+    turbo: bool = typer.Option(True, "--turbo/--no-turbo", help="Enable LightX2V 6-step acceleration LoRA."),
+    relight: Optional[bool] = typer.Option(None, "--relight/--no-relight", help="Enable/disable Relighting LoRA (defaults on for replace, off for move)."),
+    relight_strength: float = typer.Option(0.8, "--relight-strength", help="Relighting LoRA weight (default 0.8)."),
+    seed: int = typer.Option(42, "--seed", help="Base random seed."),
+    target_point: Optional[str] = typer.Option(
+        None,
+        "--target-point",
+        help="Optional normalized 'x,y' (0..1) point on frame 0 to lock SAM2 onto a specific person (default: auto-detect protagonist).",
+    ),
+    negative_point: list[str] = typer.Option(
+        [],
+        "--negative-point",
+        help="Optional normalized 'x,y' background/other-person point to exclude from SAM2 mask (repeatable).",
+    ),
+    keep_audio: bool = typer.Option(True, "--keep-audio/--no-audio", help="Preserve original video audio in final output."),
+    side_by_side: bool = typer.Option(True, "--compare/--no-compare", help="Generate side-by-side comparison MP4 & contact sheet."),
+    swaps_dir: Optional[Path] = typer.Option(None, "--swaps-dir", help="Root directory for character swap workspaces (default ./swaps)."),
+) -> None:
+    """Initialize a standalone Wan2.2-Animate character replacement workspace (swap_job.json)."""
+    try:
+        pt = parse_point_option(target_point) if target_point else None
+        neg_pts = [parse_point_option(p) for p in negative_point]
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    job, job_dir = init_character_swap_job(
+        swaps_dir or _default_swaps_root(),
+        video_path=video,
+        character_path=character,
+        job_id=job_id,
+        mode=mode,
+        prompt=prompt,
+        max_side=max_side,
+        fps=fps,
+        start_sec=start,
+        duration_sec=duration,
+        quant=quant,
+        turbo=turbo,
+        relight=relight,
+        relight_strength=relight_strength,
+        seed=seed,
+        target_point=pt,
+        negative_points=neg_pts,
+        keep_audio=keep_audio,
+        side_by_side=side_by_side,
+    )
+    console.print(f"[green]Initialized Wan2.2-Animate swap workspace:[/green] {job_dir}")
+    console.print(f"  Job config: {job_dir / 'swap_job.json'} (mode={job.mode}, turbo={job.turbo})")
+
+
+@app.command("char-swap")
+def char_swap_cmd(
+    job_file: Optional[Path] = typer.Option(None, "--job", "-j", help="Existing swap_job.json to execute."),
+    video: Optional[Path] = typer.Option(None, "--video", "-v", help="Source reference video (.mp4/.mov)."),
+    character: Optional[Path] = typer.Option(None, "--character", "-c", help="Target replacement character image (.png/.jpg/.webp)."),
+    job_id: Optional[str] = typer.Option(None, "--job-id", help="Optional job identifier under swaps/."),
+    mode: Optional[Literal["replace", "move"]] = typer.Option(
+        None,
+        "--mode",
+        help="replace = keep original background (SAM2 + Relight); move = motion transfer to target character image (default: replace).",
+    ),
+    prompt: Optional[str] = typer.Option(None, "--prompt", "-p", help="Optional positive motion/style guidance prompt."),
+    max_side: Optional[int] = typer.Option(None, "--max-side", help="Max width/height in pixels (auto-aligned to multiples of 16, default: 832)."),
+    fps: Optional[int] = typer.Option(None, "--fps", help="Working FPS for Wan2.2-Animate (default: 16)."),
+    start: Optional[float] = typer.Option(None, "--start", help="Optional trim start time in seconds."),
+    duration: Optional[float] = typer.Option(None, "--duration", help="Optional trim duration in seconds."),
+    gpu: str = typer.Option("G4", "--gpu", help="Preferred Colab GPU: G4, A100, H100."),
+    high_mem: bool = typer.Option(True, "--high-mem/--standard-mem", help="Request high-RAM VM when supported."),
+    quant: Optional[Literal["auto", "fp8", "bf16", "int8"]] = typer.Option(None, "--quant", help="Override model precision: auto, bf16, fp8, int8."),
+    turbo: Optional[bool] = typer.Option(None, "--turbo/--no-turbo", help="Enable/disable LightX2V 6-step acceleration LoRA."),
+    relight: Optional[bool] = typer.Option(None, "--relight/--no-relight", help="Enable/disable Relighting LoRA."),
+    relight_strength: Optional[float] = typer.Option(None, "--relight-strength", help="Relighting LoRA weight (default: 0.8)."),
+    seed: Optional[int] = typer.Option(None, "--seed", help="Base random seed (default: 42)."),
+    target_point: Optional[str] = typer.Option(
+        None,
+        "--target-point",
+        help="Optional normalized 'x,y' (0..1) coordinate on frame 0 to lock SAM2 onto a specific person.",
+    ),
+    negative_point: list[str] = typer.Option(
+        [],
+        "--negative-point",
+        help="Optional normalized 'x,y' point to exclude from SAM2 mask (repeatable).",
+    ),
+    keep_audio: Optional[bool] = typer.Option(None, "--keep-audio/--no-audio", help="Preserve original audio in final MP4 (default: keep)."),
+    side_by_side: Optional[bool] = typer.Option(None, "--compare/--no-compare", help="Generate side-by-side comparison MP4 & contact sheet (default: compare)."),
+    session: str = typer.Option("wan-animate", "--session", "-s", help="Colab session name."),
+    auto_stop: bool = typer.Option(True, "--auto-stop/--keep-alive", help="Automatically stop Colab GPU session when finished."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Validate inputs and emit ComfyUI graph + Colab scripts locally without allocating GPU."),
+    swaps_dir: Optional[Path] = typer.Option(None, "--swaps-dir", help="Root directory for character swap workspaces (default ./swaps)."),
+) -> None:
+    """Run standalone Wan2.2-Animate-14B video character replacement on Colab GPU (G4 / A100 / H100)."""
+    try:
+        pt = parse_point_option(target_point) if target_point else None
+        neg_pts = [parse_point_option(p) for p in negative_point]
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+    if job_file is not None:
+        job, job_dir = load_character_swap_job(job_file)
+        overrides: dict[str, object] = {}
+        for field_name, val in (
+            ("mode", mode),
+            ("prompt", prompt),
+            ("max_side", max_side),
+            ("fps", fps),
+            ("start_sec", start),
+            ("duration_sec", duration),
+            ("quant", quant),
+            ("turbo", turbo),
+            ("relight", relight),
+            ("relight_strength", relight_strength),
+            ("seed", seed),
+            ("target_point", pt),
+            ("keep_audio", keep_audio),
+            ("side_by_side", side_by_side),
+        ):
+            if val is not None:
+                overrides[field_name] = val
+        if neg_pts:
+            overrides["negative_points"] = neg_pts
+        if overrides:
+            job = CharacterSwapJob.model_validate({**job.model_dump(mode="python"), **overrides})
+    else:
+        if video is None or character is None:
+            console.print("[red]ERROR:[/red] Provide either --job <swap_job.json> OR both --video and --character.")
+            raise typer.Exit(code=2)
+        job, job_dir = init_character_swap_job(
+            swaps_dir or _default_swaps_root(),
+            video_path=video,
+            character_path=character,
+            job_id=job_id,
+            mode=mode or "replace",
+            prompt=prompt,
+            max_side=max_side if max_side is not None else 832,
+            fps=fps if fps is not None else 16,
+            start_sec=start if start is not None else 0.0,
+            duration_sec=duration,
+            quant=quant or "auto",
+            turbo=True if turbo is None else turbo,
+            relight=relight,
+            relight_strength=relight_strength if relight_strength is not None else 0.8,
+            seed=seed if seed is not None else 42,
+            target_point=pt,
+            negative_points=neg_pts,
+            keep_audio=True if keep_audio is None else keep_audio,
+            side_by_side=True if side_by_side is None else side_by_side,
+        )
+
+    try:
+        result = run_character_swap(
+            job,
+            job_dir,
+            gpu=gpu,
+            high_mem=high_mem,
+            auto_stop=auto_stop,
+            session_name=session,
+            dry_run=dry_run,
+            quant_override=quant,
+            turbo_override=turbo,
+        )
+    except ColabAuthRequiredError as exc:
+        console.print(f"[yellow]{exc}[/yellow]")
+        raise typer.Exit(code=2)
+
+    if dry_run:
+        console.print(
+            f"[green]Dry-run ready:[/green] graph={result['graph_json']} | chunks={result['chunks']} | quant={result['preview_quant']}"
+        )
+        return
+
+    console.print(f"[bold green]Character swap complete:[/bold green] {result['final_mp4']}")
+    if result.get("compare_mp4"):
+        console.print(f"  Side-by-side compare: {result['compare_mp4']}")
+    if result.get("contact_png"):
+        console.print(f"  QC contact sheet:     {result['contact_png']}")
