@@ -1,0 +1,58 @@
+---
+name: wan-character-swap
+description: Standalone Wan2.2-Animate-14B video character replacement & motion transfer workflow on Google Colab GPUs (G4 / A100 / H100). Use whenever the user provides a reference video and a target character image and wants to replace the person in the video (preserving original background via replace mode or changing background via move mode).
+---
+
+# Wan2.2-Animate-14B Standalone Character Swap Runbook
+
+Use this skill whenever the user provides:
+1. A **reference driving video** (`.mp4` / `.mov`), and
+2. A **target replacement character image** (`.png` / `.jpg` / `.webp`),
+and asks to replace the character in the video while keeping original motion/expressions (and optionally keeping or replacing the background).
+
+---
+
+## 1. Mode Selection (`replace` vs `move`)
+
+- **`--mode replace` (Default — Keep Original Background)**:
+  - Uses **SAM2 video segmentation** (`sam2_hiera_base_plus`) + `GrowMask` + `BlockifyMask` + `DrawMaskOnImage` to erase the original person cleanly while preserving 100% of the background pixels, plus **DWPose** (body/hand pose + face) and **WanAnimate Relighting LoRA** (`strength=0.8`) to blend environment lighting onto the new character.
+  - **Multi-person videos**: Automatically detects the largest central protagonist on frame 0 via remote `fasterrcnn_mobilenet_v3_large_fpn`. If the user wants a specific person in a multi-person shot, pass `--target-point x,y` (normalized `0..1` coordinates) and optional `--negative-point x,y`.
+- **`--mode move` (Motion Transfer / Replace Background)**:
+  - Disconnects `background_video` and `character_mask`, transferring only pose + facial expressions from the reference video onto `--character`.
+  - To swap both character and background cleanly, pass an image containing the target character placed in the desired new background as `--character`.
+
+---
+
+## 2. Standard Safe Execution Steps
+
+1. **Inspect inputs visually first**: Use `read_file` on `--character` (and extract/check frame 0 if needed) so you know if multiple people exist or if `--start` / `--duration` trimming is helpful.
+2. **Non-blocking Colab auth check**:
+   ```bash
+   uv run cineforge auth-status
+   ```
+   If exit code is `2`, stop and ask the user to run `uv run cineforge login` in their terminal.
+3. **Local dry-run validation (zero GPU cost)**:
+   ```bash
+   uv run cineforge char-swap \
+     --video /path/to/reference.mp4 \
+     --character /path/to/character.png \
+     --mode replace \
+     --gpu G4 --dry-run
+   ```
+   Inspect the printed table (resolution aligned to multiples of 16, FPS, total frames, sliding-window chunks, precision, Relighting LoRA, LightX2V turbo) and confirm with the user before provisioning Colab GPU.
+4. **Execute on Colab GPU (`G4`, `A100`, or `H100`) with guaranteed auto-stop**:
+   ```bash
+   uv run cineforge char-swap \
+     --video /path/to/reference.mp4 \
+     --character /path/to/character.png \
+     --mode replace \
+     --gpu G4 --turbo --auto-stop
+   ```
+   - Supports zero-wait adoption of an already-connected Colab Web UI GPU (`G4` / `A100` / `H100`).
+   - Long videos (`> 77` frames) automatically chain via native `WanAnimateToVideo` sliding-window `continue_motion` + `video_frame_offset`.
+   - Use `--no-turbo` for 20-step full quality (no LightX2V LoRA), or `--quant fp8` / `--quant bf16` to force precision.
+5. **Visual QC & GPU Safety Check**:
+   - Inspect `swaps/<job_id>/review/<job_id>_contact.png` with `read_file` and deliver `swaps/<job_id>/final/<job_id>.mp4` plus `swaps/<job_id>/review/<job_id>_compare.mp4`.
+   - Always run `uv run cineforge status` afterwards to verify zero leaked Colab GPU sessions (if any remain, run `uv run cineforge stop --all`).
+6. **Optional Voice Swap Integration**:
+   - By default `--keep-audio` losslessly preserves the reference video's audio. If the user also wants to swap the speaker's voice while keeping background music, follow up with `uv run cineforge voice-swap`.

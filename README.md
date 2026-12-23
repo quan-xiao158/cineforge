@@ -136,6 +136,25 @@ uv run --no-sync cineforge ui stories/<id>/storyboard.json
 uv run --no-sync cineforge queue-douyin stories/<id>/storyboard.json --title "咕咕嘎嘎考研记" --tag 咕咕嘎嘎
 ```
 
+### 4.2 独立视频人物替换工作流（Wan2.2-Animate-14B on Colab G4 / A100 / H100）
+
+支持直接输入一条参考视频和一张目标人物图，在 Colab GPU 上全自动完成 DWPose 骨骼/表情提取、SAM2 主体分割、Relighting LoRA 环境光影融合、长视频原生滑窗续拍与原音轨无损回贴：
+
+```bash
+# 本地校验并预览分块/分辨率/ComfyUI 节点图（不占用 GPU）
+uv run --no-sync cineforge char-swap --video ref.mp4 --character hero.png --mode replace --gpu G4 --dry-run
+
+# 模式 A：只换人物，100% 保留原视频背景 + 自动重打光 + 跑完自动停机
+uv run --no-sync cineforge char-swap --video ref.mp4 --character hero.png --mode replace --gpu A100 --turbo --auto-stop
+
+# 模式 B：动作迁移（换人 + 换新背景，character 图可直接带新背景）
+uv run --no-sync cineforge char-swap --video ref.mp4 --character hero_new_bg.png --mode move --gpu H100 --turbo --auto-stop
+
+# 多人视频可显式指定主体坐标（归一化 0..1）或先初始化 swap_job.json 微调参数
+uv run --no-sync cineforge char-swap-init --video ref.mp4 --character hero.png --target-point 0.5,0.45 --job-id viral_01
+uv run --no-sync cineforge char-swap --job swaps/viral_01/swap_job.json --gpu G4 --auto-stop
+```
+
 *(提示：若 `.venv` 中同时装有 `douyin_pipeline` 所需的 `playwright`，建议统一使用 `uv run --no-sync ...` 运行命令以免重新同步环境时移出未写入主依赖的包。)*
 
 ---
