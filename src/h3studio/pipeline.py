@@ -23,6 +23,7 @@ from h3studio.colab_bridge import (
 )
 from h3studio.comfy_graph import build_shot_comfy_prompt, required_hf_files
 from h3studio.config import get_ark_api_key, get_tos_config
+from h3studio.cost import estimate_storyboard_cost, format_estimate_line
 from h3studio.media import (
     extract_frame,
     probe_audio_duration,
@@ -202,6 +203,13 @@ def print_storyboard_summary(
     console.print(
         f"Total shots: [bold]{len(sb.shots)}[/bold] | Effective total duration: [bold]{total_eff:.2f}s[/bold] | Default backend: [bold]{backend_override or sb.backend}[/bold]"
     )
+    est = estimate_storyboard_cost(
+        sb,
+        backend_override=backend_override,
+        volc_model_override=volc_model_override,
+        volc_resolution_override=volc_resolution_override,
+    )
+    console.print(f"[dim]Estimated cost/time: {format_estimate_line(est)}[/dim]")
 
 
 def _remote_input_name(story_id: str, shot_id: str, tag: str, local_path: Path) -> str:
@@ -537,6 +545,21 @@ def dry_run_storyboard(
             format_effective_prompt(runtime_shot, fps=sb.fps) + "\n",
             encoding="utf-8",
         )
+
+    est = estimate_storyboard_cost(
+        sb,
+        shot_filter=shot_filter,
+        quant_override=quant_override,
+        turbo_override=turbo_override,
+        backend_override=backend_override,
+        volc_model_override=volc_model_override,
+        volc_resolution_override=volc_resolution_override,
+    )
+    (build_dir / "cost_estimate.json").write_text(
+        json.dumps(est, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    console.print(f"[dim]Estimated cost/time: {format_estimate_line(est)}[/dim]")
 
     return build_dir
 

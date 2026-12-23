@@ -27,6 +27,7 @@ from h3studio.colab_bridge import (
     stop_session,
 )
 from h3studio.config import load_dotenv_if_present
+from h3studio.cost import estimate_storyboard_cost, format_estimate_line
 from h3studio.library import ingest_assets, load_library_catalog, register_ip_asset
 from h3studio.linter import lint_storyboard
 from h3studio.media import extract_frame, generate_keyframe, stitch_videos
@@ -39,6 +40,8 @@ from h3studio.pipeline import (
     render_storyboard,
     sync_audio_durations,
 )
+from h3studio.post import build_edit_plan_template, execute_edit_plan
+from h3studio.relay import run_warm_relay
 from h3studio.review import inspect_storyboard_renders
 from h3studio.subtitles import (
     generate_subtitles_for_storyboard,
@@ -888,3 +891,124 @@ def ingest_cmd(
             "; ".join(e["warnings"]) or "OK",
         )
     console.print(table)
+
+
+@app.command("post-init")
+def post_init_cmd(
+    storyboard: Path = typer.Argument(..., help="Path to storyboard.json."),
+    out: Optional[Path] = typer.Option(None, "--out", "-o", help="Output edit_plan.json path."),
+) -> None:
+    """Scaffold a declarative edit_plan.json from storyboard.json."""
+    target = out or (storyboard.resolve().parent / "edit_plan.json")
+    result = build_edit_plan_template(storyboard, target)
+    console.print(f"[green]Created edit plan template:[/green] {result}")
+
+
+@app.command("post")
+def post_cmd(
+    edit_plan: Path = typer.Argument(..., help="Path to edit_plan.json."),
+) -> None:
+    """Execute declarative post-production (hook, trims, speed, epilogue, subtitles, BGM)."""
+    result = execute_edit_plan(edit_plan)
+    console.print(f"[bold green]Post-production complete ({result['duration_sec']:.2f}s):[/bold green] {result['master_mp4']}")
+    if result.get("hook_mp4"):
+        console.print(f"  Hook: {result['hook_mp4']}")
+    if result.get("bgm_mp4"):
+        console.print(f"  BGM Mix: {result['bgm_mp4']}")
+    console.print(f"  SRT ({result['cue_count']} cues): {result['srt']}")
+
+
+@app.command("estimate")
+def estimate_cmd(
+    storyboard: Path = typer.Argument(..., help="Path to storyboard.json."),
+    gpu: str = typer.Option("G4", "--gpu", help="Target Colab GPU: T4, L4, G4, A100, H100."),
+    backend: Optional[Literal["colab_h3", "volcengine"]] = typer.Option(None, "--backend"),
+    volc_model: Optional[str] = typer.Option(None, "--volc-model"),
+    volc_resolution: Optional[Literal["480p", "720p", "1080p"]] = typer.Option(None, "--volc-resolution"),
+    turbo: Optional[bool] = typer.Option(None, "--turbo/--no-turbo"),
+    quant: Optional[Literal["auto", "int8", "fp8", "bf16"]] = typer.Option(None, "--quant"),
+    shots: Optional[str] = typer.Option(None, "--shots", help="Comma-separated shot IDs."),
+    json_out: Optional[Path] = typer.Option(None, "--json-out", help="Optional JSON export path."),
+) -> None:
+    """Estimate render wall time, Colab CU, and Volcengine API cost."""
+    sb, _story_dir = load_storyboard(storyboard)
+    shot_filter = {s.strip() for s in shots.split(",") if s.strip()} if shots else None
+    est = estimate_storyboard_cost(
+        sb,
+        shot_filter=shot_filter,
+        gpu=gpu,
+        quant_override=quant,
+        turbo_override=turbo,
+        backend_override=backend,
+        volc_model_override=volc_model,
+        volc_resolution_override=volc_resolution,
+    )
+    if json_out is not None:
+        json_out.parent.mkdir(parents=True, exist_ok=True)
+        json_out.write_text(json.dumps(est, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    table = Table(title=f"Cost & Runtime Estimate: {sb.title} ({sb.story_id})")
+    table.add_column("Shot ID", style="cyan", no_wrap=True)
+    table.add_column("Backend")
+    table.add_column("Detail")
+    table.add_column("Est. Time / Bill", justify="right")
+    table.add_column("Est. Cost", justify="right")
+    for item in est["shots"]:
+        if item["backend"] == "volcengine":
+            table.add_row(
+                item["shot_id"],
+                "volcengine",
+                f"{item['model']} ({item['resolution']})",
+                f"{item['billable_sec']:.0f}s",
+                f"¥{item['est_cny']:.2f}",
+            )
+        else:
+            pen = f" x{item['ref_penalty']:.1f}" if item["ref_penalty"] > 1.0 else ""
+            table.add_row(
+                item["shot_id"],
+                f"colab_h3 ({item['gpu']})",
+                f"{item['frames']}f / {item['steps']}st / {item['quant']}{pen}",
+                f"{item['est_sec'] / 60.0:.1f} min",
+                f"{item['est_cu']:.2f} CU",
+            )
+    console.print(table)
+    console.print(f"[bold]Total:[/bold] {format_estimate_line(est)}")
+
+
+@app.command("relay")
+def relay_cmd(
+    storyboard: Path = typer.Argument(..., help="Path to storyboard.json."),
+    shots: Optional[str] = typer.Option(None, "--shots", help="Comma-separated shot IDs to render."),
+    gpu: str = typer.Option("G4", "--gpu", help="Preferred Colab GPU."),
+    high_mem: bool = typer.Option(True, "--high-mem/--standard-mem"),
+    quant: Optional[Literal["auto", "int8", "fp8", "bf16"]] = typer.Option(None, "--quant"),
+    turbo: Optional[bool] = typer.Option(None, "--turbo/--no-turbo"),
+    session: str = typer.Option("h3-studio", "--session", "-s"),
+    keep_alive: bool = typer.Option(False, "--keep-alive", help="Keep GPU warm after relay (protected by idle watchdog)."),
+    idle_timeout: float = typer.Option(900.0, "--idle-timeout", help="Idle watchdog timeout in seconds when --keep-alive is set."),
+    no_caffeinate: bool = typer.Option(False, "--no-caffeinate", help="Disable macOS caffeinate sleep prevention."),
+    no_resume_inflight: bool = typer.Option(False, "--no-resume-inflight", help="Skip resuming .build/resume_active_*.py scripts."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Preview relay plan and cost estimate without allocating GPU."),
+) -> None:
+    """Run guarded warm-GPU relay rendering with caffeinate, cleanup trap, and idle watchdog."""
+    shot_filter = {s.strip() for s in shots.split(",") if s.strip()} if shots else None
+    result = run_warm_relay(
+        storyboard,
+        shot_filter=shot_filter,
+        gpu=gpu,
+        high_mem=high_mem,
+        quant_override=quant,
+        turbo_override=turbo,
+        session_name=session,
+        keep_alive=keep_alive,
+        idle_timeout_sec=idle_timeout,
+        use_caffeinate=not no_caffeinate,
+        resume_inflight=not no_resume_inflight,
+        dry_run=dry_run,
+    )
+    if dry_run:
+        console.print(f"[green]Relay dry-run:[/green] session={result['session_name']} gpu={result['gpu']} keep_alive={result['keep_alive']} idle_timeout={result['idle_timeout_sec']}s")
+        console.print(f"  In-flight resume scripts: {len(result['inflight_scripts'])}")
+        console.print(f"  Estimate: {format_estimate_line(result['estimate'])}")
+        return
+    console.print(f"[bold green]Relay complete:[/bold green] {result['final_mp4']}")
