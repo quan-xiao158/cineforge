@@ -151,6 +151,7 @@ def test_ensure_session_rescues_orphan_after_http_503(tmp_path: Path) -> None:
             "check_auth_nonblocking",
             return_value={"authenticated": True, "reason": "ok", "sessions_raw": ""},
         ),
+        patch.object(colab_bridge, "_active_public_api_quota_project", return_value=None),
         patch.object(
             colab_bridge,
             "_fetch_server_assignments",
@@ -196,6 +197,7 @@ def test_stop_all_sessions_unassigns_untracked_web_endpoints() -> None:
             "check_auth_nonblocking",
             return_value={"authenticated": True, "reason": "ok", "sessions_raw": ""},
         ),
+        patch.object(colab_bridge, "_active_public_api_quota_project", return_value=None),
         patch.object(colab_bridge, "_fetch_server_assignments", return_value=[untracked_web]),
         patch.object(colab_bridge, "_run_colab", side_effect=fake_run_colab),
     ):
@@ -204,6 +206,107 @@ def test_stop_all_sessions_unassigns_untracked_web_endpoints() -> None:
     assert ["stop", "--all"] in calls
     assert ["stop", "-s", "gpu-a100-hm-untracked"] in calls
     assert "gpu-a100-hm-untracked" in out
+
+
+def test_ensure_session_provisions_via_public_api_lro_without_cli(tmp_path: Path) -> None:
+    store = StateStore(str(tmp_path / "sessions.json"))
+    api_calls: list[tuple[str, str]] = []
+
+    def fake_public_api_request(method, path, quota_project, **kwargs):
+        api_calls.append((method, path))
+        if method == "POST" and path == "/v1beta/runtimes":
+            assert quota_project == "proj-test-123"
+            assert kwargs["json_body"] == {
+                "runtimeSpec": {
+                    "variant": "VARIANT_GPU",
+                    "accelerator": "G4",
+                    "shape": "SHAPE_STANDARD",
+                }
+            }
+            return 200, {"name": "operations/op-g4-1", "done": False}, ""
+        if method == "GET" and path == "/v1/operations/op-g4-1:wait":
+            return (
+                200,
+                {
+                    "name": "operations/op-g4-1",
+                    "done": True,
+                    "response": {
+                        "name": "runtimes/r-test-g4",
+                        "runtimeSpec": {
+                            "variant": "VARIANT_GPU",
+                            "accelerator": "G4",
+                            "shape": "SHAPE_STANDARD",
+                        },
+                        "connectionInfo": {
+                            "endpoint": "gpu-g4-s-public-1",
+                            "url": "https://8080-gpu-g4-s-public-1.prod.r.colab.dev",
+                            "token": "pub-tok-abc",
+                            "expireTime": "2099-01-01T00:00:00Z",
+                        },
+                    },
+                },
+                "",
+            )
+        raise AssertionError(f"Unexpected Public API call: {method} {path}")
+
+    with (
+        patch.object(
+            colab_bridge,
+            "check_auth_nonblocking",
+            return_value={"authenticated": True, "reason": "ok", "sessions_raw": ""},
+        ),
+        patch.object(colab_bridge, "_active_public_api_quota_project", return_value="proj-test-123"),
+        patch.object(colab_bridge, "_fetch_server_assignments", return_value=[]),
+        patch.object(colab_bridge, "_public_api_request", side_effect=fake_public_api_request),
+        patch("colab_cli.common.state._store", store),
+        patch.object(colab_bridge, "_run_colab") as mock_run_colab,
+    ):
+        allocated = colab_bridge.ensure_session("h3-studio", gpu="G4", high_mem=True)
+
+    assert allocated == "G4"
+    mock_run_colab.assert_not_called()
+    assert api_calls == [
+        ("POST", "/v1beta/runtimes"),
+        ("GET", "/v1/operations/op-g4-1:wait"),
+    ]
+    saved = store.get("h3-studio")
+    assert saved is not None
+    assert saved.endpoint == "gpu-g4-s-public-1"
+    assert saved.token == "pub-tok-abc"
+    assert colab_bridge._RUNTIME_NAME_BY_ENDPOINT.get("gpu-g4-s-public-1") == "runtimes/r-test-g4"
+
+
+def test_stop_session_deletes_via_public_api(tmp_path: Path) -> None:
+    store = StateStore(str(tmp_path / "sessions.json"))
+    store.add(
+        SessionState(
+            name="h3-studio",
+            token="pub-tok",
+            url="https://example.colab.dev",
+            endpoint="gpu-g4-s-pubdel",
+            variant="GPU",
+            accelerator="G4",
+            machine_shape="STANDARD",
+        )
+    )
+    colab_bridge._RUNTIME_NAME_BY_ENDPOINT["gpu-g4-s-pubdel"] = "runtimes/r-del-1"
+    delete_calls: list[tuple[str, str, dict]] = []
+
+    def fake_public_api_request(method, path, quota_project, **kwargs):
+        delete_calls.append((method, path, kwargs.get("params") or {}))
+        return 200, {}, ""
+
+    with (
+        patch.object(colab_bridge, "_active_public_api_quota_project", return_value="proj-test-123"),
+        patch.object(colab_bridge, "_public_api_request", side_effect=fake_public_api_request),
+        patch("colab_cli.common.state._store", store),
+        patch.object(colab_bridge, "_run_colab") as mock_run_colab,
+    ):
+        colab_bridge.stop_session("h3-studio")
+
+    mock_run_colab.assert_not_called()
+    assert delete_calls == [("DELETE", "/v1beta/runtimes/r-del-1", {"allowMissing": "true"})]
+    assert store.get("h3-studio") is None
 
 
 def test_exec_python_file_reconnects_after_websocket_loss_and_resets_kernel(tmp_path: Path) -> None:

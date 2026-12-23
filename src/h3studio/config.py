@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from typing import Optional
 
 DEFAULT_ARK_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
+COLAB_CLI_SETTINGS_PATH = Path("~/.config/colab-cli/settings.json").expanduser()
 
 
 def _strip_quotes(val: str) -> str:
@@ -82,3 +84,33 @@ def get_tos_config() -> Optional[dict[str, str]]:
     if bucket and ak and sk:
         return {"bucket": bucket, "access_key": ak, "secret_key": sk, "region": region}
     return None
+
+
+def get_colab_quota_project() -> Optional[str]:
+    """Return GCP quota project ID for the official Colab Public API (colaboratory.googleapis.com).
+
+    Resolution order:
+      1. ``COLAB_QUOTA_PROJECT`` environment variable (or ``.env``)
+      2. ``quota_project`` saved in ``~/.config/colab-cli/settings.json`` (forward-compatible with colab-cli 1.0)
+    """
+    load_dotenv_if_present()
+    env_val = os.environ.get("COLAB_QUOTA_PROJECT", "").strip()
+    if env_val:
+        return env_val
+    if COLAB_CLI_SETTINGS_PATH.is_file():
+        try:
+            data = json.loads(COLAB_CLI_SETTINGS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                qp = str(data.get("quota_project") or "").strip()
+                if qp:
+                    return qp
+        except Exception:
+            pass
+    return None
+
+
+def is_colab_public_api_enabled() -> bool:
+    """Return False only if the user explicitly opted out via COLAB_USE_PUBLIC_API=0/false."""
+    load_dotenv_if_present()
+    raw = os.environ.get("COLAB_USE_PUBLIC_API", "").strip().lower()
+    return raw not in {"0", "false", "no", "off"}
