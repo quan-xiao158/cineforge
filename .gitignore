@@ -13,3 +13,6 @@ stories/*/.build/
 .DS_Store
 .env
 .env.local
+douyin_pipeline/.douyin_storage_state.json
+models/
+

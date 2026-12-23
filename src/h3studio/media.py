@@ -275,6 +275,148 @@ def stitch_videos(
     return output_mp4
 
 
+def probe_audio_duration(audio_path: Path) -> float:
+    """Return exact duration in seconds for an audio or video file via ffprobe."""
+    if not audio_path.is_file():
+        raise FileNotFoundError(f"Audio file not found: {audio_path}")
+    cmd = [
+        ffprobe_bin(),
+        "-v",
+        "quiet",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        str(audio_path),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    data = json.loads(res.stdout)
+    streams = data.get("streams", [])
+    a_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    dur_raw = (data.get("format") or {}).get("duration") or (a_stream or {}).get("duration")
+    if dur_raw is None:
+        raise RuntimeError(f"Could not determine duration for media file: {audio_path}")
+    return max(0.0, float(dur_raw))
+
+
+def extract_audio_wav(
+    media_path: Path,
+    output_wav: Path,
+    *,
+    sample_rate: int = 44100,
+    channels: int = 2,
+) -> Path:
+    """Extract uncompressed 16-bit PCM WAV from a video or audio file."""
+    if not media_path.is_file():
+        raise FileNotFoundError(f"Media file not found: {media_path}")
+    output_wav.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        ffmpeg_bin(),
+        "-y",
+        "-i",
+        str(media_path),
+        "-vn",
+        "-ar",
+        str(int(sample_rate)),
+        "-ac",
+        str(int(channels)),
+        "-c:a",
+        "pcm_s16le",
+        str(output_wav),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0 or not output_wav.is_file() or output_wav.stat().st_size == 0:
+        raise RuntimeError(f"ffmpeg audio extraction failed for {media_path}:\n{res.stderr}")
+    return output_wav
+
+
+def mux_audio_lossless(
+    video_path: Path,
+    audio_path: Path,
+    output_mp4: Path,
+    *,
+    audio_bitrate: str = "192k",
+) -> Path:
+    """Replace a video's audio track while copying the video stream losslessly."""
+    if not video_path.is_file():
+        raise FileNotFoundError(f"Video file not found: {video_path}")
+    if not audio_path.is_file():
+        raise FileNotFoundError(f"Audio file not found: {audio_path}")
+    output_mp4.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        ffmpeg_bin(),
+        "-y",
+        "-i",
+        str(video_path),
+        "-i",
+        str(audio_path),
+        "-map",
+        "0:v:0",
+        "-map",
+        "1:a:0",
+        "-c:v",
+        "copy",
+        "-c:a",
+        "aac",
+        "-b:a",
+        audio_bitrate,
+        "-shortest",
+        "-movflags",
+        "+faststart",
+        str(output_mp4),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0 or not output_mp4.is_file() or output_mp4.stat().st_size == 0:
+        raise RuntimeError(f"ffmpeg audio mux failed:\n{res.stderr}")
+    return output_mp4
+
+
+def wrap_audio_to_ref_mp4(
+    audio_path: Path,
+    output_mp4: Path,
+    *,
+    width: int = 256,
+    height: int = 256,
+    fps: int = 24,
+) -> Path:
+    """Wrap standalone audio into a compact black-canvas MP4 for H3 ref_video_audios."""
+    if not audio_path.is_file():
+        raise FileNotFoundError(f"Audio file not found: {audio_path}")
+    output_mp4.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        ffmpeg_bin(),
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        f"color=c=black:s={int(width)}x{int(height)}:r={int(fps)}",
+        "-i",
+        str(audio_path),
+        "-map",
+        "0:v:0",
+        "-map",
+        "1:a:0",
+        "-c:v",
+        "libx264",
+        "-tune",
+        "stillimage",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-shortest",
+        "-movflags",
+        "+faststart",
+        str(output_mp4),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0 or not output_mp4.is_file() or output_mp4.stat().st_size == 0:
+        raise RuntimeError(f"ffmpeg wrap_audio_to_ref_mp4 failed:\n{res.stderr}")
+    return output_mp4
+
+
 def generate_keyframe_gemini(
     prompt: str,
     output_png: Path,

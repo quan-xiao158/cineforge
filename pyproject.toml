@@ -12,11 +12,24 @@ dependencies = [
     "requests>=2.32",
     "pillow>=10.4",
     "keyring>=25.5",
+    "numpy>=1.26",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
+]
+audio-tts = [
+    "mlx-audio>=0.2.0",
+    "soundfile>=0.12",
+]
+audio-vc = [
+    "demucs>=4.0",
+    "faster-whisper>=1.1",
+    "soundfile>=0.12",
+    "scipy>=1.13",
+    "torch>=2.3",
+    "torchaudio>=2.3",
 ]
 
 [project.scripts]
