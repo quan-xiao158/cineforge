@@ -105,6 +105,39 @@ uv run cineforge status
 uv run cineforge stop --all
 ```
 
+### 4.1 扩展工坊命令速查（音频换声 / 质检 / 后期 / 审片台 / 分发）
+
+```bash
+# 音频工坊（所有离线模型统一存放在项目 models/ 下）
+uv run --no-sync cineforge voice-list                                   # 查看本地音频模型与音色库
+uv run --no-sync cineforge voice-register gugugaga --audio ref.wav --name 咕咕嘎嘎 --emotion warm --ref-text "早上六点啦"
+uv run --no-sync cineforge voice-clone --voice gugugaga --emotion warm --text "今天也要加油呀" --out line.wav
+uv run --no-sync cineforge dub --video shot_05.mp4 --out shot_05_dub.mp4 --voice gugugaga --text "换一句话说" --keep-bg
+uv run --no-sync cineforge inspect-speakers input.mp4 --out-dir insp/   # 分轨 + 多人说话人聚类试听
+uv run --no-sync cineforge voice-swap --video input.mp4 --target-voice target.wav --out out.mp4 --speaker speaker_1
+uv run --no-sync cineforge subtitle stories/<id>/storyboard.json -o out.srt --out-json cues.json
+uv run --no-sync cineforge sync-audio-durations stories/<id>/storyboard.json --write
+
+# 静态防穿帮 lint、Takes 版本池与跨故事 IP 库
+uv run --no-sync cineforge lint stories/<id>/storyboard.json
+uv run --no-sync cineforge takes stories/<id>/storyboard.json --compare
+uv run --no-sync cineforge pick stories/<id>/storyboard.json shot_01 take_001 --stitch
+uv run --no-sync cineforge library-list
+uv run --no-sync cineforge ingest raw_imgs/ --story <id> --category characters
+
+# 声明式后期剪辑、费用预估与热机接力
+uv run --no-sync cineforge post-init stories/<id>/storyboard.json
+uv run --no-sync cineforge post stories/<id>/edit_plan.json
+uv run --no-sync cineforge estimate stories/<id>/storyboard.json --gpu G4
+uv run --no-sync cineforge relay stories/<id>/storyboard.json --shots shot_01 --dry-run
+
+# 本地 Web 审片台与抖音视频发布入队
+uv run --no-sync cineforge ui stories/<id>/storyboard.json
+uv run --no-sync cineforge queue-douyin stories/<id>/storyboard.json --title "咕咕嘎嘎考研记" --tag 咕咕嘎嘎
+```
+
+*(提示：若 `.venv` 中同时装有 `douyin_pipeline` 所需的 `playwright`，建议统一使用 `uv run --no-sync ...` 运行命令以免重新同步环境时移出未写入主依赖的包。)*
+
 ---
 
 ## 5. 目录结构说明

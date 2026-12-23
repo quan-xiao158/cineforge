@@ -41,6 +41,7 @@ from h3studio.pipeline import (
     sync_audio_durations,
 )
 from h3studio.post import build_edit_plan_template, execute_edit_plan
+from h3studio.publish_bridge import queue_story_for_douyin
 from h3studio.relay import run_warm_relay
 from h3studio.review import inspect_storyboard_renders
 from h3studio.subtitles import (
@@ -48,6 +49,7 @@ from h3studio.subtitles import (
     generate_subtitles_for_video,
 )
 from h3studio.takes import build_takes_compare_sheet, list_shot_takes, pick_shot_take
+from h3studio.ui_server import serve_review_ui
 from h3studio.voice_swap import inspect_video_speakers, swap_video_voice
 from h3studio.volc_ark import (
     VOLC_IMAGE_PRESETS,
@@ -1012,3 +1014,40 @@ def relay_cmd(
         console.print(f"  Estimate: {format_estimate_line(result['estimate'])}")
         return
     console.print(f"[bold green]Relay complete:[/bold green] {result['final_mp4']}")
+
+
+@app.command("ui")
+def ui_cmd(
+    storyboard: Path = typer.Argument(..., help="Path to storyboard.json."),
+    host: str = typer.Option("127.0.0.1", "--host", help="Bind host address."),
+    port: int = typer.Option(8765, "--port", help="Bind TCP port."),
+    no_open: bool = typer.Option(False, "--no-open", help="Do not automatically open the browser."),
+) -> None:
+    """Launch local zero-dependency Web Review Studio for shot playback, takes, decisions, and edit_plan.json."""
+    serve_review_ui(storyboard, host=host, port=port, open_browser=not no_open)
+
+
+@app.command("queue-douyin")
+def queue_douyin_cmd(
+    storyboard: Path = typer.Argument(..., help="Path to storyboard.json."),
+    video: Optional[Path] = typer.Option(None, "--video", "-v", help="Explicit deliverable MP4 path."),
+    title: Optional[str] = typer.Option(None, "--title", "-t", help="Douyin post title (<=20 chars)."),
+    caption: str = typer.Option("", "--caption", help="Douyin post caption text."),
+    tag: list[str] = typer.Option([], "--tag", help="Hashtag (repeatable)."),
+    cover_title: Optional[str] = typer.Option(None, "--cover-title", help="Optional banner title drawn on auto cover."),
+    no_ai_tag: bool = typer.Option(False, "--no-ai-tag", help="Disable AI-generated content declaration."),
+    queue_dir: Optional[Path] = typer.Option(None, "--queue-dir", help="Override douyin_pipeline/queue directory."),
+) -> None:
+    """Package a finished CineForge video + auto cover + meta.json into douyin_pipeline/queue/."""
+    res = queue_story_for_douyin(
+        storyboard,
+        video_path=video,
+        title=title,
+        caption=caption,
+        tags=tag or None,
+        cover_title=cover_title,
+        ai_generated=not no_ai_tag,
+        queue_root=queue_dir,
+    )
+    console.print(f"[green]Queued Douyin video post:[/green] {res['queue_dir']}")
+    console.print(f"  Video: {res['video']} | Cover: {res['cover']}")
