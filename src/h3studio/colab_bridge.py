@@ -1,4 +1,4 @@
-"""Non-blocking wrapper around google-colab-cli with guaranteed GPU cleanup."""
+"""Non-blocking wrapper around Google Colab Public API and google-colab-cli with guaranteed GPU cleanup."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import time
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,10 +16,16 @@ from typing import Any, Optional
 
 import keyring
 
+from h3studio.config import get_colab_quota_project, is_colab_public_api_enabled
+
 KEYRING_SERVICE_NAME = "google-colab-cli"
 KEYRING_USERNAME = "oauth_token"
 LEGACY_TOKEN_PATH = Path("~/.config/colab-cli/token.json").expanduser()
 SESSIONS_STATE_PATH = Path("~/.config/colab-cli/sessions.json").expanduser()
+COLAB_PUBLIC_API_BASE = "https://colaboratory.googleapis.com"
+SINGLE_SHAPE_GPUS = frozenset({"G4", "H100", "L4"})
+
+_RUNTIME_NAME_BY_ENDPOINT: dict[str, str] = {}
 
 
 class ColabAuthRequiredError(RuntimeError):
@@ -27,6 +34,23 @@ class ColabAuthRequiredError(RuntimeError):
 
 class ColabCommandError(RuntimeError):
     """Raised when a colab CLI command fails."""
+
+
+class _PublicApiError(RuntimeError):
+    """Structured error from colaboratory.googleapis.com."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: Optional[int] = None,
+        grpc_code: Optional[int] = None,
+        service_unavailable_auth: bool = False,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.grpc_code = grpc_code
+        self.service_unavailable_auth = service_unavailable_auth
 
 
 def resolve_colab_bin() -> str:
@@ -140,12 +164,393 @@ def _session_exists_in_local_state(session_name: str) -> bool:
     return False
 
 
+def _active_public_api_quota_project() -> Optional[str]:
+    if not is_colab_public_api_enabled():
+        return None
+    return get_colab_quota_project()
+
+
+def _get_public_api_session(quota_project: str) -> Any:
+    """Return an AuthorizedSession pinned to ``quota_project`` for colaboratory.googleapis.com."""
+    from colab_cli.common import state as colab_state
+    from google.auth.transport.requests import AuthorizedSession
+
+    base_session = colab_state.client.session
+    if isinstance(base_session, AuthorizedSession):
+        creds = base_session.credentials
+        if hasattr(creds, "with_quota_project"):
+            try:
+                return AuthorizedSession(creds.with_quota_project(quota_project))
+            except Exception:
+                pass
+    return base_session
+
+
+def _public_api_request(
+    method: str,
+    path: str,
+    quota_project: str,
+    *,
+    params: Optional[dict[str, str]] = None,
+    json_body: Optional[dict[str, Any]] = None,
+    timeout: float = 60.0,
+    session: Optional[Any] = None,
+) -> tuple[int, Any, str]:
+    sess = session if session is not None else _get_public_api_session(quota_project)
+    url = path if path.startswith("http") else f"{COLAB_PUBLIC_API_BASE}{path}"
+    headers = {
+        "Accept": "application/json",
+        "X-Colab-Client-Agent": "colab-cli",
+        "x-goog-user-project": quota_project,
+    }
+    resp = sess.request(
+        method,
+        url,
+        headers=headers,
+        params=params,
+        json=json_body,
+        timeout=timeout,
+    )
+    text = resp.text or ""
+    data: Any = None
+    if text:
+        try:
+            data = resp.json()
+        except Exception:
+            data = None
+    return resp.status_code, data, text
+
+
+def _extract_public_error_message(data: Any, text: str, status_code: int) -> str:
+    if isinstance(data, dict):
+        err = data.get("error")
+        if isinstance(err, dict):
+            msg = err.get("message") or err.get("status")
+            if msg:
+                return f"HTTP {status_code}: {msg}"
+    snippet = text.strip()[:300]
+    return f"HTTP {status_code}: {snippet}" if snippet else f"HTTP {status_code}"
+
+
+def _parse_public_runtime(rt: dict[str, Any]) -> tuple[Any, str]:
+    """Convert a Colab Public API Runtime JSON object to (ListedAssignment, runtime_name)."""
+    from colab_cli.client import (
+        Accelerator,
+        AssignmentVariant,
+        ListedAssignment,
+        RuntimeProxyInfo,
+        Shape,
+    )
+
+    runtime_name = str(rt.get("name") or "")
+    spec = rt.get("runtimeSpec") or {}
+    conn = rt.get("connectionInfo") or {}
+
+    variant_str = str(spec.get("variant") or "")
+    if variant_str == "VARIANT_GPU":
+        mapped_variant = AssignmentVariant.GPU
+    elif variant_str == "VARIANT_TPU":
+        mapped_variant = AssignmentVariant.TPU
+    else:
+        mapped_variant = AssignmentVariant.DEFAULT
+
+    shape_str = str(spec.get("shape") or "")
+    mapped_shape = Shape.HIGH_RAM if shape_str == "SHAPE_HIGHMEM" else Shape.STANDARD
+
+    acc_str = str(spec.get("accelerator") or "NONE")
+    try:
+        mapped_accelerator = Accelerator(acc_str)
+    except ValueError:
+        mapped_accelerator = Accelerator.NONE
+
+    expires_in = 3600
+    expire_time = conn.get("expireTime")
+    if isinstance(expire_time, str) and expire_time:
+        try:
+            dt = datetime.fromisoformat(expire_time.replace("Z", "+00:00"))
+            expires_in = max(0, int((dt - datetime.now(timezone.utc)).total_seconds()))
+        except Exception:
+            pass
+
+    endpoint = str(conn.get("endpoint") or runtime_name.removeprefix("runtimes/"))
+    if endpoint and runtime_name:
+        _RUNTIME_NAME_BY_ENDPOINT[endpoint] = runtime_name
+
+    assignment = ListedAssignment(
+        accelerator=mapped_accelerator,
+        endpoint=endpoint,
+        variant=mapped_variant,
+        machineShape=mapped_shape,
+        runtimeProxyInfo=RuntimeProxyInfo(
+            token=str(conn.get("token") or ""),
+            tokenExpiresInSeconds=expires_in,
+            url=str(conn.get("url") or ""),
+        ),
+    )
+    return assignment, runtime_name
+
+
+def _list_public_runtimes(
+    quota_project: str, *, session: Optional[Any] = None
+) -> list[tuple[Any, str]]:
+    status, data, text = _public_api_request(
+        "GET",
+        "/v1beta/runtimes",
+        quota_project,
+        timeout=30.0,
+        session=session,
+    )
+    if status != 200:
+        raise _PublicApiError(
+            _extract_public_error_message(data, text, status),
+            status_code=status,
+            service_unavailable_auth=status in (401, 403),
+        )
+    if not isinstance(data, dict):
+        return []
+    runtimes = data.get("runtimes") or []
+    return [_parse_public_runtime(rt) for rt in runtimes if isinstance(rt, dict)]
+
+
+def _delete_public_runtime(
+    endpoint_or_name: str,
+    quota_project: str,
+    *,
+    session: Optional[Any] = None,
+) -> bool:
+    """Terminate a runtime via DELETE /v1beta/{runtime_name}?allowMissing=true."""
+    runtime_name: Optional[str] = None
+    if endpoint_or_name.startswith("runtimes/"):
+        runtime_name = endpoint_or_name
+    elif endpoint_or_name.startswith("r-"):
+        runtime_name = f"runtimes/{endpoint_or_name}"
+    else:
+        runtime_name = _RUNTIME_NAME_BY_ENDPOINT.get(endpoint_or_name)
+        if not runtime_name:
+            try:
+                for assignment, rname in _list_public_runtimes(quota_project, session=session):
+                    if assignment.endpoint == endpoint_or_name and rname:
+                        runtime_name = rname
+                        break
+            except Exception:
+                return False
+
+    if not runtime_name:
+        return False
+
+    status, data, text = _public_api_request(
+        "DELETE",
+        f"/v1beta/{runtime_name}",
+        quota_project,
+        params={"allowMissing": "true"},
+        timeout=60.0,
+        session=session,
+    )
+    if status not in (200, 204, 404):
+        raise _PublicApiError(
+            _extract_public_error_message(data, text, status),
+            status_code=status,
+            service_unavailable_auth=status in (401, 403),
+        )
+    for ep, rn in list(_RUNTIME_NAME_BY_ENDPOINT.items()):
+        if rn == runtime_name or ep == endpoint_or_name:
+            _RUNTIME_NAME_BY_ENDPOINT.pop(ep, None)
+    return True
+
+
 def _fetch_server_assignments() -> list[Any]:
-    """Query live server-side assignments via colab_cli without interactive auth."""
+    """Query live server-side assignments via Public API (preferred) or colab_cli tunnel API."""
+    quota_project = _active_public_api_quota_project()
+    if quota_project:
+        try:
+            return [a for a, _ in _list_public_runtimes(quota_project)]
+        except Exception as exc:
+            print(
+                f"[colab_bridge] Note: Public API list_runtimes failed ({exc}); falling back to tunnel API.",
+                file=sys.stderr,
+                flush=True,
+            )
+
     from colab_cli.common import state as colab_state
 
     colab_state._sessions = None
     return list(colab_state.client.list_assignments())
+
+
+def _save_assignment_to_store(
+    session_name: str,
+    assignment: Any,
+    *,
+    store: Optional[Any] = None,
+) -> str:
+    """Persist a ListedAssignment into colab-cli's local StateStore, preserving kernel if same endpoint."""
+    from colab_cli.common import state as colab_state
+    from colab_cli.state import SessionState
+
+    target_store = store if store is not None else colab_state.store
+    existing_local = target_store.get(session_name)
+    preserve_kernel = existing_local is not None and existing_local.endpoint == assignment.endpoint
+    saved = SessionState(
+        name=session_name,
+        token=assignment.runtime_proxy_info.token,
+        url=assignment.runtime_proxy_info.url,
+        endpoint=assignment.endpoint,
+        token_expires_at=assignment.runtime_proxy_info.expires_at(),
+        variant=assignment.variant.name,
+        accelerator=assignment.accelerator.value,
+        machine_shape=assignment.machine_shape.name,
+        kernel_id=existing_local.kernel_id if preserve_kernel else None,
+        session_id=existing_local.session_id if preserve_kernel else None,
+    )
+    target_store.add(saved)
+    return assignment.accelerator.value.upper()
+
+
+def _provision_via_public_api(
+    session_name: str,
+    candidate_gpu: str,
+    use_high_mem: bool,
+    quota_project: str,
+    *,
+    poll_timeout_sec: float = 150.0,
+    store: Optional[Any] = None,
+    session: Optional[Any] = None,
+) -> str:
+    """Provision a Colab GPU runtime via official Public API async LRO (POST /v1beta/runtimes)."""
+    runtime_id = f"r-{uuid.uuid4()}"
+    request_id = str(uuid.uuid4())
+    shape_value = "SHAPE_HIGHMEM" if use_high_mem else "SHAPE_STANDARD"
+
+    status, op, text = _public_api_request(
+        "POST",
+        "/v1beta/runtimes",
+        quota_project,
+        params={"runtimeId": runtime_id, "requestId": request_id},
+        json_body={
+            "runtimeSpec": {
+                "variant": "VARIANT_GPU",
+                "accelerator": candidate_gpu,
+                "shape": shape_value,
+            }
+        },
+        timeout=60.0,
+        session=session,
+    )
+    if status != 200 or not isinstance(op, dict):
+        raise _PublicApiError(
+            _extract_public_error_message(op, text, status),
+            status_code=status,
+            service_unavailable_auth=status in (401, 403),
+        )
+
+    deadline = time.monotonic() + poll_timeout_sec
+    op_name = str(op.get("name") or "").lstrip("/")
+    use_wait_endpoint = True
+    poll_prefix = "/v1/"
+
+    while not op.get("done"):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise _PublicApiError(
+                f"Public API operation '{op_name}' timed out after {poll_timeout_sec:.0f}s",
+                status_code=504,
+            )
+        if not op_name:
+            raise _PublicApiError("Public API returned incomplete Operation without name", status_code=500)
+
+        if use_wait_endpoint:
+            wait_sec = max(5, min(30, int(remaining)))
+            p_status, p_data, p_text = _public_api_request(
+                "GET",
+                f"/v1/{op_name}:wait",
+                quota_project,
+                params={"timeout": f"{wait_sec}s"},
+                timeout=float(wait_sec + 15),
+                session=session,
+            )
+            if p_status in (404, 405, 501):
+                use_wait_endpoint = False
+                continue
+        else:
+            time.sleep(min(3.0, max(0.5, remaining)))
+            p_status, p_data, p_text = _public_api_request(
+                "GET",
+                f"{poll_prefix}{op_name}",
+                quota_project,
+                timeout=30.0,
+                session=session,
+            )
+            if p_status == 404 and poll_prefix == "/v1/":
+                poll_prefix = "/v1beta/"
+                continue
+
+        if p_status in (502, 503, 504):
+            time.sleep(min(3.0, max(0.5, deadline - time.monotonic())))
+            continue
+        if p_status != 200 or not isinstance(p_data, dict):
+            raise _PublicApiError(
+                _extract_public_error_message(p_data, p_text, p_status),
+                status_code=p_status,
+                service_unavailable_auth=p_status in (401, 403),
+            )
+        op = p_data
+
+    op_err = op.get("error")
+    runtime_dict: Optional[dict[str, Any]] = None
+    if isinstance(op_err, dict):
+        grpc_code = op_err.get("code")
+        err_msg = str(op_err.get("message") or op_err)
+        if grpc_code == 6:  # ALREADY_EXISTS -> recover existing runtime
+            g_status, g_data, g_text = _public_api_request(
+                "GET",
+                f"/v1beta/runtimes/{runtime_id}",
+                quota_project,
+                timeout=30.0,
+                session=session,
+            )
+            if g_status == 200 and isinstance(g_data, dict):
+                runtime_dict = g_data
+            else:
+                raise _PublicApiError(
+                    _extract_public_error_message(g_data, g_text, g_status),
+                    status_code=g_status,
+                    grpc_code=grpc_code,
+                )
+        else:
+            raise _PublicApiError(
+                f"gRPC code {grpc_code}: {err_msg}",
+                grpc_code=grpc_code if isinstance(grpc_code, int) else None,
+                service_unavailable_auth=grpc_code == 7,
+            )
+    else:
+        resp_obj = op.get("response")
+        if isinstance(resp_obj, dict) and resp_obj.get("connectionInfo"):
+            runtime_dict = resp_obj
+        else:
+            g_status, g_data, g_text = _public_api_request(
+                "GET",
+                f"/v1beta/runtimes/{runtime_id}",
+                quota_project,
+                timeout=30.0,
+                session=session,
+            )
+            if g_status == 200 and isinstance(g_data, dict):
+                runtime_dict = g_data
+            else:
+                raise _PublicApiError(
+                    _extract_public_error_message(g_data, g_text, g_status),
+                    status_code=g_status,
+                )
+
+    assignment, _runtime_name = _parse_public_runtime(runtime_dict)
+    acc = _save_assignment_to_store(session_name, assignment, store=store)
+    print(
+        f"[colab_bridge] Provisioned Colab GPU via Public API '{assignment.endpoint}' "
+        f"({acc}, {assignment.machine_shape.name.upper()}) as session '{session_name}'.",
+        file=sys.stderr,
+        flush=True,
+    )
+    return acc
 
 
 def _adopt_matching_server_assignment(
@@ -156,15 +561,9 @@ def _adopt_matching_server_assignment(
     store: Optional[Any] = None,
 ) -> Optional[str]:
     """Adopt an active server-side Colab runtime (including Web UI `[?]` sessions) matching attempts."""
-    from colab_cli.common import state as colab_state
-    from colab_cli.state import SessionState
-
     live_assignments = assignments if assignments is not None else _fetch_server_assignments()
     if not live_assignments:
         return None
-
-    target_store = store if store is not None else colab_state.store
-    existing_local = target_store.get(session_name)
 
     for want_gpu, want_high_mem in attempts:
         for a in live_assignments:
@@ -175,27 +574,14 @@ def _adopt_matching_server_assignment(
             if want_high_mem and shape_name != "HIGH_RAM":
                 continue
 
-            preserve_kernel = existing_local is not None and existing_local.endpoint == a.endpoint
-            adopted = SessionState(
-                name=session_name,
-                token=a.runtime_proxy_info.token,
-                url=a.runtime_proxy_info.url,
-                endpoint=a.endpoint,
-                token_expires_at=a.runtime_proxy_info.expires_at(),
-                variant=a.variant.name,
-                accelerator=a.accelerator.value,
-                machine_shape=a.machine_shape.name,
-                kernel_id=existing_local.kernel_id if preserve_kernel else None,
-                session_id=existing_local.session_id if preserve_kernel else None,
-            )
-            target_store.add(adopted)
+            saved_acc = _save_assignment_to_store(session_name, a, store=store)
             print(
                 f"[colab_bridge] Adopted active Colab runtime '{a.endpoint}' "
-                f"({acc}, {shape_name}) as session '{session_name}'.",
+                f"({saved_acc}, {shape_name}) as session '{session_name}'.",
                 file=sys.stderr,
                 flush=True,
             )
-            return acc
+            return saved_acc
 
     return None
 
@@ -207,7 +593,7 @@ def ensure_session(
     high_mem: bool = True,
     fallback_gpus: tuple[str, ...] = ("H100", "A100"),
 ) -> str:
-    """Ensure a named Colab GPU session exists, adopting active Web UI runtimes or allocating via CLI."""
+    """Ensure a named Colab GPU session exists via existing adoption, Public API LRO, or CLI tunnel fallback."""
     auth = check_auth_nonblocking()
     if not auth["authenticated"]:
         raise ColabAuthRequiredError(
@@ -218,8 +604,6 @@ def ensure_session(
     for g in (gpu.upper(), *(fg.upper() for fg in fallback_gpus)):
         if g not in candidates:
             candidates.append(g)
-
-    SINGLE_SHAPE_GPUS = frozenset({"G4", "H100", "L4"})
 
     attempts: list[tuple[str, bool]] = [
         (candidate, bool(high_mem and candidate not in SINGLE_SHAPE_GPUS))
@@ -242,15 +626,75 @@ def ensure_session(
             if st.returncode == 0:
                 return f"existing ({gpu})"
 
-    # 2. Keep colab-cli's post-503 same-notebook_hash GET reconciliation enabled with fast backoff.
+    # For provisioning, if A100 High-RAM fails, also allow fallback to A100 Standard-RAM.
+    provision_attempts = list(attempts)
+    if ("A100", True) in provision_attempts and ("A100", False) not in provision_attempts:
+        provision_attempts.append(("A100", False))
+
+    errors: list[str] = []
+
+    # 2. Preferred: Official Colab Public API async LRO (avoids legacy /tun/m/assign ~30s sync POST 503 cutoff).
+    quota_project = _active_public_api_quota_project()
+    fallback_to_tunnel = quota_project is None
+    if quota_project:
+        for candidate, use_high_mem in provision_attempts:
+            print(
+                f"[colab_bridge] Provisioning Colab GPU via Public API ({quota_project}): "
+                f"{candidate} (high_mem={use_high_mem})...",
+                file=sys.stderr,
+                flush=True,
+            )
+            try:
+                return _provision_via_public_api(
+                    session_name, candidate, use_high_mem, quota_project
+                )
+            except _PublicApiError as exc:
+                # Rescue any runtime that finished allocating on Google's backend behind a timeout/transient error.
+                try:
+                    rescued_gpu = _adopt_matching_server_assignment(
+                        session_name, [(candidate, use_high_mem)]
+                    )
+                    if rescued_gpu:
+                        return rescued_gpu
+                except Exception:
+                    pass
+
+                print(
+                    f"[colab_bridge] Public API {candidate} (high_mem={use_high_mem}) failed: {exc}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                errors.append(f"public_api {candidate} (high_mem={use_high_mem}): {exc}")
+                if exc.service_unavailable_auth:
+                    print(
+                        "[colab_bridge] Public API unavailable for this quota project; falling back to legacy tunnel CLI.",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    fallback_to_tunnel = True
+                    break
+            except Exception as exc:
+                print(
+                    f"[colab_bridge] Public API {candidate} (high_mem={use_high_mem}) error: {exc}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                errors.append(f"public_api {candidate} (high_mem={use_high_mem}): {exc}")
+
+    if not fallback_to_tunnel:
+        raise ColabCommandError(
+            "Failed to provision any Colab GPU runtime via Public API:\n"
+            + "\n".join(f"  - {e}" for e in errors)
+        )
+
+    # 3. Fallback: Legacy colab-cli tunnel API (`POST /tun/m/assign`) with post-503 reconciliation.
     assign_env = {
         "COLAB_CLI_ASSIGN_RETRIES": "2",
         "COLAB_CLI_RETRY_BACKOFF": "5",
         "COLAB_CLI_REQUEST_TIMEOUT": "60",
     }
 
-    errors: list[str] = []
-    for candidate, use_high_mem in attempts:
+    for candidate, use_high_mem in provision_attempts:
         args = ["new", "-s", session_name, "--gpu", candidate]
         if use_high_mem:
             args.append("--high-mem")
@@ -567,7 +1011,25 @@ def exec_python_file(
 
 
 def stop_session(session_name: str) -> None:
-    """Terminate a named Colab session."""
+    """Terminate a named Colab session via Public API (preferred) or colab CLI."""
+    quota_project = _active_public_api_quota_project()
+    if quota_project:
+        try:
+            from colab_cli.common import state as colab_state
+
+            local = colab_state.store.get(session_name)
+            target = local.endpoint if local is not None else session_name
+            if _delete_public_runtime(target, quota_project):
+                if local is not None:
+                    colab_state.store.remove(session_name)
+                return
+        except Exception as exc:
+            print(
+                f"[colab_bridge] Note: Public API delete for '{session_name}' failed ({exc}); falling back to CLI stop.",
+                file=sys.stderr,
+                flush=True,
+            )
+
     res = _run_colab(["stop", "-s", session_name], timeout=60)
     if res.returncode != 0:
         detail = (res.stderr or res.stdout).strip()
@@ -583,6 +1045,28 @@ def stop_all_sessions() -> str:
             f"Colab authentication required ({auth['reason']}). Run `uv run cineforge login` in your terminal."
         )
     outputs: list[str] = []
+
+    quota_project = _active_public_api_quota_project()
+    if quota_project:
+        try:
+            from colab_cli.common import state as colab_state
+
+            live_public = _list_public_runtimes(quota_project)
+            deleted_endpoints: set[str] = set()
+            for assignment, runtime_name in live_public:
+                if _delete_public_runtime(runtime_name or assignment.endpoint, quota_project):
+                    deleted_endpoints.add(assignment.endpoint)
+                    outputs.append(
+                        f"Stopped runtime '{assignment.endpoint}' ({assignment.accelerator.value}) via Public API."
+                    )
+            for local_name, local_s in list(colab_state.store.list().items()):
+                if local_s.endpoint in deleted_endpoints:
+                    colab_state.store.remove(local_name)
+            if not live_public:
+                outputs.append("[colab] No active runtimes on Public API.")
+        except Exception as exc:
+            outputs.append(f"[colab_bridge warning] Public API stop_all fallback ({exc}).")
+
     res = _run_colab(["stop", "--all"], timeout=60)
     if res.returncode != 0:
         raise ColabCommandError(f"Failed to stop all sessions: {res.stderr or res.stdout}")
@@ -598,6 +1082,13 @@ def stop_all_sessions() -> str:
         remaining = []
 
     for a in remaining:
+        if quota_project:
+            try:
+                if _delete_public_runtime(a.endpoint, quota_project):
+                    outputs.append(f"Stopped remaining runtime '{a.endpoint}' ({a.accelerator.value}) via Public API.")
+                    continue
+            except Exception:
+                pass
         ep_res = _run_colab(["stop", "-s", a.endpoint], timeout=60)
         if ep_res.returncode != 0:
             detail = (ep_res.stderr or ep_res.stdout).strip()
