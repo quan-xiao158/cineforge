@@ -1097,6 +1097,23 @@ def char_swap_init_cmd(
         help="Optional normalized 'x,y' background/other-person point to exclude from SAM2 mask (repeatable).",
     ),
     keep_audio: bool = typer.Option(True, "--keep-audio/--no-audio", help="Preserve original video audio in final output."),
+    voice_ref: Optional[Path] = typer.Option(
+        None,
+        "--voice-ref",
+        help="Optional reference voice audio/video (.wav/.mp3/.mp4) for one-stop Colab GPU voice replacement (Demucs + Seed-VC).",
+    ),
+    voice_keep_bg: bool = typer.Option(
+        True,
+        "--voice-keep-bg/--voice-no-bg",
+        help="Separate & preserve original BGM/SFX with Demucs before Seed-VC voice conversion.",
+    ),
+    voice_singing: bool = typer.Option(
+        False,
+        "--voice-singing/--voice-speech",
+        help="Use 44.1kHz F0 singing model (--voice-singing) instead of 22kHz natural speech model (--voice-speech).",
+    ),
+    voice_pitch: int = typer.Option(0, "--voice-pitch", help="Optional semitone pitch shift for voice swap (-24..24)."),
+    voice_steps: int = typer.Option(25, "--voice-steps", help="Seed-VC diffusion steps (default 25)."),
     side_by_side: bool = typer.Option(True, "--compare/--no-compare", help="Generate side-by-side comparison MP4 & contact sheet."),
     swaps_dir: Optional[Path] = typer.Option(None, "--swaps-dir", help="Root directory for character swap workspaces (default ./swaps)."),
 ) -> None:
@@ -1125,6 +1142,11 @@ def char_swap_init_cmd(
         target_point=pt,
         negative_points=neg_pts,
         keep_audio=keep_audio,
+        voice_ref=voice_ref,
+        voice_keep_bg=voice_keep_bg,
+        voice_steps=voice_steps,
+        voice_pitch_shift=voice_pitch,
+        voice_f0_condition=voice_singing,
         side_by_side=side_by_side,
     )
     console.print(f"[green]Initialized Wan2.2-Animate swap workspace:[/green] {job_dir}")
@@ -1165,6 +1187,23 @@ def char_swap_cmd(
         help="Optional normalized 'x,y' point to exclude from SAM2 mask (repeatable).",
     ),
     keep_audio: Optional[bool] = typer.Option(None, "--keep-audio/--no-audio", help="Preserve original audio in final MP4 (default: keep)."),
+    voice_ref: Optional[Path] = typer.Option(
+        None,
+        "--voice-ref",
+        help="Optional reference voice audio/video (.wav/.mp3/.mp4) for one-stop Colab GPU voice swap (Demucs + Seed-VC).",
+    ),
+    voice_keep_bg: Optional[bool] = typer.Option(
+        None,
+        "--voice-keep-bg/--voice-no-bg",
+        help="Separate & preserve original BGM/SFX with Demucs before Seed-VC voice conversion (default: keep BGM).",
+    ),
+    voice_singing: Optional[bool] = typer.Option(
+        None,
+        "--voice-singing/--voice-speech",
+        help="Use 44.1kHz F0 singing model instead of 22kHz natural speech model (default: speech).",
+    ),
+    voice_pitch: Optional[int] = typer.Option(None, "--voice-pitch", help="Optional semitone pitch shift for voice swap (-24..24)."),
+    voice_steps: Optional[int] = typer.Option(None, "--voice-steps", help="Seed-VC diffusion steps (default: 25)."),
     side_by_side: Optional[bool] = typer.Option(None, "--compare/--no-compare", help="Generate side-by-side comparison MP4 & contact sheet (default: compare)."),
     session: str = typer.Option("wan-animate", "--session", "-s", help="Colab session name."),
     auto_stop: bool = typer.Option(True, "--auto-stop/--keep-alive", help="Automatically stop Colab GPU session when finished."),
@@ -1195,6 +1234,11 @@ def char_swap_cmd(
             ("seed", seed),
             ("target_point", pt),
             ("keep_audio", keep_audio),
+            ("voice_ref", str(voice_ref.resolve()) if voice_ref is not None else None),
+            ("voice_keep_bg", voice_keep_bg),
+            ("voice_f0_condition", voice_singing),
+            ("voice_pitch_shift", voice_pitch),
+            ("voice_steps", voice_steps),
             ("side_by_side", side_by_side),
         ):
             if val is not None:
@@ -1226,6 +1270,11 @@ def char_swap_cmd(
             target_point=pt,
             negative_points=neg_pts,
             keep_audio=True if keep_audio is None else keep_audio,
+            voice_ref=voice_ref,
+            voice_keep_bg=True if voice_keep_bg is None else voice_keep_bg,
+            voice_steps=voice_steps if voice_steps is not None else 25,
+            voice_pitch_shift=voice_pitch if voice_pitch is not None else 0,
+            voice_f0_condition=False if voice_singing is None else voice_singing,
             side_by_side=True if side_by_side is None else side_by_side,
         )
 
@@ -1252,6 +1301,8 @@ def char_swap_cmd(
         return
 
     console.print(f"[bold green]Character swap complete:[/bold green] {result['final_mp4']}")
+    if result.get("voice_swapped"):
+        console.print(f"  Voice swapped audio:  {result.get('swapped_audio_wav')}")
     if result.get("compare_mp4"):
         console.print(f"  Side-by-side compare: {result['compare_mp4']}")
     if result.get("contact_png"):

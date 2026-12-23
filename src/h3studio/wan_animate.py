@@ -213,6 +213,12 @@ class CharacterSwapJob(BaseModel):
     negative_points: list[tuple[float, float]] = Field(default_factory=list)
 
     keep_audio: bool = True
+    voice_ref: Optional[str] = None
+    voice_keep_bg: bool = True
+    voice_steps: int = Field(default=25, ge=5, le=100)
+    voice_cfg_rate: float = Field(default=0.7, ge=0.0, le=2.0)
+    voice_pitch_shift: int = Field(default=0, ge=-24, le=24)
+    voice_f0_condition: bool = False
     side_by_side: bool = True
 
     @model_validator(mode="after")
@@ -235,6 +241,8 @@ class CharacterSwapJob(BaseModel):
         for pt in self.negative_points:
             if not (0.0 <= pt[0] <= 1.0 and 0.0 <= pt[1] <= 1.0):
                 raise ValueError(f"negative_points must be normalized in [0, 1], got {pt}.")
+        if self.voice_ref is not None and not self.keep_audio:
+            raise ValueError("Cannot set voice_ref when keep_audio=False; enable keep_audio to keep swapped voice.")
         return self
 
     def effective_relight(self) -> bool:

@@ -54,5 +54,15 @@ and asks to replace the character in the video while keeping original motion/exp
 5. **Visual QC & GPU Safety Check**:
    - Inspect `swaps/<job_id>/review/<job_id>_contact.png` with `read_file` and deliver `swaps/<job_id>/final/<job_id>.mp4` plus `swaps/<job_id>/review/<job_id>_compare.mp4`.
    - Always run `uv run cineforge status` afterwards to verify zero leaked Colab GPU sessions (if any remain, run `uv run cineforge stop --all`).
-6. **Optional Voice Swap Integration**:
-   - By default `--keep-audio` losslessly preserves the reference video's audio. If the user also wants to swap the speaker's voice while keeping background music, follow up with `uv run cineforge voice-swap`.
+6. **One-Stop Colab GPU Voice Replacement (`--voice-ref`)**:
+   - By default `--keep-audio` losslessly preserves the reference video's audio.
+   - When the user also provides a **voice reference clip** (`.wav`, `.mp3`, `.m4a`, `.mp4`, etc., 3–15s clean speech/singing), pass `--voice-ref /path/to/voice_ref.wav` directly to `cineforge char-swap`:
+     ```bash
+     uv run cineforge char-swap \
+       --video /path/to/reference.mp4 \
+       --character /path/to/character.png \
+       --voice-ref /path/to/target_voice.wav \
+       --mode replace --gpu G4 --turbo --auto-stop
+     ```
+   - Runs **Demucs (`htdemucs`) vocal/BGM separation + Seed-VC zero-shot voice conversion** right on the same Colab GPU VM (preserving original BGM/SFX via `--voice-keep-bg`, matching RMS loudness & timing, zero local model downloads).
+   - Use `--voice-singing` for 44.1kHz F0 singing covers (default `--voice-speech` uses the 22kHz natural speaking model), `--voice-no-bg` for dry voice tracks without Demucs, and `--voice-pitch <semitones>` if pitch adjustment is desired.
