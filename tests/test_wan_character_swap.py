@@ -16,6 +16,7 @@ from h3studio.character_swap import (
     init_character_swap_job,
     load_character_swap_job,
     mux_original_audio,
+    normalize_voice_reference,
     parse_point_option,
     prepare_source_video,
     run_character_swap,
@@ -34,6 +35,7 @@ from h3studio.wan_animate import (
 from h3studio.wan_remote_payloads import (
     generate_wan_bootstrap_script,
     generate_wan_render_script,
+    generate_wan_voice_swap_script,
 )
 
 
@@ -454,3 +456,147 @@ def test_review_regressions_audio_strip_overrides_and_guards(tmp_path: Path) -> 
     boot_move = generate_wan_bootstrap_script("auto", {q: required_wan_weights(job, q) for q in ("fp8", "bf16", "int8")}, need_sam2=False)
     assert "ComfyUI-KJNodes" not in boot_move
     assert "ComfyUI-segment-anything-2" not in boot_move
+
+
+def _make_sample_wav(path: Path, *, duration: float = 1.5, freq: int = 330) -> Path:
+    cmd = [
+        ffmpeg_bin(),
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        f"sine=frequency={freq}:duration={duration}",
+        "-ac",
+        "1",
+        "-ar",
+        "24000",
+        "-acodec",
+        "pcm_s16le",
+        str(path),
+    ]
+    subprocess.run(cmd, capture_output=True, text=True, check=True)
+    return path
+
+
+def test_colab_voice_swap_script_dry_run_and_mocked_e2e(tmp_path: Path) -> None:
+    # 1. Generated voice swap script is valid Python
+    vc_src_speech = generate_wan_voice_swap_script(
+        "vs_01",
+        remote_video_name="wan_vs_01_source.mp4",
+        remote_voice_ref_path="/content/ComfyUI/input/wan_vs_01_voice_ref.wav",
+        keep_bg=True,
+        steps=25,
+        cfg_rate=0.7,
+        pitch_shift=0,
+        f0_condition=False,
+    )
+    compile(vc_src_speech, "wan_voice_swap.py", "exec")
+    assert "WAN_VOICE_SWAP_DONE=" in vc_src_speech
+    assert "Plachtaa/seed-vc" in vc_src_speech
+
+    # 2. Schema rejects voice_ref with keep_audio=False
+    with pytest.raises(ValueError, match="keep_audio"):
+        CharacterSwapJob(job_id="bad_va", video="a.mp4", character="c.png", keep_audio=False, voice_ref="v.wav")
+
+    # 3. normalize_voice_reference works on both WAV and MP4 reference clips
+    src_video = _make_sample_video(tmp_path / "talk.mp4", width=320, height=576, duration=1.5, with_audio=True)
+    src_char = _make_sample_image(tmp_path / "hero.png")
+    voice_mp4_ref = _make_sample_video(tmp_path / "hero_voice_ref.mp4", width=160, height=160, duration=2.0, with_audio=True)
+    norm_wav = normalize_voice_reference(voice_mp4_ref, tmp_path / "norm_ref.wav", sample_rate=24000)
+    assert norm_wav.is_file() and norm_wav.stat().st_size > 1000
+
+    # 4. CLI char-swap --voice-ref --dry-run emits wan_voice_swap.py and omits raw audio in CreateVideo
+    runner = CliRunner()
+    swaps_root = tmp_path / "swaps"
+    res_dry = runner.invoke(
+        app,
+        [
+            "char-swap",
+            "--video",
+            str(src_video),
+            "--character",
+            str(src_char),
+            "--voice-ref",
+            str(voice_mp4_ref),
+            "--job-id",
+            "voice_demo",
+            "--max-side",
+            "320",
+            "--swaps-dir",
+            str(swaps_root),
+            "--dry-run",
+        ],
+    )
+    assert res_dry.exit_code == 0, res_dry.output
+    job_dir = swaps_root / "voice_demo"
+    assert (job_dir / ".build" / "wan_voice_swap.py").is_file()
+    graph = json.loads((job_dir / ".build" / "wan_graph.json").read_text(encoding="utf-8"))
+    cv = next(n["inputs"] for n in graph.values() if n["class_type"] == "CreateVideo")
+    assert "audio" not in cv
+
+    # 5. Mocked E2E Colab run executes wan_bootstrap.py -> wan_render.py -> wan_voice_swap.py and muxes swapped audio
+    job, job_dir = load_character_swap_job(job_dir / "swap_job.json")
+    fake_remote_mp4 = _make_sample_video(tmp_path / "fake_vid.mp4", width=176, height=320, duration=1.5, with_audio=False)
+    fake_swapped_wav = _make_sample_wav(tmp_path / "fake_swapped.wav", duration=1.5, freq=520)
+
+    class _FakeCompleted:
+        def __init__(self, stdout: str) -> None:
+            self.returncode = 0
+            self.stdout = stdout
+            self.stderr = ""
+
+    exec_calls: list[str] = []
+    uploaded: list[str] = []
+
+    def _fake_exec(session_name: str, script_path: Path, timeout: int = 3600) -> _FakeCompleted:
+        exec_calls.append(script_path.name)
+        if script_path.name == "wan_bootstrap.py":
+            return _FakeCompleted(
+                "WAN_BOOTSTRAP_STATE="
+                + json.dumps({"effective_quant": "bf16", "gpu_name": "G4", "vram_gb": 96.0, "save_video_info": {}})
+                + "\n"
+            )
+        if script_path.name == "wan_render.py":
+            return _FakeCompleted("WAN_RENDER_DONE=/content/wan_outputs/voice_demo.mp4\n")
+        return _FakeCompleted("WAN_VOICE_SWAP_DONE=/content/wan_outputs/voice_demo_swapped_audio.wav\n")
+
+    def _fake_download(session_name: str, remote_path: str, local_path: Path) -> Path:
+        local_path.parent.mkdir(parents=True, exist_ok=True)
+        src_bytes = fake_swapped_wav.read_bytes() if remote_path.endswith(".wav") else fake_remote_mp4.read_bytes()
+        local_path.write_bytes(src_bytes)
+        return local_path
+
+    def _fake_upload(session_name: str, local_path: Path, remote_path: str) -> None:
+        uploaded.append(remote_path)
+
+    with (
+        patch("h3studio.character_swap.check_auth_nonblocking", return_value={"authenticated": True, "reason": "ok"}),
+        patch("h3studio.colab_bridge.ensure_session", return_value="G4"),
+        patch("h3studio.colab_bridge.stop_session") as mock_stop,
+        patch("h3studio.character_swap.exec_python_file", side_effect=_fake_exec),
+        patch("h3studio.character_swap.upload_file", side_effect=_fake_upload),
+        patch("h3studio.character_swap.download_file", side_effect=_fake_download),
+    ):
+        manifest = run_character_swap(job, job_dir, gpu="G4", auto_stop=True, session_name="wan-voice-test")
+
+    assert mock_stop.called
+    assert exec_calls == ["wan_bootstrap.py", "wan_render.py", "wan_voice_swap.py"]
+    assert len(uploaded) == 3
+    assert any(p.endswith("_voice_ref.wav") for p in uploaded)
+    assert manifest["voice_swapped"] is True
+    assert manifest["voice_keep_bg"] is True
+    assert Path(manifest["swapped_audio_wav"]).is_file()
+    assert probe_media(Path(manifest["final_mp4"]))["has_audio"] is True
+
+    # 6. Silent source video with --voice-ref skips voice swap cleanly
+    silent_video = _make_sample_video(tmp_path / "silent_src.mp4", width=320, height=180, duration=1.5, with_audio=False)
+    job_silent, dir_silent = init_character_swap_job(
+        swaps_root,
+        video_path=silent_video,
+        character_path=src_char,
+        voice_ref=voice_mp4_ref,
+        job_id="silent_voice_skip",
+    )
+    dry_silent = run_character_swap(job_silent, dir_silent, dry_run=True)
+    assert dry_silent["voice_swap_enabled"] is False
+    assert dry_silent["voice_swap_script"] is None

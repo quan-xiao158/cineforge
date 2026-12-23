@@ -150,6 +150,9 @@ uv run --no-sync cineforge char-swap --video ref.mp4 --character hero.png --mode
 # 模式 B：动作迁移（换人 + 换新背景，character 图可直接带新背景）
 uv run --no-sync cineforge char-swap --video ref.mp4 --character hero_new_bg.png --mode move --gpu H100 --turbo --auto-stop
 
+# 一站式换人 + 换声（在同台 Colab GPU 上顺手跑 Demucs 分离原 BGM + Seed-VC 音色转换，零本机配置）
+uv run --no-sync cineforge char-swap --video ref.mp4 --character hero.png --voice-ref hero_voice.wav --mode replace --gpu G4 --turbo --auto-stop
+
 # 多人视频可显式指定主体坐标（归一化 0..1）或先初始化 swap_job.json 微调参数
 uv run --no-sync cineforge char-swap-init --video ref.mp4 --character hero.png --target-point 0.5,0.45 --job-id viral_01
 uv run --no-sync cineforge char-swap --job swaps/viral_01/swap_job.json --gpu G4 --auto-stop

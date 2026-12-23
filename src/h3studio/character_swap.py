@@ -42,6 +42,7 @@ from h3studio.wan_animate import (
 from h3studio.wan_remote_payloads import (
     generate_wan_bootstrap_script,
     generate_wan_render_script,
+    generate_wan_voice_swap_script,
 )
 
 console = Console()
@@ -98,6 +99,12 @@ def init_character_swap_job(
     target_point: Optional[tuple[float, float]] = None,
     negative_points: Optional[list[tuple[float, float]]] = None,
     keep_audio: bool = True,
+    voice_ref: Optional[Path] = None,
+    voice_keep_bg: bool = True,
+    voice_steps: int = 25,
+    voice_cfg_rate: float = 0.7,
+    voice_pitch_shift: int = 0,
+    voice_f0_condition: bool = False,
     side_by_side: bool = True,
 ) -> tuple[CharacterSwapJob, Path]:
     """Create a standalone swap workspace under swaps/<job_id>/ and write swap_job.json."""
@@ -107,6 +114,11 @@ def init_character_swap_job(
         raise FileNotFoundError(f"Source video not found: {resolved_video}")
     if not resolved_char.is_file():
         raise FileNotFoundError(f"Reference character image not found: {resolved_char}")
+    resolved_voice: Optional[Path] = None
+    if voice_ref is not None:
+        resolved_voice = voice_ref.resolve()
+        if not resolved_voice.is_file():
+            raise FileNotFoundError(f"Voice reference file not found: {resolved_voice}")
 
     jid = job_id or slugify_job_id(resolved_video, resolved_char)
     kwargs: dict[str, Any] = {
@@ -126,6 +138,12 @@ def init_character_swap_job(
         "target_point": target_point,
         "negative_points": negative_points or [],
         "keep_audio": keep_audio,
+        "voice_ref": str(resolved_voice) if resolved_voice is not None else None,
+        "voice_keep_bg": voice_keep_bg,
+        "voice_steps": voice_steps,
+        "voice_cfg_rate": voice_cfg_rate,
+        "voice_pitch_shift": voice_pitch_shift,
+        "voice_f0_condition": voice_f0_condition,
         "side_by_side": side_by_side,
     }
     if prompt is not None:
@@ -154,6 +172,41 @@ def normalize_character_image(src_image: Path, out_png: Path) -> Path:
         rgb = img.convert("RGB")
         rgb.save(out_png, format="PNG")
     return out_png
+
+
+def normalize_voice_reference(
+    src_voice: Path,
+    out_wav: Path,
+    *,
+    sample_rate: int = 24000,
+    max_sec: float = 30.0,
+) -> Path:
+    """Extract and normalize any reference audio/video clip into a clean mono PCM16 WAV for Seed-VC."""
+    if not src_voice.is_file():
+        raise FileNotFoundError(f"Voice reference file not found: {src_voice}")
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        ffmpeg_bin(),
+        "-y",
+        "-i",
+        str(src_voice),
+        "-t",
+        f"{max_sec:.2f}",
+        "-vn",
+        "-ac",
+        "1",
+        "-ar",
+        str(int(sample_rate)),
+        "-acodec",
+        "pcm_s16le",
+        str(out_wav),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode != 0 or not out_wav.is_file() or out_wav.stat().st_size == 0:
+        raise RuntimeError(
+            f"Failed to normalize voice reference '{src_voice}' to WAV:\n{res.stderr.strip()}"
+        )
+    return out_wav
 
 
 def _count_video_frames(video_path: Path, fallback_fps: int) -> int:
@@ -249,10 +302,10 @@ def mux_original_audio(
     output_mp4: Path,
     *,
     keep_audio: bool = True,
+    override_audio: Optional[Path] = None,
 ) -> Path:
-    """Attach original prepared audio onto rendered video, or strip audio when keep_audio=False."""
+    """Attach original or voice-swapped audio onto rendered video, or strip audio when keep_audio=False."""
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
-    src_info = probe_media(prepared_source)
     if not keep_audio:
         rendered_info = probe_media(rendered_video)
         if not rendered_info["has_audio"]:
@@ -273,7 +326,17 @@ def mux_original_audio(
         subprocess.run(cmd, capture_output=True, text=True, check=True)
         return output_mp4
 
-    if not src_info["has_audio"]:
+    audio_input: Optional[Path] = None
+    if override_audio is not None:
+        if not override_audio.is_file():
+            raise FileNotFoundError(f"Override audio file not found: {override_audio}")
+        audio_input = override_audio
+    else:
+        src_info = probe_media(prepared_source)
+        if src_info["has_audio"]:
+            audio_input = prepared_source
+
+    if audio_input is None:
         shutil.copy2(rendered_video, output_mp4)
         return output_mp4
 
@@ -283,7 +346,7 @@ def mux_original_audio(
         "-i",
         str(rendered_video),
         "-i",
-        str(prepared_source),
+        str(audio_input),
         "-map",
         "0:v:0",
         "-map",
@@ -390,6 +453,11 @@ def _estimate_source_clip(job: CharacterSwapJob, job_dir: Path) -> dict[str, Any
         raise FileNotFoundError(f"Source video not found: {src_video}")
     if not src_char.is_file():
         raise FileNotFoundError(f"Reference character image not found: {src_char}")
+    src_voice: Optional[Path] = None
+    if job.voice_ref is not None:
+        src_voice = job.resolve_path(job_dir, job.voice_ref)
+        if not src_voice.is_file():
+            raise FileNotFoundError(f"Voice reference file not found: {src_voice}")
 
     info = probe_media(src_video)
     width, height = resolve_wan_dimensions(
@@ -410,6 +478,7 @@ def _estimate_source_clip(job: CharacterSwapJob, job_dir: Path) -> dict[str, Any
     return {
         "src_video": src_video,
         "src_char": src_char,
+        "src_voice": src_voice,
         "width": width,
         "height": height,
         "duration_sec": eff_dur,
@@ -453,7 +522,17 @@ def print_character_swap_summary(
             else "auto-detect protagonist on frame 0"
         )
         table.add_row("Target Mask Anchor", f"{pt_desc} (SAM2={job.sam2_model}, block={job.mask_block_size}px)")
-    table.add_row("Audio", "preserve original audio" if (job.keep_audio and has_audio) else "silent")
+    if job.voice_ref is not None and has_audio:
+        v_mode = "singing (f0 44kHz)" if job.voice_f0_condition else "speech (22kHz)"
+        bg_desc = "Demucs keep BGM" if job.voice_keep_bg else "full-track VC"
+        table.add_row(
+            "Audio / Voice Swap",
+            f"Colab GPU Seed-VC ({v_mode}, {bg_desc}, steps={job.voice_steps}, ref={Path(job.voice_ref).name})",
+        )
+    elif job.voice_ref is not None and not has_audio:
+        table.add_row("Audio / Voice Swap", "source video has no audio track (voice swap skipped)")
+    else:
+        table.add_row("Audio", "preserve original audio" if (job.keep_audio and has_audio) else "silent")
     console.print(table)
 
 
@@ -485,6 +564,7 @@ def dry_run_character_swap(
 
     remote_vid = f"{job.job_id}_source.mp4"
     remote_char = f"{job.job_id}_character.png"
+    will_swap_voice = bool(job.voice_ref is not None and meta["has_audio"])
     graph = build_wan_animate_comfy_prompt(
         job,
         quant=preview_quant,
@@ -493,7 +573,7 @@ def dry_run_character_swap(
         width=meta["width"],
         height=meta["height"],
         total_frames=meta["total_frames"],
-        has_audio=bool(meta["has_audio"] and job.keep_audio),
+        has_audio=bool(meta["has_audio"] and job.keep_audio and not will_swap_voice),
     )
     graph_json = build_dir / "wan_graph.json"
     graph_json.write_text(json.dumps(graph, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -511,6 +591,23 @@ def dry_run_character_swap(
         ),
         encoding="utf-8",
     )
+
+    voice_swap_py: Optional[Path] = None
+    if will_swap_voice:
+        voice_swap_py = build_dir / "wan_voice_swap.py"
+        voice_swap_py.write_text(
+            generate_wan_voice_swap_script(
+                job.job_id,
+                remote_video_name=remote_vid,
+                remote_voice_ref_path=f"/content/ComfyUI/input/{job.job_id}_voice_ref.wav",
+                keep_bg=job.voice_keep_bg,
+                steps=job.voice_steps,
+                cfg_rate=job.voice_cfg_rate,
+                pitch_shift=job.voice_pitch_shift,
+                f0_condition=job.voice_f0_condition,
+            ),
+            encoding="utf-8",
+        )
 
     print_character_swap_summary(
         job,
@@ -535,9 +632,11 @@ def dry_run_character_swap(
         "total_frames": meta["total_frames"],
         "chunks": len(chunks),
         "preview_quant": preview_quant,
+        "voice_swap_enabled": will_swap_voice,
         "bootstrap_script": str(bootstrap_py),
         "graph_json": str(graph_json),
         "render_script": str(render_py),
+        "voice_swap_script": str(voice_swap_py) if voice_swap_py else None,
     }
 
 
@@ -612,6 +711,18 @@ def run_character_swap(
         duration_sec=effective_job.duration_sec,
     )
 
+    will_swap_voice = bool(meta["src_voice"] is not None and prep["has_audio"])
+    prepared_voice_ref_path: Optional[Path] = None
+    if meta["src_voice"] is not None and not prep["has_audio"]:
+        console.print("[yellow]WARN: Source video has no audio track; skipping Colab voice swap.[/yellow]")
+    elif will_swap_voice:
+        prepared_voice_ref_path = inputs_dir / f"{effective_job.job_id}_voice_ref.wav"
+        normalize_voice_reference(
+            meta["src_voice"],
+            prepared_voice_ref_path,
+            sample_rate=44100 if effective_job.voice_f0_condition else 24000,
+        )
+
     print_character_swap_summary(
         effective_job,
         width=prep["width"],
@@ -635,6 +746,7 @@ def run_character_swap(
     t0 = time.time()
     detected_target: Optional[dict[str, Any]] = None
     raw_render_mp4 = renders_dir / f"{effective_job.job_id}_raw.mp4"
+    swapped_audio_wav: Optional[Path] = None
 
     with ColabSessionGuard(
         session_name=session_name,
@@ -673,7 +785,7 @@ def run_character_swap(
             width=prep["width"],
             height=prep["height"],
             total_frames=prep["total_frames"],
-            has_audio=bool(prep["has_audio"] and effective_job.keep_audio),
+            has_audio=bool(prep["has_audio"] and effective_job.keep_audio and not will_swap_voice),
             object_info=save_video_info,
         )
         (build_dir / "wan_graph.json").write_text(
@@ -726,12 +838,40 @@ def run_character_swap(
         console.print(f"[cyan]Downloading rendered video from {remote_out_path}...[/cyan]")
         download_file(session_name, remote_out_path, raw_render_mp4)
 
+        if will_swap_voice and prepared_voice_ref_path is not None:
+            remote_voice_path = f"/content/ComfyUI/input/wan_{effective_job.job_id}_voice_ref.wav"
+            upload_file(session_name, prepared_voice_ref_path, remote_voice_path)
+            voice_swap_py = build_dir / "wan_voice_swap.py"
+            voice_swap_py.write_text(
+                generate_wan_voice_swap_script(
+                    effective_job.job_id,
+                    remote_video_name=remote_vid_name,
+                    remote_voice_ref_path=remote_voice_path,
+                    keep_bg=effective_job.voice_keep_bg,
+                    steps=effective_job.voice_steps,
+                    cfg_rate=effective_job.voice_cfg_rate,
+                    pitch_shift=effective_job.voice_pitch_shift,
+                    f0_condition=effective_job.voice_f0_condition,
+                ),
+                encoding="utf-8",
+            )
+            console.print("[cyan]Running one-stop Colab GPU voice swap (Demucs + Seed-VC)...[/cyan]")
+            v_res = exec_python_file(session_name, voice_swap_py, timeout=900)
+            remote_audio_out = _parse_marker_value(v_res.stdout, "WAN_VOICE_SWAP_DONE=")
+            if not remote_audio_out:
+                raise ColabCommandError(
+                    f"Colab voice swap did not emit WAN_VOICE_SWAP_DONE.\nSTDOUT:\n{v_res.stdout}\nSTDERR:\n{v_res.stderr}"
+                )
+            swapped_audio_wav = renders_dir / f"{effective_job.job_id}_swapped_audio.wav"
+            download_file(session_name, remote_audio_out, swapped_audio_wav)
+
     final_mp4 = final_dir / f"{effective_job.job_id}.mp4"
     mux_original_audio(
         raw_render_mp4,
         prepared_video_path,
         final_mp4,
         keep_audio=effective_job.keep_audio,
+        override_audio=swapped_audio_wav,
     )
     review = build_swap_review_artifacts(
         prepared_video_path,
@@ -761,6 +901,10 @@ def run_character_swap(
         "chunks": len(chunks),
         "turbo": effective_job.turbo,
         "relight": effective_job.effective_relight(),
+        "voice_swapped": swapped_audio_wav is not None,
+        "voice_ref": effective_job.voice_ref,
+        "voice_keep_bg": effective_job.voice_keep_bg if swapped_audio_wav is not None else None,
+        "swapped_audio_wav": str(swapped_audio_wav) if swapped_audio_wav else None,
         "detected_target_point": detected_target,
         "elapsed_sec": elapsed_sec,
         "final_mp4": str(final_mp4),
