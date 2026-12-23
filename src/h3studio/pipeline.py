@@ -37,8 +37,10 @@ from h3studio.models import (
     effective_duration_sec,
     format_effective_prompt,
 )
+from h3studio.library import apply_ip_to_story
 from h3studio.remote_payloads import generate_bootstrap_script, generate_render_shot_script
 from h3studio.review import inspect_storyboard_renders
+from h3studio.takes import record_shot_take, snapshot_existing_take_if_untracked
 from h3studio.volc_ark import (
     VolcAuthRequiredError,
     build_volc_task_payload,
@@ -67,6 +69,8 @@ def init_story_project(
     aspect: str = "16:9",
     backend: str = "colab_h3",
     volc_model: str = "seedance-2.5",
+    ip_id: Optional[str] = None,
+    library_root: Optional[Path] = None,
 ) -> Path:
     """Scaffold a new story workspace under stories/<story_id>/."""
     story_dir = stories_root / story_id
@@ -117,6 +121,8 @@ def init_story_project(
             json.dumps(template.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
+    if ip_id:
+        apply_ip_to_story(ip_id, story_dir, library_root=library_root)
     return story_dir
 
 
@@ -696,18 +702,31 @@ def render_storyboard(
                 console.print(
                     f"[cyan]Submitting {shot.id} ({shot.mode}) to Volcengine Ark ({model_id}, {eff_res})...[/cyan]"
                 )
+                snapshot_existing_take_if_untracked(story_dir, sb.story_id, shot, local_mp4)
                 volc_meta = submit_and_wait_volc_video_task(
                     payload,
                     local_mp4,
                     last_frame_out=keyframes_dir / f"{shot.id}_last_frame.png",
+                )
+                volc_model_name = str(volc_meta.get("model") or model_id)
+                take_rec = record_shot_take(
+                    story_dir,
+                    sb.story_id,
+                    shot,
+                    local_mp4,
+                    backend="volcengine",
+                    model=volc_model_name,
                 )
                 shot_results[shot.id] = {
                     "backend": "volcengine",
                     "model": volc_meta.get("model"),
                     "task_id": volc_meta.get("task_id"),
                     "usage": volc_meta.get("usage"),
+                    "take_id": take_rec.take_id,
                 }
-                console.print(f"[green]Downloaded {local_mp4} (task={volc_meta.get('task_id')})[/green]")
+                console.print(
+                    f"[green]Downloaded {local_mp4} (take={take_rec.take_id}, task={volc_meta.get('task_id')})[/green]"
+                )
                 continue
 
             # Lazy allocation of Colab GPU session only when first colab_h3 shot is reached
@@ -863,13 +882,24 @@ def render_storyboard(
                     f"Render script for {shot.id} exited without H3_RENDER_DONE marker:\n{exec_res.stdout}"
                 )
 
+            snapshot_existing_take_if_untracked(story_dir, sb.story_id, shot, local_mp4)
             download_file(session_name, f"/content/h3_outputs/{shot.id}.mp4", local_mp4)
+            h3_model_name = f"MiniMax-H3 ({effective_quant})"
+            take_rec = record_shot_take(
+                story_dir,
+                sb.story_id,
+                shot,
+                local_mp4,
+                backend="colab_h3",
+                model=h3_model_name,
+            )
             shot_results[shot.id] = {
                 "backend": "colab_h3",
-                "model": f"MiniMax-H3 ({effective_quant})",
+                "model": h3_model_name,
                 "gpu": colab_state.get("gpu_name"),
+                "take_id": take_rec.take_id,
             }
-            console.print(f"[green]Downloaded {local_mp4}[/green]")
+            console.print(f"[green]Downloaded {local_mp4} (take={take_rec.take_id})[/green]")
     finally:
         if colab_guard is not None:
             colab_guard.__exit__(None, None, None)

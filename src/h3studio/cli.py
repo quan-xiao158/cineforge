@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 from typing import Literal, Optional
 
 import typer
@@ -26,6 +27,8 @@ from h3studio.colab_bridge import (
     stop_session,
 )
 from h3studio.config import load_dotenv_if_present
+from h3studio.library import ingest_assets, load_library_catalog, register_ip_asset
+from h3studio.linter import lint_storyboard
 from h3studio.media import extract_frame, generate_keyframe, stitch_videos
 from h3studio.pipeline import (
     build_story_previs,
@@ -41,6 +44,7 @@ from h3studio.subtitles import (
     generate_subtitles_for_storyboard,
     generate_subtitles_for_video,
 )
+from h3studio.takes import build_takes_compare_sheet, list_shot_takes, pick_shot_take
 from h3studio.voice_swap import inspect_video_speakers, swap_video_voice
 from h3studio.volc_ark import (
     VOLC_IMAGE_PRESETS,
@@ -69,6 +73,7 @@ def init(
     aspect: str = typer.Option("16:9", "--aspect", help="Aspect preset: 16:9, 9:16, 1:1, 4:3, 3:4."),
     backend: Literal["colab_h3", "volcengine"] = typer.Option("colab_h3", "--backend", help="Default video backend: colab_h3 or volcengine."),
     volc_model: str = typer.Option("seedance-2.5", "--volc-model", help="Default Volcengine video model alias, Model ID, or ep-... Endpoint ID."),
+    ip: Optional[str] = typer.Option(None, "--ip", help="Optional IP pack ID from library/catalog.json to copy into the new story."),
     stories_dir: Optional[Path] = typer.Option(None, "--stories-dir", help="Root stories directory."),
 ) -> None:
     """Initialize a new story project directory with template storyboard.json."""
@@ -80,6 +85,7 @@ def init(
         aspect=aspect,
         backend=backend,
         volc_model=volc_model,
+        ip_id=ip,
     )
     console.print(f"[green]Initialized story project:[/green] {story_dir}")
 
@@ -583,6 +589,7 @@ def inspect_speakers_cmd(
     for spk in report.speakers:
         table.add_row(spk.speaker_id, str(spk.segment_count), f"{spk.total_sec:.2f}", spk.preview_wav or "-")
     console.print(table)
+
     console.print(f"Report saved: [bold]{out_dir / 'speakers.json'}[/bold]")
 
 
@@ -677,5 +684,207 @@ def sync_audio_durations_cmd(
             f"{ch['recommended_duration_sec']:.2f}",
             str(ch["frames"]),
             "Yes" if ch["updated"] else "No",
+        )
+    console.print(table)
+
+
+@app.command("lint")
+def lint_cmd(
+    storyboard: Path = typer.Argument(..., help="Path to storyboard.json."),
+    backend: Optional[Literal["colab_h3", "volcengine"]] = typer.Option(
+        None, "--backend", help="Lint as if rendering with this backend."
+    ),
+    strict: bool = typer.Option(False, "--strict", help="Exit with code 1 if any warning or error is found."),
+    json_out: Optional[Path] = typer.Option(None, "--json-out", help="Optional path to save full JSON lint report."),
+) -> None:
+    """Run static anti-artifact lint checks over a storyboard before rendering."""
+    report = lint_storyboard(storyboard, backend_override=backend)
+    if json_out is not None:
+        json_out.parent.mkdir(parents=True, exist_ok=True)
+        json_out.write_text(
+            json.dumps(report.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+    if not report.findings:
+        console.print(f"[green]Lint OK:[/green] '{report.title}' — 0 findings.")
+        return
+
+    table = Table(title=f"Storyboard Lint: {report.title} ({report.story_id})")
+    table.add_column("Severity", no_wrap=True)
+    table.add_column("Rule", style="cyan", no_wrap=True)
+    table.add_column("Shot", no_wrap=True)
+    table.add_column("Message")
+    table.add_column("Suggestion")
+    sev_style = {"error": "red", "warning": "yellow", "info": "dim"}
+    for f in report.findings:
+        style = sev_style[f.severity]
+        table.add_row(f"[{style}]{f.severity.upper()}[/{style}]", f.rule_id, f.shot_id or "-", f.message, f.suggestion)
+    console.print(table)
+    console.print(
+        f"Summary: [red]{report.error_count} error(s)[/red], "
+        f"[yellow]{report.warning_count} warning(s)[/yellow], "
+        f"[dim]{report.info_count} info[/dim]"
+    )
+    if report.error_count > 0 or (strict and report.warning_count > 0):
+        raise typer.Exit(code=1)
+
+
+@app.command("takes")
+def takes_cmd(
+    storyboard: Path = typer.Argument(..., help="Path to storyboard.json."),
+    shot: Optional[str] = typer.Option(None, "--shot", help="Filter to a single shot ID."),
+    compare: bool = typer.Option(False, "--compare", help="Generate row-per-take comparison PNGs under review/."),
+) -> None:
+    """List archived render takes for a storyboard and optionally generate comparison sheets."""
+    sb, story_dir = load_storyboard(storyboard)
+    states = list_shot_takes(story_dir, sb.story_id, shot_id=shot)
+    if not states:
+        console.print("[dim]No archived takes found yet.[/dim]")
+        return
+
+    table = Table(title=f"Archived Takes: {sb.title} ({sb.story_id})")
+    table.add_column("Shot ID", style="cyan", no_wrap=True)
+    table.add_column("Take ID", no_wrap=True)
+    table.add_column("Active", justify="center")
+    table.add_column("SHA-256", no_wrap=True)
+    table.add_column("Dur (s)", justify="right")
+    table.add_column("Backend / Model")
+    table.add_column("Note")
+    for sid, st in states.items():
+        for rec in st.takes:
+            active_badge = "[green]YES[/green]" if rec.take_id == st.active_take else ""
+            table.add_row(
+                sid,
+                rec.take_id,
+                active_badge,
+                rec.sha256[:10],
+                f"{rec.duration_sec:.2f}",
+                f"{rec.backend} {rec.model}".strip() or "-",
+                rec.note or "-",
+            )
+    console.print(table)
+
+    if compare:
+        for sid, st in states.items():
+            if not st.takes:
+                continue
+            out_png = story_dir / "review" / f"{sid}_takes_compare.png"
+            build_takes_compare_sheet(story_dir, sb.story_id, sid, out_png)
+            console.print(f"[green]Compare sheet:[/green] {out_png}")
+
+
+@app.command("pick")
+def pick_cmd(
+    storyboard: Path = typer.Argument(..., help="Path to storyboard.json."),
+    shot_id: str = typer.Argument(..., help="Target shot ID."),
+    take_id: str = typer.Argument(..., help="Take ID to activate (e.g. take_001)."),
+    stitch_after: bool = typer.Option(False, "--stitch", help="Re-stitch final MP4 after switching take."),
+) -> None:
+    """Switch a shot's active render (renders/<shot_id>.mp4) to an archived take."""
+    sb, story_dir = load_storyboard(storyboard)
+    active_mp4 = pick_shot_take(story_dir, sb.story_id, shot_id, take_id)
+    console.print(f"[green]Activated {shot_id} -> {take_id}:[/green] {active_mp4}")
+    if stitch_after:
+        renders_dir = story_dir / "renders"
+        shot_mp4s = [renders_dir / f"{s.id}.mp4" for s in sb.shots if (renders_dir / f"{s.id}.mp4").is_file()]
+        w, h = sb.resolved_dimensions()
+        final_mp4 = story_dir / "final" / f"{sb.story_id}_final.mp4"
+        stitch_videos(shot_mp4s, final_mp4, width=w, height=h, fps=sb.fps)
+        console.print(f"[bold green]Re-stitched final video:[/bold green] {final_mp4}")
+
+
+@app.command("library-list")
+def library_list_cmd() -> None:
+    """List reusable IP asset packs registered in library/catalog.json."""
+    catalog = load_library_catalog()
+    if not catalog.ips:
+        console.print("[dim]No IP packs registered yet. Use `cineforge library-register` to add one.[/dim]")
+        return
+    table = Table(title="Cross-Story IP Library (library/catalog.json)")
+    table.add_column("IP ID", style="cyan", no_wrap=True)
+    table.add_column("Name")
+    table.add_column("Characters")
+    table.add_column("Locations")
+    table.add_column("Voice")
+    table.add_column("Outro")
+    for pack in catalog.ips.values():
+        table.add_row(
+            pack.ip_id,
+            pack.name,
+            ", ".join(c.id for c in pack.characters) or "-",
+            ", ".join(loc.id for loc in pack.locations) or "-",
+            pack.voice_id or "-",
+            Path(pack.outro_video).name if pack.outro_video else "-",
+        )
+    console.print(table)
+
+
+@app.command("library-register")
+def library_register_cmd(
+    ip_id: str = typer.Argument(..., help="IP pack identifier."),
+    kind: Literal["character", "location", "outro", "asset"] = typer.Option(..., "--kind", "-k", help="Asset kind."),
+    item_id: str = typer.Option(..., "--id", help="Character/location/item ID."),
+    name: str = typer.Option(..., "--name", "-n", help="Display name."),
+    file: list[Path] = typer.Option(..., "--file", "-f", help="Asset file path(s) to copy into library."),
+    ip_name: Optional[str] = typer.Option(None, "--ip-name", help="Display name for the IP pack."),
+    description: str = typer.Option("", "--description", help="Optional IP description."),
+    identity_anchor: str = typer.Option("", "--identity-anchor", help="Character identity anchor text."),
+    wardrobe_lock: Optional[str] = typer.Option(None, "--wardrobe-lock", help="Character wardrobe lock text."),
+    spatial_layout: str = typer.Option("", "--spatial-layout", help="Location spatial layout text."),
+    lighting_lock: Optional[str] = typer.Option(None, "--lighting-lock", help="Location lighting lock text."),
+    phrase: list[str] = typer.Option([], "--phrase", help="must_match_phrases entry (repeatable)."),
+    voice_id: Optional[str] = typer.Option(None, "--voice-id", help="Linked voice profile ID."),
+) -> None:
+    """Register reusable character, location, outro, or asset files into library/ips/<ip_id>/."""
+    cat_path = register_ip_asset(
+        ip_id,
+        kind=kind,
+        item_id=item_id,
+        name=name,
+        files=file,
+        ip_name=ip_name,
+        description=description,
+        identity_anchor=identity_anchor,
+        wardrobe_lock=wardrobe_lock,
+        spatial_layout=spatial_layout,
+        lighting_lock=lighting_lock,
+        must_match_phrases=phrase or None,
+        voice_id=voice_id,
+    )
+    console.print(f"[green]Registered {kind} '{item_id}' in IP '{ip_id}':[/green] {cat_path}")
+
+
+@app.command("ingest")
+def ingest_cmd(
+    input_path: Path = typer.Argument(..., help="Image file or folder of images to normalize."),
+    story: str = typer.Option(..., "--story", "-s", help="Story ID under stories/ or path to story directory."),
+    category: Literal["characters", "scenes", "props", "keyframes"] = typer.Option("characters", "--category", "-c"),
+    max_side: Optional[int] = typer.Option(None, "--max-side", help="Optional max width/height cap preserving aspect ratio."),
+    raw: bool = typer.Option(False, "--raw", help="Copy files as-is without converting to RGB PNG."),
+) -> None:
+    """Normalize incoming image assets to EXIF-corrected RGB PNGs and update ingest_manifest.json."""
+    candidate = Path(story)
+    story_dir = candidate.resolve() if candidate.is_dir() else (_default_stories_root() / story).resolve()
+    entries = ingest_assets(
+        input_path,
+        story_dir,
+        category=category,
+        normalize_rgb=not raw,
+        max_side=max_side,
+    )
+    if not entries:
+        console.print("[yellow]No supported image files found to ingest.[/yellow]")
+        return
+    table = Table(title=f"Ingested Assets -> {story_dir.name}/{category}")
+    table.add_column("Output", style="cyan")
+    table.add_column("Size", justify="right")
+    table.add_column("SHA-256", no_wrap=True)
+    table.add_column("Warnings")
+    for e in entries:
+        table.add_row(
+            e["output"],
+            f"{e['width']}x{e['height']}",
+            e["sha256"][:10],
+            "; ".join(e["warnings"]) or "OK",
         )
     console.print(table)
