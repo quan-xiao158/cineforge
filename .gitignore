@@ -14,5 +14,11 @@ stories/*/.build/
 .env
 .env.local
 douyin_pipeline/.douyin_storage_state.json
+douyin_pipeline/logs/
+douyin_pipeline/published/
+douyin_pipeline/queue/
+douyin_pipeline/history.json
+douyin_pipeline/com.cineforge.douyin-daily.plist
+douyin_pipeline/weekly_plan.json
 models/
 
