@@ -23,7 +23,13 @@ from h3studio.colab_bridge import (
 )
 from h3studio.comfy_graph import build_shot_comfy_prompt, required_hf_files
 from h3studio.config import get_ark_api_key, get_tos_config
-from h3studio.media import extract_frame, probe_media, stitch_videos
+from h3studio.media import (
+    extract_frame,
+    probe_audio_duration,
+    probe_media,
+    stitch_videos,
+    wrap_audio_to_ref_mp4,
+)
 from h3studio.models import (
     Shot,
     Storyboard,
@@ -284,6 +290,78 @@ def _ensure_missing_previs_built(
         build_story_previs(storyboard_path, shot_filter=shot_filter, force=False)
 
 
+def _prepare_dialogue_runtime_shot(
+    sb: Storyboard,
+    story_dir: Path,
+    idx: int,
+    build_dir: Path,
+) -> tuple[Storyboard, Optional[Path]]:
+    """Wrap standalone dialogue_audio into a compact ref MP4 and return a non-mutating runtime Storyboard."""
+    shot = sb.shots[idx]
+    if not shot.dialogue_audio or shot.mode != "ref2va":
+        return sb, None
+
+    audio_path = sb.resolve_asset_path(story_dir, shot.dialogue_audio)
+    if audio_path.suffix.lower() == ".mp4":
+        ref_mp4 = audio_path
+    else:
+        ref_mp4 = build_dir / f"{shot.id}_dialogue_ref.mp4"
+        wrap_audio_to_ref_mp4(audio_path, ref_mp4, fps=sb.fps)
+
+    updates: dict[str, Any] = {"use_ref_video_audio": True}
+    if shot.auto_fit_duration:
+        try:
+            audio_dur = probe_audio_duration(audio_path)
+            updates["duration_sec"] = max(shot.duration_sec, audio_dur + 0.4)
+        except Exception:
+            pass
+    runtime_shots = list(sb.shots)
+    runtime_shots[idx] = shot.model_copy(update=updates)
+    return sb.model_copy(update={"shots": runtime_shots}), ref_mp4
+
+
+def sync_audio_durations(
+    storyboard_path: Path,
+    *,
+    pad_sec: float = 0.4,
+    write: bool = False,
+) -> list[dict[str, Any]]:
+    """Inspect shots with dialogue_audio and optionally update storyboard.json durations to the 17k+5 grid."""
+    resolved = storyboard_path.resolve()
+    raw = json.loads(resolved.read_text(encoding="utf-8"))
+    sb = Storyboard.model_validate(raw)
+    story_dir = resolved.parent
+
+    changes: list[dict[str, Any]] = []
+    for idx, shot in enumerate(sb.shots):
+        if not shot.dialogue_audio:
+            continue
+        audio_path = sb.resolve_asset_path(story_dir, shot.dialogue_audio)
+        audio_dur = probe_audio_duration(audio_path)
+        recommended = round(effective_duration_sec(audio_dur + pad_sec, fps=sb.fps), 2)
+        needs_update = abs(recommended - shot.duration_sec) > 0.01
+        changes.append(
+            {
+                "shot_id": shot.id,
+                "dialogue_audio": shot.dialogue_audio,
+                "audio_duration_sec": round(audio_dur, 3),
+                "current_duration_sec": shot.duration_sec,
+                "recommended_duration_sec": recommended,
+                "frames": align_frame_count(recommended, fps=sb.fps),
+                "updated": bool(write and needs_update),
+            }
+        )
+        if write and needs_update:
+            raw["shots"][idx]["duration_sec"] = recommended
+
+    if write and any(c["updated"] for c in changes):
+        resolved.write_text(
+            json.dumps(raw, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+    return changes
+
+
 def dry_run_storyboard(
     storyboard_path: Path,
     *,
@@ -384,7 +462,9 @@ def dry_run_storyboard(
             if shot.last_frame:
                 p = sb.resolve_asset_path(story_dir, shot.last_frame)
                 remote_inputs["last_frame"] = _remote_input_name(sb.story_id, shot.id, "last", p)
-        elif shot.mode == "ref2va":
+        runtime_sb, dialogue_ref_mp4 = _prepare_dialogue_runtime_shot(sb, story_dir, idx, build_dir)
+        runtime_shot = runtime_sb.shots[idx]
+        if shot.mode == "ref2va":
             remote_inputs["ref_images"] = [
                 _remote_input_name(
                     sb.story_id,
@@ -394,7 +474,7 @@ def dry_run_storyboard(
                 )
                 for r_idx, ref in enumerate(shot.ref_images)
             ]
-            remote_inputs["ref_videos"] = [
+            ref_video_names = [
                 _remote_input_name(
                     sb.story_id,
                     shot.id,
@@ -403,6 +483,16 @@ def dry_run_storyboard(
                 )
                 for v_idx, rv in enumerate(shot.ref_videos)
             ]
+            if dialogue_ref_mp4 is not None:
+                ref_video_names.append(
+                    _remote_input_name(
+                        sb.story_id,
+                        shot.id,
+                        f"dialogue{len(ref_video_names)}",
+                        dialogue_ref_mp4,
+                    )
+                )
+            remote_inputs["ref_videos"] = ref_video_names
             guide_entries = [
                 {
                     "image": _remote_input_name(
@@ -427,7 +517,7 @@ def dry_run_storyboard(
             remote_inputs["guides"] = guide_entries
 
         graph = build_shot_comfy_prompt(
-            sb,
+            runtime_sb,
             idx,
             quant=sim_quant,
             remote_inputs=remote_inputs,
@@ -438,7 +528,7 @@ def dry_run_storyboard(
             encoding="utf-8",
         )
         (build_dir / f"{shot.id}_effective_prompt.txt").write_text(
-            format_effective_prompt(shot, fps=sb.fps) + "\n",
+            format_effective_prompt(runtime_shot, fps=sb.fps) + "\n",
             encoding="utf-8",
         )
 
@@ -669,7 +759,8 @@ def render_storyboard(
                     uploads.append((local_last, r_name))
                     remote_inputs["last_frame"] = r_name
 
-            elif shot.mode == "ref2va":
+            runtime_sb, dialogue_ref_mp4 = _prepare_dialogue_runtime_shot(sb, story_dir, idx, build_dir)
+            if shot.mode == "ref2va":
                 ref_names: list[str] = []
                 for r_idx, ref in enumerate(shot.ref_images):
                     local_ref = sb.resolve_asset_path(story_dir, ref)
@@ -683,6 +774,15 @@ def render_storyboard(
                     local_rv = sb.resolve_asset_path(story_dir, rv)
                     r_name = _remote_input_name(sb.story_id, shot.id, f"refvid{v_idx}", local_rv)
                     uploads.append((local_rv, r_name))
+                    ref_vid_names.append(r_name)
+                if dialogue_ref_mp4 is not None:
+                    r_name = _remote_input_name(
+                        sb.story_id,
+                        shot.id,
+                        f"dialogue{len(ref_vid_names)}",
+                        dialogue_ref_mp4,
+                    )
+                    uploads.append((dialogue_ref_mp4, r_name))
                     ref_vid_names.append(r_name)
                 remote_inputs["ref_videos"] = ref_vid_names
 
@@ -702,7 +802,7 @@ def render_storyboard(
                 upload_file(session_name, local_p, f"/content/ComfyUI/input/{remote_name}")
 
             prompt_graph = build_shot_comfy_prompt(
-                sb,
+                runtime_sb,
                 idx,
                 quant=effective_quant,
                 remote_inputs=remote_inputs,

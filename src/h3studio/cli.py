@@ -9,6 +9,13 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from h3studio.audio_studio import (
+    clone_voice_line,
+    dub_video_clip,
+    list_voice_profiles,
+    local_audio_model_status,
+    register_voice_profile,
+)
 from h3studio.blender_previs import check_blender_version
 from h3studio.colab_bridge import (
     ColabAuthRequiredError,
@@ -27,8 +34,14 @@ from h3studio.pipeline import (
     load_storyboard,
     print_storyboard_summary,
     render_storyboard,
+    sync_audio_durations,
 )
 from h3studio.review import inspect_storyboard_renders
+from h3studio.subtitles import (
+    generate_subtitles_for_storyboard,
+    generate_subtitles_for_video,
+)
+from h3studio.voice_swap import inspect_video_speakers, swap_video_voice
 from h3studio.volc_ark import (
     VOLC_IMAGE_PRESETS,
     VOLC_VIDEO_PRESETS,
@@ -429,3 +442,240 @@ def inspect(
     )
     if strict and report["flagged_count"] > 0:
         raise typer.Exit(code=1)
+
+
+@app.command("voice-list")
+def voice_list() -> None:
+    """List local offline audio models under models/ and registered VoiceProfiles under library/voices/."""
+    m_table = Table(title="Local Offline Audio Models (models/)")
+    m_table.add_column("Key", style="cyan", no_wrap=True)
+    m_table.add_column("Status", justify="center")
+    m_table.add_column("Description")
+    m_table.add_column("Path")
+    for key, info in local_audio_model_status().items():
+        badge = "[green]READY[/green]" if info["available"] else "[yellow]MISSING[/yellow]"
+        m_table.add_row(key, badge, info["description"], info["path"])
+    console.print(m_table)
+
+    profiles = list_voice_profiles()
+    v_table = Table(title="Registered Voice Profiles (library/voices/)")
+    v_table.add_column("Voice ID", style="cyan", no_wrap=True)
+    v_table.add_column("Name")
+    v_table.add_column("Default Emotion")
+    v_table.add_column("Emotions")
+    v_table.add_column("Path")
+    for prof, pdir in profiles:
+        v_table.add_row(
+            prof.voice_id,
+            prof.name,
+            prof.default_emotion,
+            ", ".join(sorted(prof.samples.keys())),
+            str(pdir),
+        )
+    if profiles:
+        console.print(v_table)
+    else:
+        console.print("[dim]No voice profiles registered yet. Use `cineforge voice-register` to add one.[/dim]")
+
+
+@app.command("voice-register")
+def voice_register(
+    voice_id: str = typer.Argument(..., help="Voice profile ID (alphanumeric, -, _)."),
+    audio: Path = typer.Option(..., "--audio", "-a", help="Reference audio clip (wav/mp3/m4a/mp4)."),
+    name: str = typer.Option(..., "--name", "-n", help="Human-readable voice name."),
+    emotion: str = typer.Option("default", "--emotion", "-e", help="Emotion/style slot name."),
+    ref_text: str = typer.Option("", "--ref-text", help="Exact transcript of the reference audio."),
+    language: str = typer.Option("zh", "--language", "-l", help="Primary language code."),
+    notes: str = typer.Option("", "--notes", help="Optional notes for this emotion sample."),
+    description: str = typer.Option("", "--description", help="Optional voice profile description."),
+) -> None:
+    """Register or update an emotion reference sample inside library/voices/<voice_id>/."""
+    manifest = register_voice_profile(
+        voice_id,
+        name=name,
+        audio_path=audio,
+        emotion=emotion,
+        ref_text=ref_text,
+        language=language,
+        notes=notes,
+        description=description,
+    )
+    console.print(f"[green]Registered voice sample '{voice_id}/{emotion}':[/green] {manifest}")
+
+
+@app.command("voice-clone")
+def voice_clone_cmd(
+    text: str = typer.Option(..., "--text", "-t", help="Target dialogue line to synthesize."),
+    out: Path = typer.Option(..., "--out", "-o", help="Output WAV path."),
+    ref: Optional[Path] = typer.Option(None, "--ref", help="Direct reference audio file."),
+    voice: Optional[str] = typer.Option(None, "--voice", help="Registered voice profile ID."),
+    emotion: Optional[str] = typer.Option(None, "--emotion", help="Emotion slot within voice profile."),
+    ref_text: str = typer.Option("", "--ref-text", help="Transcript of reference audio (overrides profile)."),
+    language: str = typer.Option("zh", "--language", "-l", help="Target language code."),
+    speed: float = typer.Option(1.0, "--speed", help="Speech speed factor."),
+    seed: Optional[int] = typer.Option(None, "--seed", help="Optional random seed."),
+) -> None:
+    """Synthesize speech preserving reference timbre, cadence, and tone using local Qwen3-TTS."""
+    res = clone_voice_line(
+        text=text,
+        output_wav=out,
+        ref_audio=ref,
+        ref_text=ref_text,
+        voice_id=voice,
+        emotion=emotion,
+        language=language,
+        speed=speed,
+        seed=seed,
+    )
+    console.print(
+        f"[green]Generated voice clone:[/green] {res['output_wav']} ({res['duration_sec']:.2f}s)"
+    )
+
+
+@app.command("dub")
+def dub_cmd(
+    video: Path = typer.Option(..., "--video", "-v", help="Source video MP4."),
+    out: Path = typer.Option(..., "--out", "-o", help="Output dubbed MP4."),
+    audio: Optional[Path] = typer.Option(None, "--audio", "-a", help="Pre-generated dub WAV/audio path."),
+    text: Optional[str] = typer.Option(None, "--text", "-t", help="Line to synthesize via Qwen3-TTS."),
+    ref: Optional[Path] = typer.Option(None, "--ref", help="Reference audio path for synthesis."),
+    voice: Optional[str] = typer.Option(None, "--voice", help="Registered voice profile ID."),
+    emotion: Optional[str] = typer.Option(None, "--emotion", help="Emotion slot within voice profile."),
+    ref_text: str = typer.Option("", "--ref-text", help="Transcript of reference audio."),
+    keep_bg: bool = typer.Option(False, "--keep-bg", help="Separate and preserve original SFX/BGM stem."),
+    offset: float = typer.Option(0.0, "--offset", help="Start offset in seconds for dubbed track."),
+) -> None:
+    """Replace or overdub a video's audio track losslessly (optional SFX/BGM preservation)."""
+    res = dub_video_clip(
+        video_path=video,
+        output_mp4=out,
+        audio_wav=audio,
+        text=text,
+        ref_audio=ref,
+        ref_text=ref_text,
+        voice_id=voice,
+        emotion=emotion,
+        keep_bg=keep_bg,
+        offset_sec=offset,
+    )
+    console.print(f"[green]Dubbed video saved:[/green] {res['output_mp4']}")
+
+
+@app.command("inspect-speakers")
+def inspect_speakers_cmd(
+    media: Path = typer.Argument(..., help="Input video or audio file."),
+    out_dir: Path = typer.Option(..., "--out-dir", "-o", help="Directory for speakers.json and audition WAVs."),
+    num_speakers: Optional[int] = typer.Option(None, "--num-speakers", help="Optional expected speaker count."),
+    no_separate: bool = typer.Option(False, "--no-separate", help="Skip Demucs vocal separation (dry speech input)."),
+) -> None:
+    """Separate vocals, cluster speakers, and export audition WAV previews."""
+    report = inspect_video_speakers(
+        media,
+        out_dir,
+        separate_vocals=not no_separate,
+        num_speakers=num_speakers,
+    )
+    table = Table(title=f"Discovered Speakers: {media.name} ({report.duration_sec:.2f}s)")
+    table.add_column("Speaker", style="cyan", no_wrap=True)
+    table.add_column("Segments", justify="right")
+    table.add_column("Total (s)", justify="right")
+    table.add_column("Preview WAV")
+    for spk in report.speakers:
+        table.add_row(spk.speaker_id, str(spk.segment_count), f"{spk.total_sec:.2f}", spk.preview_wav or "-")
+    console.print(table)
+    console.print(f"Report saved: [bold]{out_dir / 'speakers.json'}[/bold]")
+
+
+@app.command("voice-swap")
+def voice_swap_cmd(
+    video: Path = typer.Option(..., "--video", "-v", help="Source video MP4."),
+    target_voice: Path = typer.Option(..., "--target-voice", help="Target speaker reference audio/video."),
+    out: Path = typer.Option(..., "--out", "-o", help="Output swapped video MP4."),
+    speaker: str = typer.Option("all", "--speaker", help="Speaker ID from inspect-speakers, or 'all'."),
+    match_source: Optional[Path] = typer.Option(None, "--match-source", help="Sample audio of the speaker to replace."),
+    segments: Optional[str] = typer.Option(None, "--segments", help="Explicit time ranges, e.g. '0.5-3.2, 5.8-8.4'."),
+    speakers_json: Optional[Path] = typer.Option(None, "--speakers-json", help="Reuse cached speakers.json."),
+    pitch_shift: str = typer.Option("auto", "--pitch-shift", help="'auto' or integer semitones."),
+    steps: int = typer.Option(25, "--steps", help="Diffusion steps for Seed-VC."),
+    work_dir: Optional[Path] = typer.Option(None, "--work-dir", help="Keep intermediate stems and previews here."),
+    no_separate: bool = typer.Option(False, "--no-separate", help="Skip Demucs vocal/SFX separation."),
+) -> None:
+    """Replace one speaker's (or all speakers') voice in a video preserving timing, emotion, lip-sync, and SFX."""
+    parsed_pitch: str | int = pitch_shift if pitch_shift == "auto" else int(pitch_shift)
+    report = swap_video_voice(
+        video,
+        target_voice,
+        out,
+        speaker=speaker,
+        match_source=match_source,
+        segments_spec=segments,
+        speakers_json=speakers_json,
+        separate_vocals=not no_separate,
+        pitch_shift=parsed_pitch,
+        steps=steps,
+        work_dir=work_dir,
+    )
+    console.print(
+        f"[green]Voice swap complete:[/green] {report.output_video} "
+        f"(speaker={report.selected_speaker}, segments={len(report.replaced_segments)})"
+    )
+
+
+@app.command("subtitle")
+def subtitle_cmd(
+    target: Path = typer.Argument(..., help="Video/audio file or storyboard.json."),
+    out_srt: Path = typer.Option(..., "--out-srt", "-o", help="Output .srt file path."),
+    out_json: Optional[Path] = typer.Option(None, "--out-json", help="Optional cues.json export path."),
+    burn: Optional[Path] = typer.Option(None, "--burn", help="Optional MP4 output path with burned-in subtitles."),
+    language: Optional[str] = typer.Option("zh", "--language", "-l", help="Language code for Whisper ASR."),
+    model_size: str = typer.Option("medium", "--model-size", help="faster-whisper model size."),
+) -> None:
+    """Generate timed .srt / cues.json subtitles for a video or storyboard (with optional PNG burn-in)."""
+    if target.suffix.lower() == ".json":
+        cues = generate_subtitles_for_storyboard(
+            target,
+            output_srt=out_srt,
+            output_json=out_json,
+            language=language,
+            model_size=model_size,
+        )
+    else:
+        cues = generate_subtitles_for_video(
+            target,
+            output_srt=out_srt,
+            output_json=out_json,
+            burn_output_mp4=burn,
+            language=language,
+            model_size=model_size,
+        )
+    console.print(f"[green]Generated {len(cues)} subtitle cue(s):[/green] {out_srt}")
+
+
+@app.command("sync-audio-durations")
+def sync_audio_durations_cmd(
+    storyboard: Path = typer.Argument(..., help="Path to storyboard.json."),
+    pad_sec: float = typer.Option(0.4, "--pad-sec", help="Tail breathing room after dialogue ends."),
+    write: bool = typer.Option(False, "--write", help="Write recommended durations back into storyboard.json."),
+) -> None:
+    """Align shot durations with local dialogue_audio lengths on MiniMax-H3's 17k+5 frame grid."""
+    changes = sync_audio_durations(storyboard, pad_sec=pad_sec, write=write)
+    if not changes:
+        console.print("[yellow]No shots with dialogue_audio found.[/yellow]")
+        return
+    table = Table(title="Audio-First Shot Duration Alignment")
+    table.add_column("Shot ID", style="cyan", no_wrap=True)
+    table.add_column("Audio (s)", justify="right")
+    table.add_column("Current (s)", justify="right")
+    table.add_column("Aligned (s)", justify="right")
+    table.add_column("Frames", justify="right")
+    table.add_column("Updated", justify="center")
+    for ch in changes:
+        table.add_row(
+            ch["shot_id"],
+            f"{ch['audio_duration_sec']:.2f}",
+            f"{ch['current_duration_sec']:.2f}",
+            f"{ch['recommended_duration_sec']:.2f}",
+            str(ch["frames"]),
+            "Yes" if ch["updated"] else "No",
+        )
+    console.print(table)

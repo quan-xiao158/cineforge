@@ -84,6 +84,9 @@ class Shot(BaseModel):
     ref_image_size: Literal["match", "max"] = "match"
     ref_videos: list[str] = Field(default_factory=list)
     use_ref_video_audio: bool = False
+    dialogue_audio: Optional[str] = None
+    dialogue_audio_mode: Literal["reuse", "reference"] = "reuse"
+    auto_fit_duration: bool = False
     guides: list[GuideAnchor] = Field(default_factory=list)
 
     blender_script: Optional[str] = None
@@ -123,6 +126,10 @@ class Shot(BaseModel):
         if self.control_start_percent > self.control_end_percent:
             raise ValueError(
                 f"Shot '{self.id}': control_start_percent ({self.control_start_percent}) must be <= control_end_percent ({self.control_end_percent})."
+            )
+        if self.dialogue_audio and self.mode != "ref2va":
+            raise ValueError(
+                f"Shot '{self.id}': dialogue_audio requires mode='ref2va'."
             )
         if self.mode == "t2va":
             if self.first_frame or self.last_frame or self.chain_from_previous:
@@ -368,10 +375,26 @@ class Storyboard(BaseModel):
                         f"[{shot.id}] Prompt is missing 'integrated_multimodal_description:' section recommended by h3-prompt-writing."
                     )
             elif shot.mode == "ref2va":
-                if not shot.ref_images and not shot.ref_videos:
+                if not shot.ref_images and not shot.ref_videos and not shot.dialogue_audio:
                     errors.append(
-                        f"[{shot.id}] mode='ref2va' requires at least 1 item in ref_images or ref_videos."
+                        f"[{shot.id}] mode='ref2va' requires at least 1 item in ref_images, ref_videos, or dialogue_audio."
                     )
+                if shot.dialogue_audio:
+                    da_path = self.resolve_asset_path(story_dir, shot.dialogue_audio)
+                    if not da_path.is_file():
+                        errors.append(f"[{shot.id}] Missing dialogue_audio: {shot.dialogue_audio}")
+                    elif not shot.auto_fit_duration:
+                        try:
+                            from h3studio.media import probe_audio_duration
+
+                            audio_dur = probe_audio_duration(da_path)
+                            eff_dur = effective_duration_sec(shot.duration_sec, fps=self.fps)
+                            if audio_dur > eff_dur + 0.05:
+                                warnings.append(
+                                    f"[{shot.id}] dialogue_audio duration ({audio_dur:.2f}s) exceeds snapped shot duration ({eff_dur:.2f}s); run `sync-audio-durations --write` or set auto_fit_duration=true."
+                                )
+                        except Exception:
+                            pass
                 for ref in shot.ref_images:
                     if is_volc and _is_remote_uri(ref):
                         continue
