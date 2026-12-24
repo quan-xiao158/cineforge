@@ -17,6 +17,7 @@ import {
 import { Sidebar } from "./components/Sidebar";
 import { LightboxDialog } from "./components/LightboxDialog";
 import { Toast, type ToastMessage } from "./components/Toast";
+import { CanvasView } from "./views/CanvasView";
 import { StoryboardView } from "./views/StoryboardView";
 import { AssetsPrevisView } from "./views/AssetsPrevisView";
 import { MonitorView } from "./views/MonitorView";
@@ -24,7 +25,7 @@ import { DeliverablesView } from "./views/DeliverablesView";
 
 export function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("storyboard");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("canvas");
 
   const [stories, setStories] = useState<StoryListItem[]>([]);
   const [dbConnected, setDbConnected] = useState(false);
@@ -242,7 +243,7 @@ export function App() {
           </div>
         </header>
 
-        <main className="workspace-body">
+        <main className={`workspace-body ${activeTab === "canvas" ? "canvas-mode" : ""}`}>
           {stateError && (
             <div className="empty-state" style={{ borderColor: "var(--cf-reroll-border)", color: "#fecaca" }}>
               <div>加载失败：{stateError}</div>
@@ -269,6 +270,16 @@ export function App() {
 
           {storyState && activeStoryKey && (
             <>
+              {activeTab === "canvas" && (
+                <CanvasView
+                  storyKey={activeStoryKey}
+                  state={storyState}
+                  onStateChange={setStoryState}
+                  onOpenLightbox={setLightbox}
+                  onNotify={notify}
+                />
+              )}
+
               {activeTab === "storyboard" && (
                 <StoryboardView
                   storyKey={activeStoryKey}

@@ -6,7 +6,7 @@ declare module "react" {
   }
 }
 
-export type WorkspaceTab = "storyboard" | "assets" | "monitor" | "deliverables";
+export type WorkspaceTab = "canvas" | "storyboard" | "assets" | "monitor" | "deliverables";
 
 export type DecisionStatus = "" | "keep" | "fix_in_post" | "reroll" | "rewrite";
 

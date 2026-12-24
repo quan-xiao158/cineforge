@@ -5,6 +5,7 @@ import {
   Film,
   FolderKanban,
   Layers,
+  LayoutGrid,
   PanelLeftClose,
   PanelLeftOpen,
   Radio,
@@ -26,10 +27,11 @@ interface SidebarProps {
 }
 
 const NAV_ITEMS: Array<{ id: WorkspaceTab; label: string; icon: typeof Clapperboard }> = [
-  { id: "storyboard", label: "分镜与提示词台", icon: Clapperboard },
+  { id: "canvas", label: "无限画布", icon: LayoutGrid },
+  { id: "storyboard", label: "分镜列表", icon: Clapperboard },
   { id: "assets", label: "前期物料库", icon: Layers },
   { id: "monitor", label: "GPU 渲染监控", icon: Activity },
-  { id: "deliverables", label: "成片与后期交付", icon: Film },
+  { id: "deliverables", label: "成片交付", icon: Film },
 ];
 
 function renderStatusDotClass(status?: string | null): string {

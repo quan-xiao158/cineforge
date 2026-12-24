@@ -24,7 +24,17 @@ from h3studio.cli import app
 from h3studio.models import CharacterSpec, GuideAnchor, LocationSpec, Shot, Storyboard
 from h3studio.render_progress import MAX_RECENT_EVENTS, RenderProgressTracker, read_render_progress, read_story_logs
 from h3studio.takes import record_shot_take
-from h3studio.ui_server import _parse_active_sessions, create_review_server
+from h3studio.ui_server import _parse_active_sessions, create_review_server, serve_review_ui
+
+
+@pytest.fixture(autouse=True)
+def _isolate_database_env(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Prevent unit tests from reading a real .env DATABASE_URL and touching live PostgreSQL."""
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setattr(db_mod, "load_dotenv_if_present", lambda *args, **kwargs: None)
+    db_mod.reset_db_state()
+    yield
+    db_mod.reset_db_state()
 
 
 def _make_sample_mp4(out_mp4: Path, dur_sec: float = 0.8) -> Path:
@@ -200,10 +210,7 @@ def _start_server(server: Any) -> tuple[str, threading.Thread]:
     return f"http://127.0.0.1:{port}", thread
 
 
-def test_multistory_discovery_rich_state_media_file_and_actions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    db_mod.reset_db_state()
-
+def test_multistory_discovery_rich_state_media_file_and_actions(tmp_path: Path) -> None:
     stories_root = tmp_path / "stories"
     sb_alpha_path, _, _ = _build_demo_stories(stories_root)
 
@@ -385,10 +392,7 @@ def test_multistory_discovery_rich_state_media_file_and_actions(tmp_path: Path, 
         iso_thread.join(timeout=3)
 
 
-def test_render_progress_tracker_and_sse_stream(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    db_mod.reset_db_state()
-
+def test_render_progress_tracker_and_sse_stream(tmp_path: Path) -> None:
     stories_root = tmp_path / "stories"
     story_dir = stories_root / "sse_story"
     story_dir.mkdir(parents=True)
@@ -461,7 +465,6 @@ def test_render_progress_tracker_and_sse_stream(tmp_path: Path, monkeypatch: pyt
 
 
 def test_db_disabled_and_mocked_sql_crud(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("DATABASE_URL", raising=False)
     db_mod.reset_db_state()
     st = db_mod.get_db_status(force_check=True)
     assert st == {"configured": False, "connected": False, "dialect": "postgresql", "error": None}
@@ -619,3 +622,69 @@ def test_parse_active_sessions_filters_colab_empty_messages() -> None:
         "h3-studio  G4    RUNNING\n"
     )
     assert _parse_active_sessions(sample) == ["h3-studio  G4    RUNNING"]
+
+
+def test_stability_connection_close_error_suppression_malformed_story_and_port_in_use(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    stories_root = tmp_path / "stories"
+    # 1. Malformed storyboard placed alphabetically BEFORE valid story
+    bad_dir = stories_root / "aaa_broken"
+    bad_dir.mkdir(parents=True)
+    (bad_dir / "storyboard.json").write_text("{not valid json", encoding="utf-8")
+    (bad_dir / "storyboard_bad_schema.json").write_text(json.dumps({"story_id": "bad"}), encoding="utf-8")
+
+    # 2. Valid story with missing asset ref (should still list cleanly) + rendered clip
+    good_dir = stories_root / "zzz_good"
+    (good_dir / "renders").mkdir(parents=True)
+    sb = Storyboard(
+        story_id="zzz_good",
+        title="Good Story",
+        shots=[Shot(id="shot_01", mode="t2va", duration_sec=4.0, prompt="integrated_multimodal_description: [Shot 1] Ok.")],
+    )
+    (good_dir / "storyboard.json").write_text(json.dumps(sb.model_dump(mode="json")), encoding="utf-8")
+    _make_sample_mp4(good_dir / "renders" / "shot_01.mp4", dur_sec=0.5)
+
+    server = create_review_server(stories_root=stories_root, web_dist_dir=tmp_path / "missing_dist", host="127.0.0.1", port=0)
+    port = server.server_address[1]
+    base, thread = _start_server(server)
+    try:
+        # /api/stories skips malformed storyboards and picks valid default_key
+        with urllib.request.urlopen(f"{base}/api/stories", timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            assert [s["key"] for s in data["stories"]] == ["zzz_good"]
+            assert data["default_key"] == "zzz_good"
+
+        # Media responses send Connection: close on both 200 and 206 Range
+        with urllib.request.urlopen(f"{base}/api/stories/zzz_good/media/renders/shot_01.mp4", timeout=5) as resp:
+            assert resp.status == 200
+            assert (resp.headers.get("Connection") or "").lower() == "close"
+
+        range_req = urllib.request.Request(
+            f"{base}/api/stories/zzz_good/media/renders/shot_01.mp4",
+            headers={"Range": "bytes=0-127"},
+        )
+        with urllib.request.urlopen(range_req, timeout=5) as resp:
+            assert resp.status == 206
+            assert (resp.headers.get("Connection") or "").lower() == "close"
+
+        # _StudioHTTPServer.handle_error silently suppresses client-disconnect errors
+        capsys.readouterr()
+        for err_cls in (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
+            try:
+                raise err_cls("simulated client disconnect")
+            except err_cls:
+                server.handle_error(None, ("127.0.0.1", 12345))
+        captured = capsys.readouterr()
+        assert captured.err == "" and captured.out == ""
+
+        # serve_review_ui raises a friendly RuntimeError when port is already occupied
+        with pytest.raises(RuntimeError) as exc_info:
+            serve_review_ui(stories_root=stories_root, host="127.0.0.1", port=port, open_browser=False)
+        msg = str(exc_info.value)
+        assert str(port) in msg and "--port" in msg
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)

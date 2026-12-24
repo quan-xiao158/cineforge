@@ -148,7 +148,12 @@ export function DeliverablesView({
                     </button>
                   </div>
                   <div className="media-stage-viewport">
-                    <video src={url} controls preload="metadata" playsInline />
+                    <video
+                      src={url}
+                      controls
+                      preload={finals.length > 6 ? "none" : "metadata"}
+                      playsInline
+                    />
                   </div>
                   <div className="media-probe-bar tnum">
                     <span>
