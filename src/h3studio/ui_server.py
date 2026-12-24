@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import mimetypes
 import os
 import re
+import sys
 import threading
 import time
 import urllib.parse
@@ -327,6 +329,14 @@ class _StudioHTTPServer(ThreadingHTTPServer):
         self.shutdown_event.set()
         super().shutdown()
 
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError)):
+            return
+        if isinstance(exc, OSError) and exc.errno in (errno.EPIPE, errno.ECONNRESET, errno.ECONNABORTED):
+            return
+        super().handle_error(request, client_address)
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -579,23 +589,34 @@ def discover_stories(
         effective_root = Path(env_root).resolve() if env_root else (Path.cwd() / "stories").resolve()
 
     if effective_root is not None and effective_root.is_dir():
-        dir_candidates = sorted(
-            (d for d in effective_root.iterdir() if d.is_dir() and not d.name.startswith(".")),
-            key=lambda d: d.name,
-        )
-        for sdir in dir_candidates:
-            sb_files = sorted(
-                (p for p in sdir.glob("storyboard*.json") if p.is_file()),
-                key=lambda p: (0 if p.name == "storyboard.json" else 1, p.name),
+        try:
+            dir_candidates = sorted(
+                (d for d in effective_root.iterdir() if d.is_dir() and not d.name.startswith(".")),
+                key=lambda d: d.name,
             )
+        except OSError:
+            dir_candidates = []
+        for sdir in dir_candidates:
+            try:
+                sb_files = sorted(
+                    (p for p in sdir.glob("storyboard*.json") if p.is_file()),
+                    key=lambda p: (0 if p.name == "storyboard.json" else 1, p.name),
+                )
+            except OSError:
+                continue
             for sbf in sb_files:
+                try:
+                    resolved_file = sbf.resolve()
+                    resolved_dir = sdir.resolve()
+                except OSError:
+                    continue
                 key = derive_story_key(sdir, sbf)
                 entries[key] = StoryEntry(
                     key=key,
                     dir_name=sdir.name,
                     storyboard_file=sbf.name,
-                    storyboard_path=sbf.resolve(),
-                    story_dir=sdir.resolve(),
+                    storyboard_path=resolved_file,
+                    story_dir=resolved_dir,
                 )
 
     if resolved_sb is not None:
@@ -699,26 +720,26 @@ def _read_optional_json(path: Path) -> Optional[dict[str, Any]]:
 def _build_story_list_item(entry: StoryEntry, *, sync_db: bool = False) -> Optional[dict[str, Any]]:
     try:
         sb, story_dir = load_storyboard(entry.storyboard_path)
+        renders_dir = story_dir / "renders"
+        rendered_count = sum(1 for s in sb.shots if (renders_dir / f"{s.id}.mp4").is_file())
+        previs_dir = story_dir / "previs"
+        previs_count = (
+            len([p for p in previs_dir.glob("*_shaded.mp4") if p.is_file()])
+            if previs_dir.is_dir()
+            else 0
+        )
+        final_dir = story_dir / "final"
+        final_count = (
+            len([p for p in final_dir.glob("*.mp4") if p.is_file()])
+            if final_dir.is_dir()
+            else 0
+        )
+        progress = read_render_progress(story_dir, story_key=entry.key)
+        render_status = str(progress.get("status") or "idle") if isinstance(progress, dict) else "idle"
+        sb_mtime = datetime.fromtimestamp(entry.storyboard_path.stat().st_mtime, tz=timezone.utc).isoformat()
+        cover_rel = _pick_cover_media_rel(story_dir)
     except Exception:
         return None
-
-    renders_dir = story_dir / "renders"
-    rendered_count = sum(1 for s in sb.shots if (renders_dir / f"{s.id}.mp4").is_file())
-    previs_dir = story_dir / "previs"
-    previs_count = (
-        len([p for p in previs_dir.glob("*_shaded.mp4") if p.is_file()])
-        if previs_dir.is_dir()
-        else 0
-    )
-    final_dir = story_dir / "final"
-    final_count = (
-        len([p for p in final_dir.glob("*.mp4") if p.is_file()])
-        if final_dir.is_dir()
-        else 0
-    )
-    progress = read_render_progress(story_dir, story_key=entry.key)
-    render_status = str(progress.get("status") or "idle") if isinstance(progress, dict) else "idle"
-    sb_mtime = datetime.fromtimestamp(entry.storyboard_path.stat().st_mtime, tz=timezone.utc).isoformat()
 
     if sync_db:
         upsert_story_summary(
@@ -748,7 +769,7 @@ def _build_story_list_item(entry: StoryEntry, *, sync_db: bool = False) -> Optio
         "previs_count": previs_count,
         "final_count": final_count,
         "render_status": render_status,
-        "cover_media_rel": _pick_cover_media_rel(story_dir),
+        "cover_media_rel": cover_rel,
         "updated_at": sb_mtime,
     }
 
@@ -1051,20 +1072,26 @@ def create_review_server(
 
         def _send_json(self, code: int, payload: Any) -> None:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-            self.send_response(code)
-            self._send_cors_headers()
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
+            try:
+                self.send_response(code)
+                self._send_cors_headers()
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                self.close_connection = True
 
         def _send_bytes(self, code: int, content_type: str, data: bytes) -> None:
-            self.send_response(code)
-            self._send_cors_headers()
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.send_response(code)
+                self._send_cors_headers()
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                self.close_connection = True
 
         def _read_json(self) -> dict[str, Any]:
             length = int(self.headers.get("Content-Length", "0") or 0)
@@ -1079,6 +1106,7 @@ def create_review_server(
             return parsed
 
         def _serve_media(self, story_dir: Path, raw_rel: str) -> None:
+            self.close_connection = True
             file_path, status = _resolve_safe_story_path(story_dir, raw_rel)
             if status == HTTPStatus.FORBIDDEN:
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Path traversal blocked"})
@@ -1106,6 +1134,7 @@ def create_review_server(
                         if start > end or start >= file_size:
                             self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
                             self._send_cors_headers()
+                            self.send_header("Connection", "close")
                             self.send_header("Content-Range", f"bytes */{file_size}")
                             self.send_header("Content-Length", "0")
                             self.end_headers()
@@ -1113,6 +1142,7 @@ def create_review_server(
                         chunk_len = end - start + 1
                         self.send_response(HTTPStatus.PARTIAL_CONTENT)
                         self._send_cors_headers()
+                        self.send_header("Connection", "close")
                         self.send_header("Content-Type", ctype)
                         self.send_header("Accept-Ranges", "bytes")
                         self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
@@ -1131,6 +1161,7 @@ def create_review_server(
 
                 self.send_response(HTTPStatus.OK)
                 self._send_cors_headers()
+                self.send_header("Connection", "close")
                 self.send_header("Content-Type", ctype)
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Length", str(file_size))
@@ -1251,10 +1282,14 @@ def create_review_server(
                     item = _build_story_list_item(entry, sync_db=db_connected)
                     if item is not None:
                         stories_list.append(item)
+                valid_keys = {item["key"] for item in stories_list}
+                effective_default_key = (
+                    default_key if default_key in valid_keys else (stories_list[0]["key"] if stories_list else None)
+                )
                 self._send_json(
                     HTTPStatus.OK,
                     {
-                        "default_key": default_key,
+                        "default_key": effective_default_key,
                         "stories_root": str(eff_root) if eff_root else None,
                         "db_connected": db_connected,
                         "stories": stories_list,
@@ -1494,13 +1529,23 @@ def serve_review_ui(
     open_browser: bool = True,
 ) -> None:
     """Run the CineForge Web Studio HTTP server until Ctrl-C."""
-    server = create_review_server(
-        storyboard_path,
-        stories_root=stories_root,
-        web_dist_dir=web_dist_dir,
-        host=host,
-        port=port,
-    )
+    try:
+        server = create_review_server(
+            storyboard_path,
+            stories_root=stories_root,
+            web_dist_dir=web_dist_dir,
+            host=host,
+            port=port,
+        )
+    except OSError as exc:
+        if exc.errno == errno.EADDRINUSE or getattr(exc, "winerror", None) == 10048:
+            suggested_port = port + 1 if port > 0 else 8766
+            raise RuntimeError(
+                f"Port {port} on {host} is already in use. "
+                f"Stop the existing server or restart with `--port {suggested_port}` "
+                f"(e.g. `uv run cineforge ui --port {suggested_port}`)."
+            ) from exc
+        raise
     actual_host, actual_port = server.server_address[:2]
     url = f"http://{actual_host}:{actual_port}/"
     print(f"CineForge Review Studio running at {url} (Ctrl-C to stop)", flush=True)

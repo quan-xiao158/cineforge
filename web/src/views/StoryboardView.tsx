@@ -69,6 +69,7 @@ function isVideoPath(path: string): boolean {
 interface ShotCardProps {
   storyKey: string;
   shot: ShotState;
+  lazyVideoPreload: boolean;
   decision: { status: DecisionStatus; note: string };
   onPickTake: (shotId: string, takeId: string) => Promise<void>;
   onSaveDecision: (shotId: string, status: DecisionStatus, note: string) => Promise<void>;
@@ -79,6 +80,7 @@ interface ShotCardProps {
 function ShotCard({
   storyKey,
   shot,
+  lazyVideoPreload,
   decision,
   onPickTake,
   onSaveDecision,
@@ -124,6 +126,14 @@ function ShotCard({
       return mediaUrl(storyKey, shot.previs_depth_rel);
     }
     return null;
+  }, [stage, storyKey, shot]);
+
+  const videoPosterUrl = useMemo(() => {
+    const posterRel =
+      stage === "render"
+        ? shot.review_contact_rel || shot.first_frame || shot.guides?.[0]?.image || shot.previs_contact_rel
+        : shot.previs_contact_rel || shot.first_frame || shot.guides?.[0]?.image;
+    return posterRel ? mediaUrl(storyKey, posterRel) : undefined;
   }, [stage, storyKey, shot]);
 
   const handleOpenPayloadTab = async () => {
@@ -340,8 +350,9 @@ function ShotCard({
                 <video
                   key={activeVideoUrl}
                   src={activeVideoUrl}
+                  poster={videoPosterUrl}
                   controls
-                  preload="metadata"
+                  preload={lazyVideoPreload ? "none" : "metadata"}
                   playsInline
                 />
               ) : (
@@ -905,6 +916,7 @@ export function StoryboardView({
               key={`${storyKey}-${shot.id}`}
               storyKey={storyKey}
               shot={shot}
+              lazyVideoPreload={filteredShots.length > 6}
               decision={state.decisions?.[shot.id] || { status: "", note: "" }}
               onPickTake={handlePickTake}
               onSaveDecision={handleSaveDecision}
