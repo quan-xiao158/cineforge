@@ -175,3 +175,54 @@ uv run --no-sync cineforge char-swap --job swaps/viral_01/swap_job.json --gpu G4
   - `review/`：绑定 `SHA-256` 的单镜审片拼图（`*_contact.png`）、接缝对比图（`seam_*.png`）与 `review_report.json`
   - `final/`：`ffmpeg` 拼接后的完整成片与 `render_manifest.json`
 - `.agents/skills/`：`agy` 专用的故事导演、MiniMax-H3 提示词规范与 Colab CLI 技能
+
+---
+
+## 6. CineForge Web Studio（独立现代前端 + 阿里云 PostgreSQL + Docker 部署）
+
+Web Studio 提供独立暗黑影视工作台界面，支持多故事切换、前期物料与 Blender 3D 预演对比、提示词与编译载荷检查、GPU 渲染进度 SSE 实时监控、Takes 审片与成片交付。
+
+### 6.1 本地一键启动（生产构建）
+
+首次构建 React/Vite 前端静态产物后，后端会自动托管 `web/dist`：
+
+```bash
+cd web && npm install && npm run build && cd ..
+uv run --no-sync cineforge ui
+```
+
+默认自动扫描 `./stories` 下的所有故事并打开 `http://127.0.0.1:8765`；也可通过 `--stories-dir <目录>` 或直接传入单个 `stories/<id>/storyboard.json` 启动。
+
+### 6.2 前端开发热更新模式（前后端联调）
+
+分别在两个终端启动后端 API 与 Vite 开发服务器（Vite 自动将 `/api` 和 `/media` 代理到 `127.0.0.1:8765`）：
+
+```bash
+# 终端 1：启动后端 API（监听 8765）
+uv run --no-sync cineforge ui --no-open
+
+# 终端 2：启动前端热更新（访问 http://127.0.0.1:5173）
+cd web && npm run dev
+```
+
+### 6.3 接入阿里云 PostgreSQL（可选）
+
+在项目根目录 `.env` 中配置外部阿里云 PostgreSQL 连接串：
+
+```bash
+DATABASE_URL=postgresql://user:pass@<aliyun-ip>:5432/cineforge?sslmode=prefer
+```
+
+后端启动后会自动建表（`stories`、`render_runs`、`render_shot_states`、`render_events`、`review_decisions`），将渲染进度、历史任务与审片决策双写同步至数据库；未配置 `DATABASE_URL` 或数据库暂不可达时，自动降级为纯本地文件模式。
+
+### 6.4 Docker Compose 一键部署
+
+通过 Docker Compose 启动前后端容器（Nginx 前端反代 `/api/`、SSE 进度流与支持 `Range` 拖拽播放的 `/media/` 到后端）：
+
+```bash
+docker compose up --build -d
+```
+
+- **Web Studio 访问地址**：`http://127.0.0.1:5173`（可通过环境变量 `STUDIO_PORT` 自定义宿主机端口）
+- **后端 API 地址**：`http://127.0.0.1:8765`
+- **数据共享**：容器自动挂载 `./stories:/app/stories` 并读取 `.env` 中的 `DATABASE_URL` / `ARK_API_KEY`；宿主机上的本地 Blender 预演与 Colab GPU 渲染命令可继续照常运行，与容器内 Web Studio 实时共享素材文件与阿里云 PostgreSQL 状态。

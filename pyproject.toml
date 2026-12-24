@@ -13,6 +13,7 @@ dependencies = [
     "pillow>=10.4",
     "keyring>=25.5",
     "numpy>=1.26",
+    "psycopg[binary]>=3.2",
 ]
 
 [project.optional-dependencies]
