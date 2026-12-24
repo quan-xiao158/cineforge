@@ -37,7 +37,13 @@ from h3studio.config import load_dotenv_if_present
 from h3studio.cost import estimate_storyboard_cost, format_estimate_line
 from h3studio.library import ingest_assets, load_library_catalog, register_ip_asset
 from h3studio.linter import lint_storyboard
-from h3studio.media import extract_frame, generate_keyframe, stitch_videos
+from h3studio.media import (
+    GEMINI_IMAGE_PRESETS,
+    check_gemini_status,
+    extract_frame,
+    generate_keyframe,
+    stitch_videos,
+)
 from h3studio.pipeline import (
     build_story_previs,
     dry_run_storyboard,
@@ -130,6 +136,15 @@ def models() -> None:
         i_table.add_row(alias, meta["model_id"], meta["desc"])
     console.print(i_table)
 
+    g_table = Table(title="Google AI Studio / Gemini Image Models (cineforge generate-keyframe --provider gemini)")
+    g_table.add_column("Alias", style="cyan", no_wrap=True)
+    g_table.add_column("Model ID", style="green")
+    g_table.add_column("Description")
+    for alias, meta in GEMINI_IMAGE_PRESETS.items():
+        g_table.add_row(alias, meta["model_id"], meta["desc"])
+    g_table.add_row("<custom>", "<Gemini Model ID>", "支持直接传入任意 Google AI Studio / Gemini 生图模型 ID")
+    console.print(g_table)
+
     console.print(
         "\n[bold]Colab GPU Backends:[/bold]\n"
         "  • [cyan]MiniMax-H3[/cyan] (--backend colab_h3): t2va / fl2va / ref2va + Blender Depth ControlNet on G4/A100/H100.\n"
@@ -150,6 +165,24 @@ def volc_status() -> None:
     console.print(
         f"[yellow]Volcengine Ark NOT ready ({info['reason']}).[/yellow]\n"
         "Set ARK_API_KEY=... in `.env` (see `.env.example`) or export ARK_API_KEY in your shell."
+    )
+    raise typer.Exit(code=2)
+
+
+@app.command("gemini-status")
+def gemini_status(
+    model: Optional[str] = typer.Option(None, "--model", help="Optional Gemini image model alias or ID to verify."),
+) -> None:
+    """Check GEMINI_API_KEY configuration and Google AI Studio model metadata reachability."""
+    info = check_gemini_status(model=model)
+    if info["authenticated"]:
+        console.print(
+            f"[green]Google AI Studio / Gemini ready.[/green] model={info['model']} | base_url={info['base_url']}"
+        )
+        return
+    console.print(
+        f"[yellow]Google AI Studio / Gemini NOT ready ({info['reason']}).[/yellow]\n"
+        "Set GEMINI_API_KEY=... in `.env` (see `.env.example`) or export GEMINI_API_KEY in your shell."
     )
     raise typer.Exit(code=2)
 
@@ -299,10 +332,16 @@ def generate_keyframe_cmd(
     out: Path = typer.Option(..., "--out", "-o", help="Output PNG path."),
     ref: list[Path] = typer.Option([], "--ref", help="Optional reference image path(s)."),
     provider: Literal["auto", "volcengine", "gemini"] = typer.Option("auto", "--provider", help="Image API provider: auto, volcengine, or gemini."),
-    model: Optional[str] = typer.Option(None, "--model", help="Model alias or ID (e.g. seedream-5.5 or gemini-2.5-flash-image)."),
-    size: str = typer.Option("2K", "--size", help="Image size for Seedream (e.g. 2K, 1K, 1280x720)."),
+    model: Optional[str] = typer.Option(None, "--model", help="Model alias or ID (e.g. nano-banana-3 or seedream-5.5)."),
+    size: str = typer.Option("2K", "--size", help="Image size (1K/2K/4K/8K for Nano Banana 3; e.g. 2K, 1K, 1280x720 for Seedream)."),
+    aspect: Optional[str] = typer.Option(None, "--aspect", "-a", help="Aspect ratio for Gemini/Nano Banana (e.g. 16:9, 9:16, 1:1, 4:3, 3:4)."),
+    background: Optional[Literal["auto", "opaque", "transparent"]] = typer.Option(
+        None,
+        "--background",
+        help="Background mode for Nano Banana 3 (auto, opaque, transparent).",
+    ),
 ) -> None:
-    """Generate a keyframe image using Volcengine Seedream or Gemini Image API."""
+    """Generate a keyframe image using Volcengine Seedream or Gemini / Nano Banana Image API."""
     result = generate_keyframe(
         prompt,
         out,
@@ -310,6 +349,8 @@ def generate_keyframe_cmd(
         provider=provider,
         model=model,
         size=size,
+        aspect_ratio=aspect,
+        background=background,
     )
     console.print(f"[green]Generated keyframe:[/green] {result}")
 
