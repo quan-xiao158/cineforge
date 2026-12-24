@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import json
+import os
 from typing import Literal, Optional
 
 import typer
@@ -1068,13 +1069,31 @@ def relay_cmd(
 
 @app.command("ui")
 def ui_cmd(
-    storyboard: Path = typer.Argument(..., help="Path to storyboard.json."),
+    storyboard: Optional[Path] = typer.Argument(None, help="Optional default storyboard.json path."),
+    stories_dir: Optional[Path] = typer.Option(
+        None,
+        "--stories-dir",
+        help="Root stories directory (defaults to CINEFORGE_STORIES_DIR env or ./stories).",
+    ),
     host: str = typer.Option("127.0.0.1", "--host", help="Bind host address."),
     port: int = typer.Option(8765, "--port", help="Bind TCP port."),
     no_open: bool = typer.Option(False, "--no-open", help="Do not automatically open the browser."),
 ) -> None:
-    """Launch local zero-dependency Web Review Studio for shot playback, takes, decisions, and edit_plan.json."""
-    serve_review_ui(storyboard, host=host, port=port, open_browser=not no_open)
+    """Launch CineForge Web Studio for multi-story review, assets, 3D previs, live GPU progress, and post-production."""
+    resolved_stories_dir = stories_dir
+    if resolved_stories_dir is None:
+        env_dir = os.environ.get("CINEFORGE_STORIES_DIR", "").strip()
+        if env_dir:
+            resolved_stories_dir = Path(env_dir)
+        elif storyboard is None:
+            resolved_stories_dir = _default_stories_root()
+    serve_review_ui(
+        storyboard,
+        stories_root=resolved_stories_dir,
+        host=host,
+        port=port,
+        open_browser=not no_open,
+    )
 
 
 @app.command("queue-douyin")
