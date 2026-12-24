@@ -1,0 +1,135 @@
+{
+  "story_id": "king",
+  "shots": {
+    "shot_01": {
+      "active_take": "take_001",
+      "takes": [
+        {
+          "take_id": "take_001",
+          "file": "renders/takes/shot_01/take_001.mp4",
+          "sha256": "b881d6b877e54f0c841315e71c224644759f0b313fcc96e11b36fc9339f26ea0",
+          "created_at": "2026-12-23T17:11:12+00:00",
+          "duration_sec": 7.2917,
+          "width": 1344,
+          "height": 768,
+          "has_audio": true,
+          "backend": "colab_h3",
+          "model": "MiniMax-H3 (bf16)",
+          "seed": 180401,
+          "prompt_hash": "efdc8997701e",
+          "note": ""
+        }
+      ]
+    },
+    "shot_02": {
+      "active_take": "take_003",
+      "takes": [
+        {
+          "take_id": "take_001",
+          "file": "renders/takes/shot_02/take_001.mp4",
+          "sha256": "f66a91dd4346d74781f2f91642adce322b6d9e68e79c7de384332eb64d2351f6",
+          "created_at": "2026-12-23T17:30:06+00:00",
+          "duration_sec": 7.2917,
+          "width": 1344,
+          "height": 768,
+          "has_audio": true,
+          "backend": "colab_h3",
+          "model": "MiniMax-H3 (bf16)",
+          "seed": 180402,
+          "prompt_hash": "468ea46e4e8f",
+          "note": ""
+        },
+        {
+          "take_id": "take_002",
+          "file": "renders/takes/shot_02/take_002.mp4",
+          "sha256": "836752db1f8b743f58c8fb03d6e60336eb285ef28b52136c6d163853c7943f87",
+          "created_at": "2026-12-23T18:22:56+00:00",
+          "duration_sec": 7.2917,
+          "width": 1344,
+          "height": 768,
+          "has_audio": true,
+          "backend": "colab_h3",
+          "model": "MiniMax-H3 (bf16)",
+          "seed": 180502,
+          "prompt_hash": "468ea46e4e8f",
+          "note": ""
+        },
+        {
+          "take_id": "take_003",
+          "file": "renders/takes/shot_02/take_003.mp4",
+          "sha256": "0e3c581438e0f70c9b60f51d8f313d512ae93fa52726dbcfd1d8e0be7e56f15f",
+          "created_at": "2026-12-23T18:48:24+00:00",
+          "duration_sec": 7.2917,
+          "width": 1344,
+          "height": 768,
+          "has_audio": true,
+          "backend": "colab_h3",
+          "model": "MiniMax-H3 (bf16)",
+          "seed": 180602,
+          "prompt_hash": "56986acafd6f",
+          "note": ""
+        }
+      ]
+    },
+    "shot_03": {
+      "active_take": "take_001",
+      "takes": [
+        {
+          "take_id": "take_001",
+          "file": "renders/takes/shot_03/take_001.mp4",
+          "sha256": "b24fed6c02122cb8087266564af49a94e13337e6b878d45abd18f785bf4c0b56",
+          "created_at": "2026-12-23T17:46:53+00:00",
+          "duration_sec": 8.0,
+          "width": 1344,
+          "height": 768,
+          "has_audio": true,
+          "backend": "colab_h3",
+          "model": "MiniMax-H3 (bf16)",
+          "seed": 180403,
+          "prompt_hash": "310a5e07911a",
+          "note": ""
+        }
+      ]
+    },
+    "shot_04": {
+      "active_take": "take_001",
+      "takes": [
+        {
+          "take_id": "take_001",
+          "file": "renders/takes/shot_04/take_001.mp4",
+          "sha256": "32b8136f9415c9ae90e857009b1e0b056ff99b6cd0224844d74f31b18a6530c4",
+          "created_at": "2026-12-23T18:01:55+00:00",
+          "duration_sec": 7.2917,
+          "width": 1344,
+          "height": 768,
+          "has_audio": true,
+          "backend": "colab_h3",
+          "model": "MiniMax-H3 (bf16)",
+          "seed": 180404,
+          "prompt_hash": "4bea17b98c90",
+          "note": ""
+        }
+      ]
+    },
+    "shot_01_15s": {
+      "active_take": "take_001",
+      "takes": [
+        {
+          "take_id": "take_001",
+          "file": "renders/takes/shot_01_15s/take_001.mp4",
+          "sha256": "4c48593f776886e095492c29d1d62fc82f3464e8bcbde746ac0150a29c6bc9f2",
+          "created_at": "2026-12-24T05:22:39+00:00",
+          "duration_sec": 15.0833,
+          "width": 1344,
+          "height": 768,
+          "has_audio": true,
+          "backend": "colab_h3",
+          "model": "MiniMax-H3 (bf16)",
+          "seed": 180415,
+          "prompt_hash": "bfd2a6502149",
+          "note": ""
+        }
+      ]
+    }
+  }
+}

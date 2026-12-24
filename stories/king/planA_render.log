@@ -1,0 +1,566 @@
+=== RESTARTED KERNEL + DETACHED BOOTSTRAP (2026-12-24 11:59:29) ===
+[colab] Uploaded 'stories/king/.build/bootstrap.py' to '/content/_bootstrap_run.py'
+LAUNCHED_BS_PID= 12574
+--- 12:00:42 ---
+BS_ALIVE= True BS_DONE= False BYTES= 3884
+ + mako==1.4.3
+ + pydantic-settings==2.16.4
+ + simpleeval==1.0.8
+ + spandrel==0.4.2
+ + torchsde==0.2.6
+ + trampoline==0.1.2
+[h3-bootstrap] Downloading vae/minimax_h3_audio_vae_fp32.safetensors from Comfy-Org/MiniMax-H3...
+[h3-bootstrap] Downloading diffusion_models/minimax_h3_ref2va_pruned_bf16.safetensors from Comfy-Org/MiniMax-H3...
+--- 12:01:52 ---
+BS_ALIVE= True BS_DONE= False BYTES= 4014
+ + pydantic-settings==2.16.4
+ + simpleeval==1.0.8
+ + spandrel==0.4.2
+ + torchsde==0.2.6
+ + trampoline==0.1.2
+[h3-bootstrap] Downloading vae/minimax_h3_audio_vae_fp32.safetensors from Comfy-Org/MiniMax-H3...
+[h3-bootstrap] Downloading diffusion_models/minimax_h3_ref2va_pruned_bf16.safetensors from Comfy-Org/MiniMax-H3...
+[h3-bootstrap] Downloading model_patches/minimax_h3_fun_controlnet_union_2.0_pruned_bf16.safetensors from Comfy-Org/MiniMax-H3...
+--- 12:02:42 ---
+BS_ALIVE= True BS_DONE= False BYTES= 4014
+ + pydantic-settings==2.16.4
+ + simpleeval==1.0.8
+ + spandrel==0.4.2
+ + torchsde==0.2.6
+ + trampoline==0.1.2
+[h3-bootstrap] Downloading vae/minimax_h3_audio_vae_fp32.safetensors from Comfy-Org/MiniMax-H3...
+[h3-bootstrap] Downloading diffusion_models/minimax_h3_ref2va_pruned_bf16.safetensors from Comfy-Org/MiniMax-H3...
+[h3-bootstrap] Downloading model_patches/minimax_h3_fun_controlnet_union_2.0_pruned_bf16.safetensors from Comfy-Org/MiniMax-H3...
+=== COMFYUI LIVE! LAUNCHING PLAN A 362f RENDER (2026-12-24 12:28:45) ===
+[colab_bridge] Adopted active Colab runtime 'dLHL082gEdUQZJXB6N5YOHt2f2Dj5-tSqcaZrqp96T8.' (G4, STANDARD) as session 'h3-studio'.
+Allocated Colab session 'h3-studio' (G4). Bootstrapping ComfyUI + MiniMax-H3...
+[colab_bridge] Transient WebSocket/proxy disconnect on bootstrap.py (attempt 1/6); refreshed proxy token & reconnecting in 5s...
+[colab_bridge] Transient WebSocket/proxy disconnect on bootstrap.py (attempt 2/6); refreshed proxy token & reconnecting in 10s...
+[colab_bridge] Transient WebSocket/proxy disconnect on bootstrap.py (attempt 3/6); refreshed proxy token & reconnecting in 15s...
+[colab_bridge] Transient WebSocket/proxy disconnect on bootstrap.py (attempt 4/6); refreshed proxy token & reconnecting in 20s...
+[colab_bridge] Transient WebSocket/proxy disconnect on bootstrap.py (attempt 5/6); refreshed proxy token & reconnecting in 30s...
+[colab_bridge] Transient WebSocket/proxy disconnect on bootstrap.py (attempt 6/6); refreshed proxy token & reconnecting in 30s...
+╭───────────────────── Traceback (most recent call last) ──────────────────────╮
+│ /Users/quanxingxiao/workspace/cineforge/src/h3studio/cli.py:353 in render    │
+│                                                                              │
+│    350 │   │   return                                                        │
+│    351 │                                                                     │
+│    352 │   try:                                                              │
+│ ❱  353 │   │   final_mp4 = render_storyboard(                                │
+│    354 │   │   │   storyboard,                                               │
+│    355 │   │   │   shot_filter=shot_filter,                                  │
+│    356 │   │   │   skip_existing=skip_existing,                              │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/src/h3studio/pipeline.py:767 in      │
+│ render_storyboard                                                            │
+│                                                                              │
+│   764 │   │   │   │   console.print(                                         │
+│   765 │   │   │   │   │   f"[green]Allocated Colab session '{session_name}'  │
+│       ({colab_guard.allocated_gpu}). Bootstrapping ComfyUI +                 │
+│       MiniMax-H3...[/green]"                                                 │
+│   766 │   │   │   │   )                                                      │
+│ ❱ 767 │   │   │   │   boot_res = exec_python_file(session_name,              │
+│       bootstrap_path, timeout=3600)                                          │
+│   768 │   │   │   │   colab_state = _parse_bootstrap_state(boot_res.stdout)  │
+│   769 │   │   │   │   console.print(                                         │
+│   770 │   │   │   │   │   f"[green]Remote GPU ready:[/green]                 │
+│       {colab_state.get('gpu_name')} ({colab_state.get('vram_gb')} GB),       │
+│       quant={colab_state['effective_quant']}"                                │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/src/h3studio/colab_bridge.py:1009 in │
+│ exec_python_file                                                             │
+│                                                                              │
+│   1006 │   │   )                                                             │
+│   1007 │   │   time.sleep(delay)                                             │
+│   1008 │                                                                     │
+│ ❱ 1009 │   raise ColabCommandError(                                          │
+│   1010 │   │   f"colab exec failed ({script_path.name}, exit={last_rc}):\n"  │
+│   1011 │   │   f"STDOUT:\n{last_stdout}\nSTDERR:\n{last_stderr}"             │
+│   1012 │   )                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ColabCommandError: colab exec failed (bootstrap.py, exit=1):
+STDOUT:
+
+STDERR:
+╭───────────────────── Traceback (most recent call last) ──────────────────────╮
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/u │
+│ rllib3/connectionpool.py:761 in urlopen                                      │
+│                                                                              │
+│    758 │   │   │   # Is this a closed/new connection that requires CONNECT   │
+│        tunnelling?                                                           │
+│    759 │   │   │   if self.proxy is not None and http_tunnel_required and    │
+│        conn.is_closed:                                                       │
+│    760 │   │   │   │   try:                                                  │
+│ ❱  761 │   │   │   │   │   self._prepare_proxy(conn)                         │
+│    762 │   │   │   │   except (BaseSSLError, OSError, SocketTimeout) as e:   │
+│    763 │   │   │   │   │   self._raise_timeout(                              │
+│    764 │   │   │   │   │   │   err=e, url=self.proxy.url,                    │
+│        timeout_value=conn.timeout                                            │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/u │
+│ rllib3/connectionpool.py:1064 in _prepare_proxy                              │
+│                                                                              │
+│   1061 │   │   │   port=self.port,                                           │
+│   1062 │   │   │   headers=self.proxy_headers,                               │
+│   1063 │   │   )                                                             │
+│ ❱ 1064 │   │   conn.connect()                                                │
+│   1065 │                                                                     │
+│   1066 │   def _new_conn(self) -> BaseHTTPSConnection:                       │
+│   1067 │   │   """                                                           │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/u │
+│ rllib3/connection.py:904 in connect                                          │
+│                                                                              │
+│    901 │   │   │   │   wrapped_socket = self._connect_tls_proxy(self.host,   │
+│        sock)                                                                 │
+│    902 │   │   │   │   is_verified = self.proxy_is_verified is True          │
+│    903 │   │   │   else:                                                     │
+│ ❱  904 │   │   │   │   wrapped_socket, is_verified =                         │
+│        _ssl_wrap_socket_and_match_hostname(                                  │
+│    905 │   │   │   │   │   sock=sock,                                        │
+│    906 │   │   │   │   │   cert_reqs=self.cert_reqs,                         │
+│    907 │   │   │   │   │   ssl_version=self.ssl_version,                     │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/u │
+│ rllib3/connection.py:1106 in _ssl_wrap_socket_and_match_hostname             │
+│                                                                              │
+│   1103 │   │   if is_ipaddress(normalized):                                  │
+│   1104 │   │   │   server_hostname = normalized                              │
+│   1105 │                                                                     │
+│ ❱ 1106 │   ssl_sock = ssl_wrap_socket(                                       │
+│   1107 │   │   sock=sock,                                                    │
+│   1108 │   │   keyfile=key_file,                                             │
+│   1109 │   │   certfile=cert_file,                                           │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/u │
+│ rllib3/util/ssl_.py:437 in ssl_wrap_socket                                   │
+│                                                                              │
+│   434 │                                                                      │
+│   435 │   context.set_alpn_protocols(ALPN_PROTOCOLS)                         │
+│   436 │                                                                      │
+│ ❱ 437 │   ssl_sock = _ssl_wrap_socket_impl(sock, context, tls_in_tls,        │
+│       server_hostname)                                                       │
+│   438 │   return ssl_sock                                                    │
+│   439                                                                        │
+│   440                                                                        │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/u │
+│ rllib3/util/ssl_.py:481 in _ssl_wrap_socket_impl                             │
+│                                                                              │
+│   478 │   │   SSLTransport._validate_ssl_context_for_tls_in_tls(ssl_context) │
+│   479 │   │   return SSLTransport(sock, ssl_context, server_hostname)        │
+│   480 │                                                                      │
+│ ❱ 481 │   return ssl_context.wrap_socket(sock,                               │
+│       server_hostname=server_hostname)                                       │
+│   482                                                                        │
+│                                                                              │
+│ /Users/quanxingxiao/.local/share/uv/python/cpython-3.12.13-macos-aarch64-non │
+│ e/lib/python3.12/ssl.py:457 in wrap_socket                                   │
+│                                                                              │
+│    454 │   │   │   │   │   server_hostname=None, session=None):              │
+│    455 │   │   # SSLSocket class handles server_hostname encoding before it  │
+│        calls                                                                 │
+│    456 │   │   # ctx._wrap_socket()                                          │
+│ ❱  457 │   │   return self.sslsocket_class._create(                          │
+│    458 │   │   │   sock=sock,                                                │
+│    459 │   │   │   server_side=server_side,                                  │
+│    460 │   │   │   do_handshake_on_connect=do_handshake_on_connect,          │
+│                                                                              │
+│ /Users/quanxingxiao/.local/share/uv/python/cpython-3.12.13-macos-aarch64-non │
+│ e/lib/python3.12/ssl.py:1053 in _create                                      │
+│                                                                              │
+│   1050 │   │   │   │   │   if timeout == 0.0:                                │
+│   1051 │   │   │   │   │   │   # non-blocking                                │
+│   1052 │   │   │   │   │   │   raise ValueError("do_handshake_on_connect     │
+│        should not be specified for non-blocking sockets")                    │
+│ ❱ 1053 │   │   │   │   │   self.do_handshake()                               │
+│   1054 │   │   except:                                                       │
+│   1055 │   │   │   try:                                                      │
+│   1056 │   │   │   │   self.close()                                          │
+│                                                                              │
+│ /Users/quanxingxiao/.local/share/uv/python/cpython-3.12.13-macos-aarch64-non │
+│ e/lib/python3.12/ssl.py:1331 in do_handshake                                 │
+│                                                                              │
+│   1328 │   │   try:                                                          │
+│   1329 │   │   │   if timeout == 0.0 and block:                              │
+│   1330 │   │   │   │   self.settimeout(None)                                 │
+│ ❱ 1331 │   │   │   self._sslobj.do_handshake()                               │
+│   1332 │   │   finally:                                                      │
+│   1333 │   │   │   self.settimeout(timeout)                                  │
+│   1334                                                                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+TimeoutError: _ssl.c:993: The handshake operation timed out
+
+The above exception was the direct cause of the following exception:
+
+╭───────────────────── Traceback (most recent call last) ──────────────────────╮
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/r │
+│ equests/adapters.py:696 in send                                              │
+│                                                                              │
+│   693 │   │   │   resolved_timeout = TimeoutSauce(connect=timeout,           │
+│       read=timeout)                                                          │
+│   694 │   │                                                                  │
+│   695 │   │   try:                                                           │
+│ ❱ 696 │   │   │   resp = conn.urlopen(                                       │
+│   697 │   │   │   │   method=request.method,                                 │
+│   698 │   │   │   │   url=url,                                               │
+│   699 │   │   │   │   body=request.body,  # type: ignore[arg-type]  #        │
+│       urllib3 stubs don't accept Iterable[bytes | str]                       │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/u │
+│ rllib3/connectionpool.py:837 in urlopen                                      │
+│                                                                              │
+│    834 │   │   │   elif isinstance(new_e, (OSError, HTTPException)):         │
+│    835 │   │   │   │   new_e = ProtocolError("Connection aborted.", new_e)   │
+│    836 │   │   │                                                             │
+│ ❱  837 │   │   │   retries = retries.increment(                              │
+│    838 │   │   │   │   method, url, error=new_e, _pool=self,                 │
+│        _stacktrace=sys.exc_info()[2]                                         │
+│    839 │   │   │   )                                                         │
+│    840 │   │   │   retries.sleep()                                           │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/u │
+│ rllib3/util/retry.py:519 in increment                                        │
+│                                                                              │
+│   516 │   │   elif error and self._is_read_error(error):                     │
+│   517 │   │   │   # Read retry?                                              │
+│   518 │   │   │   if read is False or method is None or not                  │
+│       self._is_method_retryable(method):                                     │
+│ ❱ 519 │   │   │   │   raise reraise(type(error), error, _stacktrace)         │
+│   520 │   │   │   elif read is not None:                                     │
+│   521 │   │   │   │   read -= 1                                              │
+│   522                                                                        │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/u │
+│ rllib3/util/util.py:39 in reraise                                            │
+│                                                                              │
+│   36 │   try:                                                                │
+│   37 │   │   if value.__traceback__ is not tb:                               │
+│   38 │   │   │   raise value.with_traceback(tb)                              │
+│ ❱ 39 │   │   raise value                                                     │
+│   40 │   finally:                                                            │
+│   41 │   │   value = None  # type: ignore[assignment]                        │
+│   42 │   │   tb = None                                                       │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/u │
+│ rllib3/connectionpool.py:763 in urlopen                                      │
+│                                                                              │
+│    760 │   │   │   │   try:                                                  │
+│    761 │   │   │   │   │   self._prepare_proxy(conn)                         │
+│    762 │   │   │   │   except (BaseSSLError, OSError, SocketTimeout) as e:   │
+│ ❱  763 │   │   │   │   │   self._raise_timeout(                              │
+│    764 │   │   │   │   │   │   err=e, url=self.proxy.url,                    │
+│        timeout_value=conn.timeout                                            │
+│    765 │   │   │   │   │   )                                                 │
+│    766 │   │   │   │   │   raise                                             │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/u │
+│ rllib3/connectionpool.py:373 in _raise_timeout                               │
+│                                                                              │
+│    370 │   │   """Is the error actually a timeout? Will raise a ReadTimeout  │
+│        or pass"""                                                            │
+│    371 │   │                                                                 │
+│    372 │   │   if isinstance(err, SocketTimeout):                            │
+│ ❱  373 │   │   │   raise ReadTimeoutError(                                   │
+│    374 │   │   │   │   self, url, f"Read timed out. (read                    │
+│        timeout={timeout_value})"                                             │
+│    375 │   │   │   ) from err                                                │
+│    376                                                                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ReadTimeoutError: 
+HTTPSConnectionPool(host='8080-gpu-g4-s-asso1c1-tn1rp3z9vvuv-c.asia-south1.prod.
+r.colab.dev', port=443): Read timed out. (read timeout=10)
+
+During handling of the above exception, another exception occurred:
+
+╭───────────────────── Traceback (most recent call last) ──────────────────────╮
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/c │
+│ olab_cli/commands/execution.py:305 in exec_command                           │
+│                                                                              │
+│   302 │   │   │   )                                                          │
+│   303 │   │   │   state.prune_session(name)                                  │
+│   304 │   │   │   raise typer.Exit(1)                                        │
+│ ❱ 305 │   │   raise e                                                        │
+│   306 │                                                                      │
+│   307 │   try:                                                               │
+│   308 │   │   is_nb = file and file.endswith(".ipynb")                       │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/c │
+│ olab_cli/commands/execution.py:293 in exec_command                           │
+│                                                                              │
+│   290 │   │   on_session_started=on_sess_started,                            │
+│   291 │   )                                                                  │
+│   292 │   try:                                                               │
+│ ❱ 293 │   │   runtime.execute_code(                                          │
+│   294 │   │   │   "import os, warnings; "                                    │
+│   295 │   │   │   "warnings.filterwarnings('ignore', message='To exit:       │
+│       use'); "                                                               │
+│   296 │   │   │   "os.makedirs('/content', exist_ok=True);                   │
+│       os.chdir('/content')"                                                  │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/c │
+│ olab_cli/runtime.py:259 in execute_code                                      │
+│                                                                              │
+│   256 │   │   │   │   │   │   if idx < len(outputs):                         │
+│   257 │   │   │   │   │   │   │   output_hook(outputs[idx])                  │
+│   258 │   │   │                                                              │
+│ ❱ 259 │   │   │   reply = self._execute_streaming(code, wrapped_output_hook, │
+│       timeout)                                                               │
+│   260 │   │   │   reply_content = reply["content"] if reply else {"status":  │
+│       "error"}                                                               │
+│   261 │   │                                                                  │
+│   262 │   │   # If there's an error status but no error in outputs,          │
+│       synthesize one                                                         │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/c │
+│ olab_cli/runtime.py:298 in _execute_streaming                                │
+│                                                                              │
+│   295 │   │   """                                                            │
+│   296 │   │   if timeout is not None and timeout <= 0:                       │
+│   297 │   │   │   timeout = None                                             │
+│ ❱ 298 │   │   client = self.kernel_client._manager.client                    │
+│   299 │   │   msg_id = client.execute(code, allow_stdin=False)               │
+│   300 │   │                                                                  │
+│   301 │   │   def next_message(get_msg, waiting_for):                        │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/c │
+│ olab_cli/runtime.py:175 in kernel_client                                     │
+│                                                                              │
+│   172 │   │   │   │   │   │   )                                              │
+│   173 │   │   │   │   │   │   time.sleep(sleep_time)                         │
+│   174 │   │   │   │   │   else:                                              │
+│ ❱ 175 │   │   │   │   │   │   raise last_err                                 │
+│   176 │   │   │   │   except Exception as e:                                 │
+│   177 │   │   │   │   │   raise e                                            │
+│   178                                                                        │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/c │
+│ olab_cli/runtime.py:143 in kernel_client                                     │
+│                                                                              │
+│   140 │   │   │   │   │   # from automatically deleting the kernel when the  │
+│       client is closed or deleted.                                           │
+│   141 │   │   │   │   │   self._kernel_client._own_kernel = False            │
+│   142 │   │   │   │   │                                                      │
+│ ❱ 143 │   │   │   │   │   self._kernel_client.start()                        │
+│   144 │   │   │   │   │   self._apply_ws_hook()                              │
+│   145 │   │   │   │   │                                                      │
+│   146 │   │   │   │   │   # Capture IDs if we started fresh                  │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/j │
+│ upyter_kernel_client/client.py:414 in start                                  │
+│                                                                              │
+│   411 │   │   """                                                            │
+│   412 │   │   self.log.info("Starting the kernel client…")                   │
+│   413 │   │   if not self._manager.has_kernel:                               │
+│ ❱ 414 │   │   │   self._manager.start_kernel(name=name, path=path,           │
+│       timeout=timeout)                                                       │
+│   415 │   │                                                                  │
+│   416 │   │   self._manager.client.start_channels()                          │
+│   417                                                                        │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/j │
+│ upyter_kernel_client/manager.py:238 in start_kernel                          │
+│                                                                              │
+│   235 │   │   │   │   "A kernel is already started. Shutdown it before       │
+│       starting a new one."                                                   │
+│   236 │   │   │   )                                                          │
+│   237 │   │                                                                  │
+│ ❱ 238 │   │   response = fetch(                                              │
+│   239 │   │   │   f"{self.server_url}/api/kernels",                          │
+│   240 │   │   │   token=self.token,                                          │
+│   241 │   │   │   method="POST",                                             │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/j │
+│ upyter_kernel_client/manager.py:44 in fetch                                  │
+│                                                                              │
+│    41 │   │   headers["Authorization"] = f"Bearer {token}"                   │
+│    42 │   if "timeout" not in kwargs:                                        │
+│    43 │   │   kwargs["timeout"] = REQUEST_TIMEOUT                            │
+│ ❱  44 │   response = f(request, headers=headers, **kwargs)                   │
+│    45 │   response.raise_for_status()                                        │
+│    46 │   return response                                                    │
+│    47                                                                        │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/r │
+│ equests/api.py:134 in post                                                   │
+│                                                                              │
+│   131 │   :rtype: requests.Response                                          │
+│   132 │   """                                                                │
+│   133 │                                                                      │
+│ ❱ 134 │   return request("post", url, data=data, json=json, **kwargs)        │
+│   135                                                                        │
+│   136                                                                        │
+│   137 def put(                                                               │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/r │
+│ equests/api.py:71 in request                                                 │
+│                                                                              │
+│    68 │   # avoid leaving sockets open which can trigger a ResourceWarning   │
+│       in some                                                                │
+│    69 │   # cases, and look like a memory leak in others.                    │
+│    70 │   with sessions.Session() as session:                                │
+│ ❱  71 │   │   return session.request(method=method, url=url, **kwargs)       │
+│    72                                                                        │
+│    73                                                                        │
+│    74 def get(                                                               │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/r │
+│ equests/sessions.py:651 in request                                           │
+│                                                                              │
+│   648 │   │   │   "allow_redirects": allow_redirects,                        │
+│   649 │   │   }                                                              │
+│   650 │   │   send_kwargs.update(settings)                                   │
+│ ❱ 651 │   │   resp = self.send(prep, **send_kwargs)                          │
+│   652 │   │                                                                  │
+│   653 │   │   return resp                                                    │
+│   654                                                                        │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/r │
+│ equests/sessions.py:784 in send                                              │
+│                                                                              │
+│   781 │   │   start = preferred_clock()                                      │
+│   782 │   │                                                                  │
+│   783 │   │   # Send the request                                             │
+│ ❱ 784 │   │   r = adapter.send(request, **kwargs)                            │
+│   785 │   │                                                                  │
+│   786 │   │   # Total elapsed time of the request (approximately)            │
+│   787 │   │   elapsed = preferred_clock() - start                            │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/.venv/lib/python3.12/site-packages/r │
+│ equests/adapters.py:742 in send                                              │
+│                                                                              │
+│   739 │   │   │   │   # This branch is for urllib3 versions earlier than     │
+│       v1.22                                                                  │
+│   740 │   │   │   │   raise SSLError(e, request=request)                     │
+│   741 │   │   │   elif isinstance(e, ReadTimeoutError):                      │
+│ ❱ 742 │   │   │   │   raise ReadTimeout(e, request=request)                  │
+│   743 │   │   │   elif isinstance(e, _InvalidHeader):                        │
+│   744 │   │   │   │   raise InvalidHeader(e, request=request)                │
+│   745 │   │   │   else:                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ReadTimeout: 
+HTTPSConnectionPool(host='8080-gpu-g4-s-asso1c1-tn1rp3z9vvuv-c.asia-south1.prod.
+r.colab.dev', port=443): Read timed out. (read timeout=10)
+
+=== PLAN A FINAL RC=1 (2026-12-24 12:37:56) ===
+=== RETRYING PLAN A 362f ON LIVE READY COMFYUI (2026-12-24 12:45:15) ===
+[colab_bridge] Adopted active Colab runtime 'dLHL082gEdUQZJXB6N5YOHt2f2Dj5-tSqcaZrqp96T8.' (G4, STANDARD) as session 'h3-studio'.
+Allocated Colab session 'h3-studio' (G4). Bootstrapping ComfyUI + MiniMax-H3...
+Remote GPU ready: NVIDIA RTX PRO 6000 Blackwell Server Edition (95.0 GB), 
+quant=bf16
+Rendering shot_01_15s (ref2va) on Colab GPU...
+   Queued shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+   Still rendering shot_01_15s (30s elapsed)...
+   Still rendering shot_01_15s (60s elapsed)...
+   Still rendering shot_01_15s (90s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=90s
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(110s elapsed)
+   Still rendering shot_01_15s (140s elapsed)...
+   Still rendering shot_01_15s (170s elapsed)...
+   Still rendering shot_01_15s (200s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=200s
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(216s elapsed)
+   Still rendering shot_01_15s (246s elapsed)...
+   Still rendering shot_01_15s (276s elapsed)...
+   Still rendering shot_01_15s (306s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=306s
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(323s elapsed)
+   Still rendering shot_01_15s (353s elapsed)...
+   Still rendering shot_01_15s (383s elapsed)...
+   Still rendering shot_01_15s (413s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=413s
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(435s elapsed)
+   Still rendering shot_01_15s (465s elapsed)...
+   Still rendering shot_01_15s (495s elapsed)...
+   Still rendering shot_01_15s (525s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=525s
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(544s elapsed)
+   Still rendering shot_01_15s (574s elapsed)...
+   Still rendering shot_01_15s (604s elapsed)...
+   Still rendering shot_01_15s (634s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=634s
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(652s elapsed)
+   Still rendering shot_01_15s (682s elapsed)...
+   Still rendering shot_01_15s (712s elapsed)...
+   Still rendering shot_01_15s (742s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=742s
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(762s elapsed)
+   Still rendering shot_01_15s (792s elapsed)...
+   Still rendering shot_01_15s (822s elapsed)...
+   Still rendering shot_01_15s (852s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=852s
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(869s elapsed)
+   Still rendering shot_01_15s (899s elapsed)...
+   Still rendering shot_01_15s (929s elapsed)...
+   Still rendering shot_01_15s (959s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=959s
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(976s elapsed)
+   Still rendering shot_01_15s (1006s elapsed)...
+   Still rendering shot_01_15s (1036s elapsed)...
+   Still rendering shot_01_15s (1066s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=1066s
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(1085s elapsed)
+   Still rendering shot_01_15s (1115s elapsed)...
+   Still rendering shot_01_15s (1145s elapsed)...
+   Still rendering shot_01_15s (1175s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=1175s
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(1191s elapsed)
+   Still rendering shot_01_15s (1221s elapsed)...
+   Still rendering shot_01_15s (1251s elapsed)...
+   Still rendering shot_01_15s (1281s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=1281s
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(1298s elapsed)
+   Still rendering shot_01_15s (1328s elapsed)...
+   Still rendering shot_01_15s (1358s elapsed)...
+   Still rendering shot_01_15s (1388s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=1388s
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(1406s elapsed)
+   Still rendering shot_01_15s (1436s elapsed)...
+   Still rendering shot_01_15s (1466s elapsed)...
+   Still rendering shot_01_15s (1496s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=1496s
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(1513s elapsed)
+   Still rendering shot_01_15s (1543s elapsed)...
+   Still rendering shot_01_15s (1573s elapsed)...
+   Still rendering shot_01_15s (1603s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=1603s
+[colab_bridge] Transient WebSocket/proxy disconnect on render_shot_01_15s.py (attempt 1/6); refreshed proxy token & reconnecting in 5s...
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(1846s elapsed)
+   Still rendering shot_01_15s (1876s elapsed)...
+   Still rendering shot_01_15s (1906s elapsed)...
+   Still rendering shot_01_15s (1936s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=1936s
+   Resuming active shot_01_15s -> prompt_id=3d63d636-3104-4323-92ff-4604e4f2c5c5
+(1953s elapsed)
+   Still rendering shot_01_15s (1983s elapsed)...
+   Still rendering shot_01_15s (2013s elapsed)...
+   Still rendering shot_01_15s (2043s elapsed)...
+  H3_RENDER_RUNNING=3d63d636-3104-4323-92ff-4604e4f2c5c5 elapsed=2043s
+Downloaded 
+/Users/quanxingxiao/workspace/cineforge/stories/king/renders/shot_01_15s.mp4 
+(take=take_001)
+Final video ready: 
+/Users/quanxingxiao/workspace/cineforge/stories/king/final/king_15s_oner_final.m
+p4
+Visual QC sheets generated in 
+/Users/quanxingxiao/workspace/cineforge/stories/king/review (0 auto flags). 
+Inspect with read_file before final delivery.
+Render complete: 
+/Users/quanxingxiao/workspace/cineforge/stories/king/final/king_15s_oner_final.m
+p4
+=== PLAN A FINAL RC=0 (2026-12-24 13:22:44) ===
