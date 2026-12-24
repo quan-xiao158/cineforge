@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from pathlib import Path
@@ -40,6 +41,7 @@ from h3studio.models import (
 )
 from h3studio.library import apply_ip_to_story
 from h3studio.remote_payloads import generate_bootstrap_script, generate_render_shot_script
+from h3studio.render_progress import RenderProgressTracker, derive_story_key
 from h3studio.review import inspect_storyboard_renders
 from h3studio.takes import record_shot_take, snapshot_existing_take_if_untracked
 from h3studio.volc_ark import (
@@ -51,6 +53,7 @@ from h3studio.volc_ark import (
 )
 
 console = Console()
+_H3_RUNNING_RE = re.compile(r"H3_RENDER_RUNNING=(\S+)(?:\s+elapsed=([\d.]+)s)?")
 
 
 def load_storyboard(storyboard_path: Path) -> tuple[Storyboard, Path]:
@@ -664,316 +667,424 @@ def render_storyboard(
     shot_results: dict[str, dict[str, Any]] = {}
     colab_guard: Optional[ColabSessionGuard] = None
     colab_state: Optional[dict[str, Any]] = None
+    resolved_sb_path = storyboard_path.resolve()
+    tracker = RenderProgressTracker(
+        story_dir,
+        sb.story_id,
+        story_key=derive_story_key(story_dir, resolved_sb_path),
+        storyboard_path=resolved_sb_path,
+        backend=backend_override or sb.backend,
+        gpu_requested=gpu if colab_shot_ids else None,
+        shot_ids=[s.id for _, s in selected_pairs],
+    )
+    active_shot_id: Optional[str] = None
 
     try:
-        for idx, shot in selected_pairs:
-            eff_backend = sb.effective_shot_backend(shot, backend_override=backend_override)
-            local_mp4 = renders_dir / f"{shot.id}.mp4"
+        try:
+            for idx, shot in selected_pairs:
+                active_shot_id = shot.id
+                shot_started_mono = time.monotonic()
+                eff_backend = sb.effective_shot_backend(shot, backend_override=backend_override)
+                local_mp4 = renders_dir / f"{shot.id}.mp4"
 
-            # Resolve chain_from_previous locally regardless of which backend rendered shot idx-1
-            chained_first_png: Optional[Path] = None
-            if shot.chain_from_previous and shot.mode in ("fl2va", "ref2va"):
-                prev_shot = sb.shots[idx - 1]
-                prev_mp4 = renders_dir / f"{prev_shot.id}.mp4"
-                if not prev_mp4.is_file():
-                    raise RuntimeError(
-                        f"Shot '{shot.id}' has chain_from_previous=True, but previous render is missing: {prev_mp4}"
+                # Resolve chain_from_previous locally regardless of which backend rendered shot idx-1
+                chained_first_png: Optional[Path] = None
+                if shot.chain_from_previous and shot.mode in ("fl2va", "ref2va"):
+                    prev_shot = sb.shots[idx - 1]
+                    prev_mp4 = renders_dir / f"{prev_shot.id}.mp4"
+                    if not prev_mp4.is_file():
+                        raise RuntimeError(
+                            f"Shot '{shot.id}' has chain_from_previous=True, but previous render is missing: {prev_mp4}"
+                        )
+                    chained_first_png = keyframes_dir / f"{shot.id}_chained_first.png"
+                    extract_frame(prev_mp4, chained_first_png, position="last")
+
+                if eff_backend == "volcengine":
+                    model_id, model_meta = resolve_volc_video_model(
+                        volc_model_override or shot.volc_model or sb.volc_model
                     )
-                chained_first_png = keyframes_dir / f"{shot.id}_chained_first.png"
-                extract_frame(prev_mp4, chained_first_png, position="last")
+                    eff_res = volc_resolution_override or shot.volc_resolution or sb.volc_resolution
+                    eff_audio = (
+                        shot.volc_generate_audio
+                        if shot.volc_generate_audio is not None
+                        else sb.volc_generate_audio
+                    )
+                    first_ref = str(chained_first_png) if chained_first_png else shot.first_frame
 
-            if eff_backend == "volcengine":
-                model_id, model_meta = resolve_volc_video_model(
-                    volc_model_override or shot.volc_model or sb.volc_model
-                )
-                eff_res = volc_resolution_override or shot.volc_resolution or sb.volc_resolution
-                eff_audio = (
-                    shot.volc_generate_audio
-                    if shot.volc_generate_audio is not None
-                    else sb.volc_generate_audio
-                )
-                first_ref = str(chained_first_png) if chained_first_png else shot.first_frame
+                    payload, notices = build_volc_task_payload(
+                        model_id=model_id,
+                        model_meta=model_meta,
+                        mode=shot.mode,
+                        prompt=shot.prompt,
+                        ratio=sb.aspect,
+                        resolution=eff_res,
+                        duration_sec=shot.duration_sec,
+                        story_dir=story_dir,
+                        first_frame=first_ref,
+                        last_frame=shot.last_frame,
+                        ref_images=shot.ref_images,
+                        ref_videos=shot.ref_videos,
+                        control_video=shot.control_video,
+                        seed=shot.seed,
+                        generate_audio=eff_audio,
+                        watermark=sb.volc_watermark,
+                        camera_fixed=shot.volc_camera_fixed,
+                        local_video_fallback=shot.volc_local_video_fallback,
+                        tos_cfg=tos_cfg,
+                    )
+                    for n in notices:
+                        console.print(f"[cyan]INFO [{shot.id}]:[/cyan] {n}")
+                    (build_dir / f"{shot.id}_volc_request.json").write_text(
+                        json.dumps(redact_payload_for_preview(payload), indent=2, ensure_ascii=False) + "\n",
+                        encoding="utf-8",
+                    )
 
-                payload, notices = build_volc_task_payload(
-                    model_id=model_id,
-                    model_meta=model_meta,
-                    mode=shot.mode,
-                    prompt=shot.prompt,
-                    ratio=sb.aspect,
-                    resolution=eff_res,
-                    duration_sec=shot.duration_sec,
-                    story_dir=story_dir,
-                    first_frame=first_ref,
-                    last_frame=shot.last_frame,
-                    ref_images=shot.ref_images,
-                    ref_videos=shot.ref_videos,
-                    control_video=shot.control_video,
-                    seed=shot.seed,
-                    generate_audio=eff_audio,
-                    watermark=sb.volc_watermark,
-                    camera_fixed=shot.volc_camera_fixed,
-                    local_video_fallback=shot.volc_local_video_fallback,
-                    tos_cfg=tos_cfg,
+                    console.print(
+                        f"[cyan]Submitting {shot.id} ({shot.mode}) to Volcengine Ark ({model_id}, {eff_res})...[/cyan]"
+                    )
+                    tracker.update_shot(
+                        shot.id,
+                        "rendering",
+                        backend="volcengine",
+                        phase="rendering",
+                        message=f"Rendering via Volcengine Ark ({model_id}, {eff_res})",
+                    )
+                    snapshot_existing_take_if_untracked(story_dir, sb.story_id, shot, local_mp4)
+                    volc_meta = submit_and_wait_volc_video_task(
+                        payload,
+                        local_mp4,
+                        last_frame_out=keyframes_dir / f"{shot.id}_last_frame.png",
+                    )
+                    volc_model_name = str(volc_meta.get("model") or model_id)
+                    take_rec = record_shot_take(
+                        story_dir,
+                        sb.story_id,
+                        shot,
+                        local_mp4,
+                        backend="volcengine",
+                        model=volc_model_name,
+                    )
+                    shot_results[shot.id] = {
+                        "backend": "volcengine",
+                        "model": volc_meta.get("model"),
+                        "task_id": volc_meta.get("task_id"),
+                        "usage": volc_meta.get("usage"),
+                        "take_id": take_rec.take_id,
+                    }
+                    tracker.update_shot(
+                        shot.id,
+                        "done",
+                        backend="volcengine",
+                        phase="done",
+                        elapsed_sec=time.monotonic() - shot_started_mono,
+                        prompt_id=str(volc_meta.get("task_id") or "") or None,
+                        take_id=take_rec.take_id,
+                        message=f"Completed (take={take_rec.take_id})",
+                    )
+                    console.print(
+                        f"[green]Downloaded {local_mp4} (take={take_rec.take_id}, task={volc_meta.get('task_id')})[/green]"
+                    )
+                    continue
+
+                # Lazy allocation of Colab GPU session only when first colab_h3 shot is reached
+                if colab_guard is None:
+                    tracker.set_phase("provisioning_gpu", f"Allocating Colab GPU ({gpu})...")
+                    colab_guard = ColabSessionGuard(
+                        session_name=session_name,
+                        gpu=gpu,
+                        high_mem=high_mem,
+                        auto_stop=auto_stop,
+                    )
+                    colab_guard.__enter__()
+                    console.print(
+                        f"[green]Allocated Colab session '{session_name}' ({colab_guard.allocated_gpu}). Bootstrapping ComfyUI + MiniMax-H3...[/green]"
+                    )
+                    tracker.set_phase(
+                        "bootstrapping",
+                        f"Bootstrapping ComfyUI + MiniMax-H3 on {colab_guard.allocated_gpu}",
+                    )
+                    boot_res = exec_python_file(session_name, bootstrap_path, timeout=3600)
+                    colab_state = _parse_bootstrap_state(boot_res.stdout)
+                    tracker.set_phase(
+                        "bootstrapping",
+                        f"Remote GPU ready: {colab_state.get('gpu_name')} ({colab_state.get('vram_gb')} GB), quant={colab_state['effective_quant']}",
+                        gpu_name=colab_state.get("gpu_name"),
+                        vram_gb=colab_state.get("vram_gb"),
+                        effective_quant=colab_state.get("effective_quant"),
+                    )
+                    console.print(
+                        f"[green]Remote GPU ready:[/green] {colab_state.get('gpu_name')} ({colab_state.get('vram_gb')} GB), quant={colab_state['effective_quant']}"
+                    )
+
+                assert colab_state is not None
+                effective_quant = colab_state["effective_quant"]
+                save_video_info = colab_state.get("save_video_info") or {}
+                object_info = {"SaveVideo": save_video_info} if save_video_info else None
+
+                remote_inputs: dict[str, Any] = {}
+                uploads: list[tuple[Path, str]] = []
+
+                if shot.control_video:
+                    local_ctrl = sb.resolve_asset_path(story_dir, shot.control_video)
+                    r_name = _remote_input_name(sb.story_id, shot.id, "ctrl", local_ctrl)
+                    uploads.append((local_ctrl, r_name))
+                    remote_inputs["control_video"] = r_name
+
+                if shot.mode == "fl2va":
+                    if chained_first_png is not None:
+                        r_name = _remote_input_name(sb.story_id, shot.id, "first", chained_first_png)
+                        uploads.append((chained_first_png, r_name))
+                        remote_inputs["first_frame"] = r_name
+                    elif shot.first_frame:
+                        local_first = sb.resolve_asset_path(story_dir, shot.first_frame)
+                        r_name = _remote_input_name(sb.story_id, shot.id, "first", local_first)
+                        uploads.append((local_first, r_name))
+                        remote_inputs["first_frame"] = r_name
+
+                    if shot.last_frame:
+                        local_last = sb.resolve_asset_path(story_dir, shot.last_frame)
+                        r_name = _remote_input_name(sb.story_id, shot.id, "last", local_last)
+                        uploads.append((local_last, r_name))
+                        remote_inputs["last_frame"] = r_name
+
+                runtime_sb, dialogue_ref_mp4 = _prepare_dialogue_runtime_shot(sb, story_dir, idx, build_dir)
+                if shot.mode == "ref2va":
+                    ref_names: list[str] = []
+                    for r_idx, ref in enumerate(shot.ref_images):
+                        local_ref = sb.resolve_asset_path(story_dir, ref)
+                        r_name = _remote_input_name(sb.story_id, shot.id, f"ref{r_idx}", local_ref)
+                        uploads.append((local_ref, r_name))
+                        ref_names.append(r_name)
+                    remote_inputs["ref_images"] = ref_names
+
+                    ref_vid_names: list[str] = []
+                    for v_idx, rv in enumerate(shot.ref_videos):
+                        local_rv = sb.resolve_asset_path(story_dir, rv)
+                        r_name = _remote_input_name(sb.story_id, shot.id, f"refvid{v_idx}", local_rv)
+                        uploads.append((local_rv, r_name))
+                        ref_vid_names.append(r_name)
+                    if dialogue_ref_mp4 is not None:
+                        r_name = _remote_input_name(
+                            sb.story_id,
+                            shot.id,
+                            f"dialogue{len(ref_vid_names)}",
+                            dialogue_ref_mp4,
+                        )
+                        uploads.append((dialogue_ref_mp4, r_name))
+                        ref_vid_names.append(r_name)
+                    remote_inputs["ref_videos"] = ref_vid_names
+
+                    guide_entries: list[dict[str, Any]] = []
+                    if chained_first_png is not None:
+                        r_name = _remote_input_name(sb.story_id, shot.id, "guide_chain", chained_first_png)
+                        uploads.append((chained_first_png, r_name))
+                        guide_entries.append({"image": r_name, "frame_idx": 0})
+                    for g_idx, g in enumerate(shot.guides):
+                        local_g = sb.resolve_asset_path(story_dir, g.image)
+                        r_name = _remote_input_name(sb.story_id, shot.id, f"guide{g_idx}", local_g)
+                        uploads.append((local_g, r_name))
+                        guide_entries.append({"image": r_name, "frame_idx": g.frame_idx})
+                    remote_inputs["guides"] = guide_entries
+
+                tracker.update_shot(
+                    shot.id,
+                    "uploading",
+                    backend="colab_h3",
+                    phase="uploading",
+                    message=f"Uploading {len(uploads)} input file(s) to ComfyUI",
                 )
-                for n in notices:
-                    console.print(f"[cyan]INFO [{shot.id}]:[/cyan] {n}")
-                (build_dir / f"{shot.id}_volc_request.json").write_text(
-                    json.dumps(redact_payload_for_preview(payload), indent=2, ensure_ascii=False) + "\n",
+                for local_p, remote_name in uploads:
+                    upload_file(session_name, local_p, f"/content/ComfyUI/input/{remote_name}")
+
+                prompt_graph = build_shot_comfy_prompt(
+                    runtime_sb,
+                    idx,
+                    quant=effective_quant,
+                    remote_inputs=remote_inputs,
+                    turbo_override=turbo_override,
+                    object_info=object_info,
+                )
+                (build_dir / f"{shot.id}_prompt.json").write_text(
+                    json.dumps(prompt_graph, indent=2, ensure_ascii=False) + "\n",
+                    encoding="utf-8",
+                )
+                render_script = build_dir / f"render_{shot.id}.py"
+                attempt_id = uuid.uuid4().hex[:12]
+                render_script.write_text(
+                    generate_render_shot_script(
+                        shot.id,
+                        prompt_graph,
+                        attempt_id=attempt_id,
+                        poll_window_sec=90,
+                    ),
                     encoding="utf-8",
                 )
 
-                console.print(
-                    f"[cyan]Submitting {shot.id} ({shot.mode}) to Volcengine Ark ({model_id}, {eff_res})...[/cyan]"
+                console.print(f"[cyan]Rendering {shot.id} ({shot.mode}) on Colab GPU...[/cyan]")
+                tracker.update_shot(
+                    shot.id,
+                    "rendering",
+                    backend="colab_h3",
+                    phase="rendering",
+                    message=f"Rendering {shot.id} ({shot.mode}) on Colab GPU",
+                )
+                comfy_restarts = 0
+                last_prompt_id: Optional[str] = None
+                while True:
+                    try:
+                        exec_res = exec_python_file(session_name, render_script, timeout=300)
+                    except ColabCommandError as exc:
+                        if "H3_COMFY_DEAD" in str(exc) and comfy_restarts < 1:
+                            comfy_restarts += 1
+                            console.print(
+                                f"[yellow]ComfyUI process restarted during {shot.id}; re-bootstrapping once...[/yellow]"
+                            )
+                            tracker.add_event(
+                                "ComfyUI process restarted; re-bootstrapping once",
+                                level="warn",
+                                shot_id=shot.id,
+                            )
+                            boot_res = exec_python_file(session_name, bootstrap_path, timeout=1800)
+                            colab_state = _parse_bootstrap_state(boot_res.stdout)
+                            attempt_id = uuid.uuid4().hex[:12]
+                            render_script.write_text(
+                                generate_render_shot_script(
+                                    shot.id,
+                                    prompt_graph,
+                                    attempt_id=attempt_id,
+                                    poll_window_sec=90,
+                                ),
+                                encoding="utf-8",
+                            )
+                            continue
+                        raise
+
+                    if "H3_RENDER_DONE=" in exec_res.stdout:
+                        break
+                    if "H3_RENDER_RUNNING=" in exec_res.stdout:
+                        for line in exec_res.stdout.splitlines():
+                            if line.startswith("[h3-render]") or line.startswith("H3_RENDER_RUNNING="):
+                                console.print(f"  [dim]{line}[/dim]")
+                            m_run = _H3_RUNNING_RE.search(line)
+                            if m_run:
+                                last_prompt_id = m_run.group(1)
+                                elapsed_val = (
+                                    float(m_run.group(2))
+                                    if m_run.group(2)
+                                    else (time.monotonic() - shot_started_mono)
+                                )
+                                tracker.update_shot(
+                                    shot.id,
+                                    "rendering",
+                                    backend="colab_h3",
+                                    phase="rendering",
+                                    elapsed_sec=elapsed_val,
+                                    prompt_id=last_prompt_id,
+                                    message=f"Rendering on GPU ({elapsed_val:.0f}s elapsed)",
+                                    log_event=False,
+                                )
+                        time.sleep(2)
+                        continue
+                    raise RuntimeError(
+                        f"Render script for {shot.id} exited without H3_RENDER_DONE marker:\n{exec_res.stdout}"
+                    )
+
+                tracker.update_shot(
+                    shot.id,
+                    "downloading",
+                    backend="colab_h3",
+                    phase="downloading",
+                    elapsed_sec=time.monotonic() - shot_started_mono,
+                    prompt_id=last_prompt_id,
+                    message="Downloading rendered MP4 from Colab",
                 )
                 snapshot_existing_take_if_untracked(story_dir, sb.story_id, shot, local_mp4)
-                volc_meta = submit_and_wait_volc_video_task(
-                    payload,
-                    local_mp4,
-                    last_frame_out=keyframes_dir / f"{shot.id}_last_frame.png",
-                )
-                volc_model_name = str(volc_meta.get("model") or model_id)
+                download_file(session_name, f"/content/h3_outputs/{shot.id}.mp4", local_mp4)
+                h3_model_name = f"MiniMax-H3 ({effective_quant})"
                 take_rec = record_shot_take(
                     story_dir,
                     sb.story_id,
                     shot,
                     local_mp4,
-                    backend="volcengine",
-                    model=volc_model_name,
+                    backend="colab_h3",
+                    model=h3_model_name,
                 )
                 shot_results[shot.id] = {
-                    "backend": "volcengine",
-                    "model": volc_meta.get("model"),
-                    "task_id": volc_meta.get("task_id"),
-                    "usage": volc_meta.get("usage"),
+                    "backend": "colab_h3",
+                    "model": h3_model_name,
+                    "gpu": colab_state.get("gpu_name"),
                     "take_id": take_rec.take_id,
                 }
-                console.print(
-                    f"[green]Downloaded {local_mp4} (take={take_rec.take_id}, task={volc_meta.get('task_id')})[/green]"
-                )
-                continue
-
-            # Lazy allocation of Colab GPU session only when first colab_h3 shot is reached
-            if colab_guard is None:
-                colab_guard = ColabSessionGuard(
-                    session_name=session_name,
-                    gpu=gpu,
-                    high_mem=high_mem,
-                    auto_stop=auto_stop,
-                )
-                colab_guard.__enter__()
-                console.print(
-                    f"[green]Allocated Colab session '{session_name}' ({colab_guard.allocated_gpu}). Bootstrapping ComfyUI + MiniMax-H3...[/green]"
-                )
-                boot_res = exec_python_file(session_name, bootstrap_path, timeout=3600)
-                colab_state = _parse_bootstrap_state(boot_res.stdout)
-                console.print(
-                    f"[green]Remote GPU ready:[/green] {colab_state.get('gpu_name')} ({colab_state.get('vram_gb')} GB), quant={colab_state['effective_quant']}"
-                )
-
-            assert colab_state is not None
-            effective_quant = colab_state["effective_quant"]
-            save_video_info = colab_state.get("save_video_info") or {}
-            object_info = {"SaveVideo": save_video_info} if save_video_info else None
-
-            remote_inputs: dict[str, Any] = {}
-            uploads: list[tuple[Path, str]] = []
-
-            if shot.control_video:
-                local_ctrl = sb.resolve_asset_path(story_dir, shot.control_video)
-                r_name = _remote_input_name(sb.story_id, shot.id, "ctrl", local_ctrl)
-                uploads.append((local_ctrl, r_name))
-                remote_inputs["control_video"] = r_name
-
-            if shot.mode == "fl2va":
-                if chained_first_png is not None:
-                    r_name = _remote_input_name(sb.story_id, shot.id, "first", chained_first_png)
-                    uploads.append((chained_first_png, r_name))
-                    remote_inputs["first_frame"] = r_name
-                elif shot.first_frame:
-                    local_first = sb.resolve_asset_path(story_dir, shot.first_frame)
-                    r_name = _remote_input_name(sb.story_id, shot.id, "first", local_first)
-                    uploads.append((local_first, r_name))
-                    remote_inputs["first_frame"] = r_name
-
-                if shot.last_frame:
-                    local_last = sb.resolve_asset_path(story_dir, shot.last_frame)
-                    r_name = _remote_input_name(sb.story_id, shot.id, "last", local_last)
-                    uploads.append((local_last, r_name))
-                    remote_inputs["last_frame"] = r_name
-
-            runtime_sb, dialogue_ref_mp4 = _prepare_dialogue_runtime_shot(sb, story_dir, idx, build_dir)
-            if shot.mode == "ref2va":
-                ref_names: list[str] = []
-                for r_idx, ref in enumerate(shot.ref_images):
-                    local_ref = sb.resolve_asset_path(story_dir, ref)
-                    r_name = _remote_input_name(sb.story_id, shot.id, f"ref{r_idx}", local_ref)
-                    uploads.append((local_ref, r_name))
-                    ref_names.append(r_name)
-                remote_inputs["ref_images"] = ref_names
-
-                ref_vid_names: list[str] = []
-                for v_idx, rv in enumerate(shot.ref_videos):
-                    local_rv = sb.resolve_asset_path(story_dir, rv)
-                    r_name = _remote_input_name(sb.story_id, shot.id, f"refvid{v_idx}", local_rv)
-                    uploads.append((local_rv, r_name))
-                    ref_vid_names.append(r_name)
-                if dialogue_ref_mp4 is not None:
-                    r_name = _remote_input_name(
-                        sb.story_id,
-                        shot.id,
-                        f"dialogue{len(ref_vid_names)}",
-                        dialogue_ref_mp4,
-                    )
-                    uploads.append((dialogue_ref_mp4, r_name))
-                    ref_vid_names.append(r_name)
-                remote_inputs["ref_videos"] = ref_vid_names
-
-                guide_entries: list[dict[str, Any]] = []
-                if chained_first_png is not None:
-                    r_name = _remote_input_name(sb.story_id, shot.id, "guide_chain", chained_first_png)
-                    uploads.append((chained_first_png, r_name))
-                    guide_entries.append({"image": r_name, "frame_idx": 0})
-                for g_idx, g in enumerate(shot.guides):
-                    local_g = sb.resolve_asset_path(story_dir, g.image)
-                    r_name = _remote_input_name(sb.story_id, shot.id, f"guide{g_idx}", local_g)
-                    uploads.append((local_g, r_name))
-                    guide_entries.append({"image": r_name, "frame_idx": g.frame_idx})
-                remote_inputs["guides"] = guide_entries
-
-            for local_p, remote_name in uploads:
-                upload_file(session_name, local_p, f"/content/ComfyUI/input/{remote_name}")
-
-            prompt_graph = build_shot_comfy_prompt(
-                runtime_sb,
-                idx,
-                quant=effective_quant,
-                remote_inputs=remote_inputs,
-                turbo_override=turbo_override,
-                object_info=object_info,
-            )
-            (build_dir / f"{shot.id}_prompt.json").write_text(
-                json.dumps(prompt_graph, indent=2, ensure_ascii=False) + "\n",
-                encoding="utf-8",
-            )
-            render_script = build_dir / f"render_{shot.id}.py"
-            attempt_id = uuid.uuid4().hex[:12]
-            render_script.write_text(
-                generate_render_shot_script(
+                tracker.update_shot(
                     shot.id,
-                    prompt_graph,
-                    attempt_id=attempt_id,
-                    poll_window_sec=90,
-                ),
-                encoding="utf-8",
-            )
-
-            console.print(f"[cyan]Rendering {shot.id} ({shot.mode}) on Colab GPU...[/cyan]")
-            comfy_restarts = 0
-            while True:
-                try:
-                    exec_res = exec_python_file(session_name, render_script, timeout=300)
-                except ColabCommandError as exc:
-                    if "H3_COMFY_DEAD" in str(exc) and comfy_restarts < 1:
-                        comfy_restarts += 1
-                        console.print(
-                            f"[yellow]ComfyUI process restarted during {shot.id}; re-bootstrapping once...[/yellow]"
-                        )
-                        boot_res = exec_python_file(session_name, bootstrap_path, timeout=1800)
-                        colab_state = _parse_bootstrap_state(boot_res.stdout)
-                        attempt_id = uuid.uuid4().hex[:12]
-                        render_script.write_text(
-                            generate_render_shot_script(
-                                shot.id,
-                                prompt_graph,
-                                attempt_id=attempt_id,
-                                poll_window_sec=90,
-                            ),
-                            encoding="utf-8",
-                        )
-                        continue
-                    raise
-
-                if "H3_RENDER_DONE=" in exec_res.stdout:
-                    break
-                if "H3_RENDER_RUNNING=" in exec_res.stdout:
-                    for line in exec_res.stdout.splitlines():
-                        if line.startswith("[h3-render]") or line.startswith("H3_RENDER_RUNNING="):
-                            console.print(f"  [dim]{line}[/dim]")
-                    time.sleep(2)
-                    continue
-                raise RuntimeError(
-                    f"Render script for {shot.id} exited without H3_RENDER_DONE marker:\n{exec_res.stdout}"
+                    "done",
+                    backend="colab_h3",
+                    phase="done",
+                    elapsed_sec=time.monotonic() - shot_started_mono,
+                    prompt_id=last_prompt_id,
+                    take_id=take_rec.take_id,
+                    message=f"Completed (take={take_rec.take_id})",
                 )
+                console.print(f"[green]Downloaded {local_mp4} (take={take_rec.take_id})[/green]")
+        finally:
+            if colab_guard is not None:
+                colab_guard.__exit__(None, None, None)
 
-            snapshot_existing_take_if_untracked(story_dir, sb.story_id, shot, local_mp4)
-            download_file(session_name, f"/content/h3_outputs/{shot.id}.mp4", local_mp4)
-            h3_model_name = f"MiniMax-H3 ({effective_quant})"
-            take_rec = record_shot_take(
-                story_dir,
-                sb.story_id,
-                shot,
-                local_mp4,
-                backend="colab_h3",
-                model=h3_model_name,
-            )
-            shot_results[shot.id] = {
-                "backend": "colab_h3",
-                "model": h3_model_name,
-                "gpu": colab_state.get("gpu_name"),
-                "take_id": take_rec.take_id,
-            }
-            console.print(f"[green]Downloaded {local_mp4} (take={take_rec.take_id})[/green]")
-    finally:
-        if colab_guard is not None:
-            colab_guard.__exit__(None, None, None)
+        active_shot_id = None
+        shot_mp4s = [renders_dir / f"{s.id}.mp4" for s in sb.shots if (renders_dir / f"{s.id}.mp4").is_file()]
+        if not shot_mp4s:
+            raise RuntimeError("No rendered shot MP4 files found to stitch.")
 
-    shot_mp4s = [renders_dir / f"{s.id}.mp4" for s in sb.shots if (renders_dir / f"{s.id}.mp4").is_file()]
-    if not shot_mp4s:
-        raise RuntimeError("No rendered shot MP4 files found to stitch.")
+        tracker.set_phase("stitching", f"Stitching {len(shot_mp4s)} rendered shot(s)...")
+        w, h = sb.resolved_dimensions()
+        final_mp4 = final_dir / f"{sb.story_id}_final.mp4"
+        stitch_videos(shot_mp4s, final_mp4, width=w, height=h, fps=sb.fps)
 
-    w, h = sb.resolved_dimensions()
-    final_mp4 = final_dir / f"{sb.story_id}_final.mp4"
-    stitch_videos(shot_mp4s, final_mp4, width=w, height=h, fps=sb.fps)
+        tracker.set_phase("inspecting", "Generating visual QC contact & seam sheets...")
+        review_report = inspect_storyboard_renders(
+            storyboard_path,
+            shot_filter=shot_filter,
+            backend_override=backend_override,
+            volc_model_override=volc_model_override,
+        )
+        review_by_shot = {item["shot_id"]: item for item in review_report.get("shots", [])}
 
-    review_report = inspect_storyboard_renders(
-        storyboard_path,
-        shot_filter=shot_filter,
-        backend_override=backend_override,
-        volc_model_override=volc_model_override,
-    )
-    review_by_shot = {item["shot_id"]: item for item in review_report.get("shots", [])}
+        manifest = {
+            "story_id": sb.story_id,
+            "title": sb.title,
+            "final_video": str(final_mp4),
+            "final_probe": probe_media(final_mp4),
+            "review_report": review_report.get("report_path"),
+            "review_flagged_count": review_report.get("flagged_count", 0),
+            "shots": [
+                {
+                    "id": s.id,
+                    "mode": s.mode,
+                    "render_file": str(renders_dir / f"{s.id}.mp4"),
+                    "rendered": (renders_dir / f"{s.id}.mp4").is_file(),
+                    **(
+                        {
+                            "sha256": review_by_shot[s.id].get("sha256"),
+                            "contact_sheet": review_by_shot[s.id].get("contact_sheet"),
+                            "auto_flags": review_by_shot[s.id].get("auto_flags", []),
+                        }
+                        if s.id in review_by_shot
+                        else {}
+                    ),
+                    **(shot_results.get(s.id) or {}),
+                }
+                for s in sb.shots
+            ],
+        }
+        (final_dir / "render_manifest.json").write_text(
+            json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        tracker.complete(f"Final video ready: {final_mp4.name}")
+    except Exception as exc:
+        tracker.fail(str(exc), shot_id=active_shot_id)
+        raise
 
-    manifest = {
-        "story_id": sb.story_id,
-        "title": sb.title,
-        "final_video": str(final_mp4),
-        "final_probe": probe_media(final_mp4),
-        "review_report": review_report.get("report_path"),
-        "review_flagged_count": review_report.get("flagged_count", 0),
-        "shots": [
-            {
-                "id": s.id,
-                "mode": s.mode,
-                "render_file": str(renders_dir / f"{s.id}.mp4"),
-                "rendered": (renders_dir / f"{s.id}.mp4").is_file(),
-                **(
-                    {
-                        "sha256": review_by_shot[s.id].get("sha256"),
-                        "contact_sheet": review_by_shot[s.id].get("contact_sheet"),
-                        "auto_flags": review_by_shot[s.id].get("auto_flags", []),
-                    }
-                    if s.id in review_by_shot
-                    else {}
-                ),
-                **(shot_results.get(s.id) or {}),
-            }
-            for s in sb.shots
-        ],
-    }
-    (final_dir / "render_manifest.json").write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
     console.print(f"[bold green]Final video ready:[/bold green] {final_mp4}")
     flagged_n = review_report.get("flagged_count", 0)
     review_dir = story_dir / "review"

@@ -1,0 +1,15 @@
+.git
+.venv
+web/node_modules
+web/dist
+stories
+swaps
+models
+douyin_pipeline
+__pycache__
+*.py[cod]
+.pytest_cache
+.env
+.env.*
+.DS_Store
+.openidea
