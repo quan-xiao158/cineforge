@@ -6,8 +6,11 @@ import json
 import os
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlsplit
 
 DEFAULT_ARK_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
+DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+DEFAULT_GEMINI_IMAGE_MODEL = "nano-banana-3"
 COLAB_CLI_SETTINGS_PATH = Path("~/.config/colab-cli/settings.json").expanduser()
 
 
@@ -17,14 +20,45 @@ def _strip_quotes(val: str) -> str:
     return val
 
 
+def _resolve_main_git_worktree_root(repo_root: Path) -> Optional[Path]:
+    """Return the main repository root when repo_root is a linked git worktree."""
+    git_file = repo_root / ".git"
+    if not git_file.is_file():
+        return None
+    try:
+        first_line = git_file.read_text(encoding="utf-8").splitlines()[0].strip()
+        if not first_line.startswith("gitdir:"):
+            return None
+        raw_gitdir = first_line[len("gitdir:") :].strip()
+        gitdir = Path(raw_gitdir)
+        if not gitdir.is_absolute():
+            gitdir = (repo_root / gitdir).resolve()
+        commondir_file = gitdir / "commondir"
+        if not commondir_file.is_file():
+            return None
+        raw_common = commondir_file.read_text(encoding="utf-8").strip()
+        common_dir = Path(raw_common)
+        if not common_dir.is_absolute():
+            common_dir = (gitdir / common_dir).resolve()
+        return common_dir.parent
+    except (OSError, IndexError):
+        return None
+
+
 def load_dotenv_if_present(search_dir: Optional[Path] = None) -> Optional[Path]:
     """Load key=value pairs from .env without overriding already-set shell env vars."""
     candidates: list[Path] = []
     if search_dir is not None:
         candidates.append(search_dir / ".env")
+        main_for_search = _resolve_main_git_worktree_root(search_dir)
+        if main_for_search is not None:
+            candidates.append(main_for_search / ".env")
     candidates.append(Path.cwd() / ".env")
     repo_root = Path(__file__).resolve().parent.parent.parent
     candidates.append(repo_root / ".env")
+    main_root = _resolve_main_git_worktree_root(repo_root)
+    if main_root is not None:
+        candidates.append(main_root / ".env")
 
     seen: set[Path] = set()
     for path in candidates:
@@ -73,6 +107,32 @@ def get_ark_base_url() -> str:
     """Return Volcengine Ark v3 base URL."""
     val = os.environ.get("ARK_BASE_URL", "").strip()
     return val.rstrip("/") if val else DEFAULT_ARK_BASE_URL
+
+
+def get_gemini_api_key() -> Optional[str]:
+    """Return Google AI Studio API key from GEMINI_API_KEY or GOOGLE_API_KEY."""
+    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        val = os.environ.get(name, "").strip()
+        if val:
+            return val
+    return None
+
+
+def get_gemini_base_url() -> str:
+    """Return Google AI Studio / Gemini API base URL (appending /v1beta only for bare hosts)."""
+    val = os.environ.get("GEMINI_BASE_URL", "").strip()
+    if not val:
+        return DEFAULT_GEMINI_BASE_URL
+    cleaned = val.rstrip("/")
+    if not urlsplit(cleaned).path:
+        return f"{cleaned}/v1beta"
+    return cleaned
+
+
+def get_gemini_image_model() -> str:
+    """Return default Gemini image model alias or ID from GEMINI_IMAGE_MODEL."""
+    val = os.environ.get("GEMINI_IMAGE_MODEL", "").strip()
+    return val or DEFAULT_GEMINI_IMAGE_MODEL
 
 
 def get_tos_config() -> Optional[dict[str, str]]:

@@ -4,14 +4,24 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import Any, Literal, Optional
 
 import requests
+from PIL import Image
+
+from h3studio.config import (
+    get_gemini_api_key,
+    get_gemini_base_url,
+    get_gemini_image_model,
+    load_dotenv_if_present,
+)
 
 
 def _resolve_tool(name: str, fallback: str) -> str:
@@ -417,49 +427,296 @@ def wrap_audio_to_ref_mp4(
     return output_mp4
 
 
+GEMINI_IMAGE_PRESETS: dict[str, dict[str, Any]] = {
+    "nano-banana-3": {
+        "model_id": "gemini-nano-banana-3",
+        "supports_image_size": True,
+        "supports_background": True,
+        "desc": "Nano Banana 3 旗舰生图/多图参考编辑（支持 1K/2K/4K/8K、多画幅、透明通道）",
+    },
+    "nano-banana-2.1": {
+        "model_id": "gemini-nano-banana-2.1",
+        "supports_image_size": True,
+        "supports_background": False,
+        "desc": "Nano Banana 2.1 高效生图与精准文字渲染（1K/2K/4K）",
+    },
+    "nano-banana-2-lite": {
+        "model_id": "gemini-3.1-flash-lite-image",
+        "supports_image_size": True,
+        "supports_background": False,
+        "desc": "Nano Banana 2 Lite 极速高性价比生图",
+    },
+    "gemini-2.5-flash-image": {
+        "model_id": "gemini-2.5-flash-image",
+        "supports_image_size": False,
+        "supports_background": False,
+        "desc": "Gemini 2.5 Flash Image 经典兼容模型",
+    },
+}
+
+GEMINI_VALID_IMAGE_SIZES = {"1K", "2K", "4K", "8K"}
+
+
+def resolve_gemini_image_model(name_or_id: Optional[str] = None) -> tuple[str, dict[str, Any]]:
+    """Resolve Gemini image model alias, exact preset model ID, env override, or custom raw ID."""
+    raw = (name_or_id or "").strip() or get_gemini_image_model()
+    if raw in GEMINI_IMAGE_PRESETS:
+        meta = dict(GEMINI_IMAGE_PRESETS[raw])
+        meta["alias"] = raw
+        meta["custom"] = False
+        return str(meta["model_id"]), meta
+    for alias, preset in GEMINI_IMAGE_PRESETS.items():
+        if raw == preset["model_id"]:
+            meta = dict(preset)
+            meta["alias"] = alias
+            meta["custom"] = False
+            return str(meta["model_id"]), meta
+    return raw, {
+        "alias": raw,
+        "model_id": raw,
+        "supports_image_size": True,
+        "supports_background": False,
+        "custom": True,
+        "desc": "Custom Google AI Studio / Gemini Image Model ID",
+    }
+
+
+def check_gemini_status(model: Optional[str] = None) -> dict[str, Any]:
+    """Verify GEMINI_API_KEY configuration and check model metadata reachability (no billable generation)."""
+    load_dotenv_if_present()
+    api_key = get_gemini_api_key()
+    base_url = get_gemini_base_url()
+    model_id, meta = resolve_gemini_image_model(model)
+    if not api_key:
+        return {
+            "authenticated": False,
+            "reason": "missing_gemini_api_key",
+            "base_url": base_url,
+            "model": model_id,
+            "model_alias": meta["alias"],
+        }
+
+    url = f"{base_url}/models/{model_id}"
+    try:
+        resp = requests.get(url, headers={"x-goog-api-key": api_key}, timeout=10)
+    except requests.RequestException as exc:
+        return {
+            "authenticated": False,
+            "reason": f"network_error: {exc}",
+            "base_url": base_url,
+            "model": model_id,
+            "model_alias": meta["alias"],
+        }
+
+    if resp.status_code != 200:
+        return {
+            "authenticated": False,
+            "reason": f"http_{resp.status_code}: {resp.text[:300]}",
+            "base_url": base_url,
+            "model": model_id,
+            "model_alias": meta["alias"],
+        }
+
+    return {
+        "authenticated": True,
+        "reason": "ok",
+        "base_url": base_url,
+        "model": model_id,
+        "model_alias": meta["alias"],
+    }
+
+
+def _detect_image_mime(path: Path) -> str:
+    suffix = path.suffix.lower()
+    if suffix == ".png":
+        return "image/png"
+    if suffix == ".webp":
+        return "image/webp"
+    if suffix in (".jpg", ".jpeg"):
+        return "image/jpeg"
+    try:
+        with Image.open(path) as img:
+            fmt = (img.format or "").upper()
+    except OSError:
+        return "image/png"
+    return {
+        "JPEG": "image/jpeg",
+        "JPG": "image/jpeg",
+        "WEBP": "image/webp",
+        "PNG": "image/png",
+    }.get(fmt, "image/png")
+
+
+def _encode_gemini_ref_image(
+    path: Path,
+    *,
+    max_dim: int = 2048,
+    compress_threshold_bytes: int = 512 * 1024,
+) -> tuple[str, str]:
+    """Encode a reference image as (mime_type, base64), compressing large images in memory."""
+    if not path.is_file():
+        raise FileNotFoundError(f"Reference image not found: {path}")
+    raw_size = path.stat().st_size
+    with Image.open(path) as img:
+        width, height = img.size
+        has_alpha = False
+        if img.mode in ("RGBA", "LA"):
+            has_alpha = img.getchannel("A").getextrema()[0] < 255
+        elif "transparency" in img.info:
+            has_alpha = img.convert("RGBA").getchannel("A").getextrema()[0] < 255
+
+        if raw_size <= compress_threshold_bytes and max(width, height) <= max_dim:
+            return _detect_image_mime(path), base64.b64encode(path.read_bytes()).decode("ascii")
+
+        work = img.copy() if max(width, height) > max_dim else img
+        if max(width, height) > max_dim:
+            work.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+
+        buf = io.BytesIO()
+        if has_alpha:
+            if work.mode not in ("RGBA", "LA"):
+                work = work.convert("RGBA")
+            work.save(buf, format="PNG", optimize=True)
+            return "image/png", base64.b64encode(buf.getvalue()).decode("ascii")
+
+        if work.mode != "RGB":
+            work = work.convert("RGB")
+        work.save(buf, format="JPEG", quality=92, optimize=True)
+        return "image/jpeg", base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _extract_gemini_image_b64(payloads: list[dict[str, Any]]) -> Optional[str]:
+    """Return the final non-thought inline image base64 payload (or last image as fallback)."""
+    final_img: Optional[str] = None
+    fallback_img: Optional[str] = None
+    for payload in payloads:
+        for cand in payload.get("candidates", []):
+            for part in cand.get("content", {}).get("parts", []):
+                inline = part.get("inlineData") or part.get("inline_data")
+                if inline and inline.get("data"):
+                    b64 = inline["data"]
+                    fallback_img = b64
+                    if not part.get("thought"):
+                        final_img = b64
+    return final_img or fallback_img
+
+
 def generate_keyframe_gemini(
     prompt: str,
     output_png: Path,
     ref_images: Optional[list[Path]] = None,
-    model: str = "gemini-2.5-flash-image",
+    model: Optional[str] = None,
+    *,
+    aspect_ratio: Optional[str] = None,
+    image_size: Optional[str] = None,
+    background: Optional[str] = None,
+    timeout_sec: int = 180,
+    max_attempts: int = 3,
 ) -> Path:
-    """Generate a keyframe image using Google Gemini API (requires GEMINI_API_KEY)."""
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    """Generate a keyframe image using Google AI Studio Gemini / Nano Banana API."""
+    load_dotenv_if_present()
+    api_key = get_gemini_api_key()
     if not api_key:
         raise RuntimeError(
-            "GEMINI_API_KEY environment variable is not set. "
-            "Set GEMINI_API_KEY, or ask Antigravity (agy) to use its built-in image-generator subagent."
+            "GEMINI_API_KEY is not set in environment or .env. "
+            "Add GEMINI_API_KEY=... to .env (see .env.example), or use --provider volcengine."
         )
+
+    base_url = get_gemini_base_url()
+    resolved_model, meta = resolve_gemini_image_model(model)
 
     parts: list[dict[str, Any]] = []
     for ref in ref_images or []:
-        if not ref.is_file():
-            raise FileNotFoundError(f"Reference image not found: {ref}")
-        mime = "image/png" if ref.suffix.lower() == ".png" else "image/jpeg"
-        b64 = base64.b64encode(ref.read_bytes()).decode("ascii")
+        mime, b64 = _encode_gemini_ref_image(ref)
         parts.append({"inlineData": {"mimeType": mime, "data": b64}})
     parts.append({"text": prompt})
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    generation_config: dict[str, Any] = {"responseModalities": ["IMAGE", "TEXT"]}
+    image_config: dict[str, str] = {}
+    if aspect_ratio and aspect_ratio.strip():
+        image_config["aspectRatio"] = aspect_ratio.strip()
+    if image_size and image_size.strip() and meta.get("supports_image_size", True):
+        normalized_size = image_size.strip().upper()
+        if normalized_size in GEMINI_VALID_IMAGE_SIZES:
+            image_config["imageSize"] = normalized_size
+    if background and background.strip() and meta.get("supports_background", False):
+        image_config["background"] = background.strip().lower()
+    if image_config:
+        generation_config["imageConfig"] = image_config
+
+    url = f"{base_url}/models/{resolved_model}:streamGenerateContent"
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": api_key,
+        "Connection": "close",
+    }
     payload = {
         "contents": [{"parts": parts}],
-        "generationConfig": {"responseModalities": ["IMAGE", "TEXT"]},
+        "generationConfig": generation_config,
     }
-    resp = requests.post(url, params={"key": api_key}, json=payload, timeout=120)
-    if resp.status_code != 200:
-        raise RuntimeError(f"Gemini image generation failed ({resp.status_code}): {resp.text}")
 
-    data = resp.json()
-    for cand in data.get("candidates", []):
-        for part in cand.get("content", {}).get("parts", []):
-            inline = part.get("inlineData") or part.get("inline_data")
-            if inline and inline.get("data"):
-                raw = base64.b64decode(inline["data"])
+    attempts = max(1, max_attempts)
+    backoffs = (2, 5)
+    for attempt in range(1, attempts + 1):
+        try:
+            with requests.post(
+                url,
+                params={"alt": "sse"},
+                headers=headers,
+                json=payload,
+                timeout=(30, timeout_sec),
+                stream=True,
+            ) as resp:
+                if resp.status_code in (429, 500, 502, 503, 504):
+                    body_preview = resp.text[:500]
+                    if attempt < attempts:
+                        time.sleep(backoffs[min(attempt - 1, len(backoffs) - 1)])
+                        continue
+                    raise RuntimeError(
+                        f"Gemini image generation failed ({resp.status_code}) for model '{resolved_model}': {body_preview}"
+                    )
+                if resp.status_code != 200:
+                    raise RuntimeError(
+                        f"Gemini image generation failed ({resp.status_code}) for model '{resolved_model}': {resp.text[:500]}"
+                    )
+
+                content_type = (resp.headers.get("Content-Type") or "").lower()
+                chunks: list[dict[str, Any]] = []
+                if "application/json" in content_type and "text/event-stream" not in content_type:
+                    body = resp.json()
+                    chunks = body if isinstance(body, list) else [body]
+                else:
+                    for raw_line in resp.iter_lines(decode_unicode=True):
+                        if not raw_line:
+                            continue
+                        line = raw_line.strip()
+                        if not line.startswith("data:"):
+                            continue
+                        data_str = line[5:].strip()
+                        if not data_str or data_str == "[DONE]":
+                            continue
+                        chunks.append(json.loads(data_str))
+
+                image_b64 = _extract_gemini_image_b64(chunks)
+                if not image_b64:
+                    raise RuntimeError(
+                        f"No image returned by Gemini API: {json.dumps(chunks[-1] if chunks else {})[:500]}"
+                    )
+                raw = base64.b64decode(image_b64)
                 output_png.parent.mkdir(parents=True, exist_ok=True)
-                output_png.write_bytes(raw)
+                with Image.open(io.BytesIO(raw)) as img:
+                    img.save(output_png, format="PNG")
                 return output_png
+        except requests.RequestException as exc:
+            if attempt < attempts:
+                time.sleep(backoffs[min(attempt - 1, len(backoffs) - 1)])
+                continue
+            raise RuntimeError(
+                f"Gemini image generation network/proxy error for model '{resolved_model}' "
+                f"after {attempts} attempts: {exc}"
+            ) from exc
 
-    raise RuntimeError(f"No image returned by Gemini API: {json.dumps(data)[:500]}")
+    raise RuntimeError(f"Gemini image generation failed for model '{resolved_model}'.")
 
 
 def generate_keyframe(
@@ -470,8 +727,10 @@ def generate_keyframe(
     provider: Literal["auto", "volcengine", "gemini"] = "auto",
     model: Optional[str] = None,
     size: str = "2K",
+    aspect_ratio: Optional[str] = None,
+    background: Optional[str] = None,
 ) -> Path:
-    """Unified keyframe generator supporting Volcengine Seedream and Gemini Image API."""
+    """Unified keyframe generator supporting Volcengine Seedream and Gemini / Nano Banana Image API."""
     from h3studio.config import get_ark_api_key
     from h3studio.volc_ark import generate_keyframe_volcengine
 
@@ -479,7 +738,7 @@ def generate_keyframe(
     if chosen == "auto":
         if get_ark_api_key():
             chosen = "volcengine"
-        elif os.environ.get("GEMINI_API_KEY", "").strip():
+        elif get_gemini_api_key():
             chosen = "gemini"
         else:
             raise RuntimeError(
@@ -499,5 +758,8 @@ def generate_keyframe(
         prompt,
         output_png,
         ref_images=ref_images,
-        model=model or "gemini-2.5-flash-image",
+        model=model,
+        aspect_ratio=aspect_ratio,
+        image_size=size,
+        background=background,
     )

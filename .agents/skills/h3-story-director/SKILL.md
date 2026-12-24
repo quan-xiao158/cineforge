@@ -32,8 +32,10 @@ You are the AI video director for `cineforge` (CineForge). Your job is to transl
      - Best for exact opening/closing frame control (`first_frame`, `last_frame`) or seamless shot-to-shot continuity.
      - Set `"chain_from_previous": true` (on Shot 2+) to automatically extract the previous shot's final frame and feed it as the current shot's `first_frame`!
      - If a shot needs a bespoke opening or closing keyframe that the user did not supply, either:
-       - Generate it via Antigravity's `image-generator` subagent (then save into `stories/<story_id>/keyframes/`), OR
-       - Run `uv run cineforge generate-keyframe --prompt "..." --out stories/<story_id>/keyframes/<name>.png [--ref ...]` (requires `GEMINI_API_KEY`).
+       - Generate it via Antigravity's `image-generator` subagent (then save into `stories/<story_id>/keyframes/`); allow **at most 2 failed attempts per image** (initial + 1 retry).
+       - If `image-generator` fails twice in a row (or when calling the API directly), stop retrying it and fall back to Google AI Studio **Nano Banana 3**:
+         1. Run `uv run cineforge gemini-status` first (if exit code is `2`, stop and ask the user to set `GEMINI_API_KEY` in `.env` or check network/proxy).
+         2. Run `uv run cineforge generate-keyframe --provider gemini --model nano-banana-3 --aspect 16:9 --size 2K --prompt "..." --out stories/<story_id>/keyframes/<name>.png [--ref ...]`.
    - **`t2va` (Text-to-Audio-Video)**:
      - Best for establishing shots, environmental cutaways, or transitions without image anchors.
 
