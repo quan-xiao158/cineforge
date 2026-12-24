@@ -1,0 +1,29 @@
+{
+  "story_id": "king_15s_oner",
+  "title": "The Coronation of Napoleon — Plan A 15s Unbroken One-Shot",
+  "final_video": "/Users/quanxingxiao/workspace/cineforge/stories/king/final/king_15s_oner_final.mp4",
+  "final_probe": {
+    "duration": 15.104,
+    "width": 1344,
+    "height": 768,
+    "nb_frames": 362,
+    "has_audio": true
+  },
+  "review_report": "/Users/quanxingxiao/workspace/cineforge/stories/king/review/review_report.json",
+  "review_flagged_count": 0,
+  "shots": [
+    {
+      "id": "shot_01_15s",
+      "mode": "ref2va",
+      "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/king/renders/shot_01_15s.mp4",
+      "rendered": true,
+      "sha256": "4c48593f776886e095492c29d1d62fc82f3464e8bcbde746ac0150a29c6bc9f2",
+      "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/king/review/shot_01_15s_contact.png",
+      "auto_flags": [],
+      "backend": "colab_h3",
+      "model": "MiniMax-H3 (bf16)",
+      "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+      "take_id": "take_001"
+    }
+  ]
+}

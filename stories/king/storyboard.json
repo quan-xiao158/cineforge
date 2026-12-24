@@ -1,0 +1,210 @@
+{
+  "story_id": "king",
+  "title": "The Coronation of Napoleon — Bullet-Time Cinema",
+  "aspect": "16:9",
+  "fps": 24,
+  "quant": "auto",
+  "turbo": false,
+  "backend": "colab_h3",
+  "cast": [
+    {
+      "id": "napoleon",
+      "name": "Emperor Napoleon Bonaparte",
+      "identity_anchor": "Standing Emperor in left-facing Roman profile atop the curved emerald sanctuary steps, short dark hair crowned with a golden laurel wreath, realistic skin pores and calm composed jaw, natural dark eyes with tiny pinpoint candlelit catchlights, arms raised holding an ornate 8-arched jeweled golden imperial crown suspended overhead.",
+      "wardrobe_lock": "Ivory silk tunic with intricate gold bullion sleeve embroidery, standing white lace collar, ceremonial hip sword, black-spotted white ermine capelet draped over a sweeping deep crimson velvet mantle richly embroidered with golden bees and acanthus scrollwork, white breeches, white stockings, and black buckled court shoes.",
+      "ref_images": [
+        "assets/characters/napoleon_josephine_heroes_ref.png",
+        "assets/scenes/coronation_live_action_master.png"
+      ],
+      "must_match_phrases": [
+        "Emperor Napoleon",
+        "golden laurel wreath",
+        "golden imperial crown",
+        "crimson velvet mantle"
+      ]
+    },
+    {
+      "id": "josephine",
+      "name": "Empress Joséphine",
+      "identity_anchor": "Kneeling Empress at the foot of the emerald sanctuary steps facing right toward Napoleon in regal profile, dark brown hair gathered into a high chignon adorned with a pearl-and-diamond tiara and pearl drop earrings, realistic skin texture, hands gracefully clasped in prayer with slender natural fingers.",
+      "wardrobe_lock": "High-waisted ivory silk Empire gown with puffed sleeves, delicate gold bodice embroidery, and standing pleated Medici lace ruff collar, trailed by a sweeping S-curved deep crimson velvet train embroidered with golden bees and bordered with wide black-spotted white ermine fur resting across tasseled royal-blue gold-embroidered velvet cushions.",
+      "ref_images": [
+        "assets/characters/napoleon_josephine_heroes_ref.png",
+        "assets/scenes/coronation_live_action_master.png"
+      ],
+      "must_match_phrases": [
+        "Empress Joséphine",
+        "kneeling",
+        "ivory Empire gown",
+        "crimson velvet train"
+      ]
+    }
+  ],
+  "locations": [
+    {
+      "id": "notre_dame_choir",
+      "name": "Notre-Dame de Paris Sanctuary Choir (December 2, 1804)",
+      "spatial_layout": "Grand neoclassical cathedral choir with deep teal-emerald carpeted floor, three broad curved emerald-green sanctuary steps leading right toward the gilded baroque High Altar bearing seven tall lit white beeswax candles and a sculpted crucifix, towering fluted neoclassical pilasters, far-left cream-and-gold starred papal crossed-keys tapestry beneath a crimson valance, parted emerald velvet curtains across twin arch bays framing Madame Mère in the emerald-draped Royal Tribune and two crowded upper spectator galleries backlit by tall diamond-lattice windows.",
+      "lighting_lock": "Live-action Kodak Vision3 500T 35mm cinematography in Stanley Kubrick candlelit chiaroscuro, warm beeswax candlelight and diagonal amber cathedral sunbeams balanced by cool diffused daylight through the tall diamond-lattice windows, fine natural film grain, delicate drifting golden dust motes, and faint pale incense wisps.",
+      "ref_images": [
+        "assets/scenes/coronation_live_action_master.png"
+      ],
+      "must_match_phrases": [
+        "emerald-green sanctuary steps",
+        "fluted neoclassical pilasters",
+        "parted emerald velvet curtains",
+        "high altar candles"
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "id": "shot_01",
+      "mode": "ref2va",
+      "duration_sec": 7.25,
+      "chain_from_previous": false,
+      "ref_images": [
+        "assets/scenes/coronation_live_action_master.png",
+        "assets/characters/napoleon_josephine_heroes_ref.png",
+        "keyframes/g000_opening_train.png",
+        "keyframes/g174_seam12_crown.png"
+      ],
+      "ref_image_size": "match",
+      "guides": [
+        {
+          "image": "keyframes/g000_opening_train.png",
+          "frame_idx": 0
+        },
+        {
+          "image": "keyframes/g174_seam12_crown.png",
+          "frame_idx": -1
+        }
+      ],
+      "blender_script": "blender/shot_01_scene.py",
+      "blender_depth_near": 0.8,
+      "blender_depth_far": 14.0,
+      "control_video": "previs/shot_01_depth.mp4",
+      "control_strength": 0.75,
+      "control_start_percent": 0.0,
+      "control_end_percent": 0.82,
+      "use_ref_video_audio": false,
+      "steps": 28,
+      "seed": 180401,
+      "characters": [
+        "napoleon",
+        "josephine"
+      ],
+      "location": "notre_dame_choir",
+      "continuity_note": "Part 1/4 of unbroken 29.75s (714 unique frames) live-action Kodak Vision3 500T bullet-time one-shot (g=0..174). Locked start guide g000_opening_train.png (frame_idx=0) -> locked end guide g174_seam12_crown.png (frame_idx=-1). Smooth C2 dolly 32mm->37.3mm, depth ControlNet 0.75 (0.0..0.82, range 0.8..14.0), steady cruise (~0.59 m/s) exiting into Shot 02.",
+      "prompt": "subject_definitions:\n<Subject 1> is Emperor Napoleon from <Picture 1> and <Picture 2>, wearing a golden laurel wreath over short dark hair, a standing white lace collar, ivory silk sleeves embroidered in gold bullion, a black-spotted white ermine capelet over a sweeping crimson velvet mantle embroidered with golden bees and acanthus scrollwork, and a hip sword, lifting an 8-arched ruby-emerald-and-pearl jeweled golden imperial crown with realistic five-fingered hands.\n<Subject 2> is Empress Joséphine from <Picture 1> and <Picture 2>, kneeling on a royal-blue gold-tasseled velvet cushion in a high-waisted ivory Empire gown with puffed sleeves, pleated Medici lace ruff collar, pearl-and-diamond tiara over a dark brown chignon, slender praying clasped hands, and a sweeping S-curved crimson velvet train edged in black-spotted white ermine fur.\n<Subject 3> is the Notre-Dame de Paris choir environment from <Picture 1>, featuring curved emerald-green sanctuary steps, towering fluted neoclassical pilasters, far-left cream-and-gold starred papal crossed-keys tapestry, parted emerald velvet curtains across twin arch bays framing Madame Mère in the emerald-draped Royal Tribune and packed upper diamond-lattice window galleries, and the baroque gilded High Altar bearing seven tall lit white beeswax high altar candles.\n<Subject 4> is the living historical congregation from <Picture 1>, comprising the white-gloved left foreground marshal carrying a golden orb on a crimson cushion, two ivory-gowned tiaraed ladies-in-waiting lifting the fur-trimmed train, the red-cassocked white-surpliced altar boy, the gold-brocade mitred Archbishop and bishops with croziers, scarlet cardinals, seated Pope Pius VII, plumed dark-navy marshals, Bonaparte family, and real human gallery spectators.\n<Picture 3> is the first frame of [Shot 1], establishing the low 32mm left foreground view across the white-gloved orb-bearer, train-lifting ladies-in-waiting, flowing fur-trimmed crimson train, kneeling Joséphine, clergy, and Napoleon atop the emerald steps.\n<Picture 4> is the final frame of [Shot 1], framing the heroic 37.3mm medium shot of Napoleon lifting the golden imperial crown high beside the mitred Archbishop, tall gilded processional cross, plumed marshals, Madame Mère in the Royal Tribune, and upper gallery spectators.\n\nsummary:\n[keyframe completion + reference generation] Segment 1 of an unbroken photorealistic live-action 35mm bullet-time one-shot inside <Subject 3>, anchored seamlessly from <Picture 3> at opening to <Picture 4> at close while preserving <Subject 1>, <Subject 2>, and <Subject 4> from <Picture 1> and <Picture 2>. A low camera glides smoothly rightward and upward from 32mm to 37.3mm across the fur-trimmed crimson velvet train toward the suspended crown, holding every human actor completely still.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact Roman facial likeness, golden laurel wreath, spotted white ermine capelet, crimson velvet mantle with golden bees, ivory gold-embroidered sleeves, and jeweled golden imperial crown from <Picture 1> and <Picture 2> stay consistent.\n<Subject 2> (appears in [Shot 1]): fully_preserved - exact kneeling posture, ivory Empire gown, Medici lace ruff, pearl-and-diamond tiara, praying clasped hands, royal-blue cushions, and S-curved crimson velvet train trimmed in spotted white ermine stay consistent.\n<Subject 3> (appears in [Shot 1]): fully_preserved - exact Notre-Dame emerald-green sanctuary steps, fluted neoclassical pilasters, parted emerald velvet curtains, Royal Tribune, lattice windows, and lit high altar candles remain faithful.\n<Subject 4> (appears in [Shot 1]): fully_preserved - exact orb-bearer, ladies-in-waiting, altar boy, mitred bishops, cardinals, Pope Pius VII, marshals, and real human gallery spectators remain faithful and completely motionless.\n<Picture 3> ([Shot 1] first frame): fully_preserved - opens seamlessly from the exact low 32mm composition, lighting, and costume textures.\n<Picture 4> ([Shot 1] last frame): fully_preserved - converges seamlessly onto the exact 37.3mm crown framing and steady rightward momentum for hand-off into the next segment.\n\ndetailed_description:\nThe target video is authentic live-action 35mm motion-picture photography shot on Kodak Vision3 500T film stock in Stanley Kubrick candlelit chiaroscuro, featuring natural human skin pores, plush woven crimson silk velvet, fluffy black-spotted white ermine fur, gleaming tarnished bullion embroidery, subtle optical grain, and volumetric beeswax candlelight.\n[Shot 1] The shot begins from <Picture 3> in a low 32mm foreground position on the left side of <Subject 3>, gliding continuously rightward and ascending smoothly while tightening imperceptibly to 37.3mm across 7.29 seconds. Every single human figure in <Subject 1>, <Subject 2>, and <Subject 4> remains completely motionless in sculptural bullet-time stillness, natural dark eyes holding tiny pinpoint candlelit catchlights, while translucent golden dust motes drift languidly through diagonal amber light shafts, delicate wisps of pale frankincense rise softly in slow motion, and the distant candle flames atop the high altar candles quiver faintly in warm cathedral air. Opening low past the white-gloved dark-navy marshal cradling a red velvet cushion and golden orb, the camera skims cleanly across the lifted white opera-gloved hands of the two tiaraed ladies-in-waiting and the plush folds of <Subject 2>'s crimson velvet train embroidered with golden bees and edged in thick spotted white ermine fur. Moving smoothly past <Subject 2> kneeling in her ivory Empire gown with pleated Medici lace ruff upon her tasseled royal-blue cushion beside a second royal-blue cushion on the emerald-green sanctuary steps, parallax sweeps smoothly past the red-cassocked white-surpliced altar boy holding the tall processional cross, the gold-brocade mitred Archbishop praying with clasped hands, flanking bishops with golden croziers, and scarlet-capped cardinals. Behind the left rank of dark-navy plumed marshals, towering fluted neoclassical pilasters and parted emerald velvet curtains open gracefully onto Madame Mère in white silk inside the emerald-draped Royal Tribune and packed rows of real spectators beneath sunlit diamond-lattice glass. By the final moment the smooth unbroken dolly arrives on <Picture 4>, framing <Subject 1> in crisp Roman profile wearing his golden laurel wreath, white ermine capelet, ivory gold-embroidered sleeves, and crimson velvet mantle as both raised hands suspend the 8-arched jeweled golden imperial crown cleanly above the sanctuary, sustaining fluid rightward velocity into the next segment.\n\noverall_soundscape:\nHushed monumental cathedral stillness fills the vaulted stone interior with deep quiet room tone, delicate distant warmth from beeswax altar candles, and an airy faint resonance lingering off tall limestone arches.\n\nnon_diegetic_music:\nN/A"
+    },
+    {
+      "id": "shot_02",
+      "mode": "ref2va",
+      "duration_sec": 7.25,
+      "chain_from_previous": true,
+      "ref_images": [
+        "assets/scenes/coronation_live_action_master.png",
+        "assets/characters/napoleon_josephine_heroes_ref.png",
+        "keyframes/g174_seam12_crown.png",
+        "keyframes/g348_seam23_sanctuary.png"
+      ],
+      "ref_image_size": "match",
+      "guides": [
+        {
+          "image": "keyframes/g348_seam23_sanctuary.png",
+          "frame_idx": -1
+        }
+      ],
+      "blender_script": "blender/shot_02_scene.py",
+      "blender_depth_near": 0.8,
+      "blender_depth_far": 14.0,
+      "control_video": "previs/shot_02_depth.mp4",
+      "control_strength": 0.85,
+      "control_start_percent": 0.0,
+      "control_end_percent": 0.88,
+      "use_ref_video_audio": false,
+      "steps": 28,
+      "seed": 180602,
+      "characters": [
+        "napoleon",
+        "josephine"
+      ],
+      "location": "notre_dame_choir",
+      "continuity_note": "Part 2/4 of unbroken 29.75s live-action Kodak Vision3 500T bullet-time one-shot (g=174..348). Chains directly from Shot 01's last rendered frame via chain_from_previous=true (frame_idx=0) matching g174_seam12_crown.png, and converges onto locked end guide g348_seam23_sanctuary.png (frame_idx=-1). Smooth C2 spiral 37.3mm->29.0mm sweeping around Napoleon into the R1/R2 wipe corridor (~0.58 m/s), depth ControlNet 0.85 (0.0..0.88, range 0.8..14.0).",
+      "prompt": "subject_definitions:\n<Subject 1> is Emperor Napoleon from <Picture 1> and <Picture 2>, wearing a golden laurel wreath over short dark hair, a standing white lace collar, ivory gold-embroidered sleeves, a black-spotted white ermine capelet over a sweeping crimson velvet mantle embroidered with golden bees, holding an 8-arched jeweled golden imperial crown overhead.\n<Subject 2> is Empress Joséphine from <Picture 1> and <Picture 2>, kneeling gracefully below the sanctuary steps in an ivory Empire gown with pleated Medici lace ruff, pearl-and-diamond tiara, praying clasped hands, and a crimson velvet train trimmed in spotted white ermine fur.\n<Subject 3> is the Notre-Dame de Paris choir environment from <Picture 1>, featuring curved emerald-green sanctuary steps, towering fluted neoclassical pilasters, far-left cream-and-gold starred papal crossed-keys tapestry beneath a crimson valance, parted emerald velvet curtains across twin arch bays framing Madame Mère in the Royal Tribune and crowded upper diamond-lattice window galleries, and the High Altar with seven tall lit high altar candles.\n<Subject 4> is the living frozen assembly from <Picture 1>, including seated Pope Pius VII raising his right hand in blessing on a gilded crimson-velvet chair, the tall gilded processional cross-bearer, mitred gold-brocade bishops holding golden croziers, scarlet-capped cardinals, white-surpliced chaplain and altar boy, plumed dark-navy French marshals carrying regalia cushions, Bonaparte sisters, foreground dark-hatted marshal silhouette, and real balcony spectators.\n<Picture 3> is the opening reference framing of [Shot 1], matching the chained frame from the end of the preceding segment showing Napoleon holding the crown beside the Archbishop and Royal Tribune.\n<Picture 4> is the final frame of [Shot 1], framing the 29.0mm over-the-shoulder right-side sanctuary view behind Napoleon's spotted ermine capelet and crimson velvet mantle toward the papal tapestry, plumed marshals, gilded cross, bishops, cardinals, and seated Pope Pius VII.\n\nsummary:\n[keyframe completion + reference generation] Segment 2 of the unbroken photorealistic live-action 35mm bullet-time one-shot inside <Subject 3>, continuing directly from the chained closing frame matching <Picture 3> and spiraling smoothly rightward to converge on <Picture 4>. Widening gracefully from 37.3mm to 29.0mm around <Subject 1> and the golden imperial crown held firmly in both of <Subject 1>'s hands, the lens reveals deep parallax across <Subject 4> and the starry papal tapestry while keeping every actor completely still.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact live-action likeness, golden laurel wreath, spotted white ermine capelet, ivory gold-embroidered sleeves, crimson velvet mantle with golden bees, and 8-arched jeweled crown from <Picture 1> and <Picture 2> stay consistent.\n<Subject 2> (appears in [Shot 1]): fully_preserved - exact live-action kneeling posture, ivory Empire gown, Medici lace ruff, pearl-and-diamond tiara, and fur-trimmed crimson velvet train stay consistent.\n<Subject 3> (appears in [Shot 1]): fully_preserved - exact emerald-green sanctuary steps, fluted neoclassical pilasters, parted emerald velvet curtains, papal tapestry, Royal Tribune, and tall lit high altar candles remain faithful.\n<Subject 4> (appears in [Shot 1]): fully_preserved - Pope Pius VII, bishops, cardinals, altar boy, chaplain, marshals, sisters, foreground silhouette, and packed balcony spectators remain faithful and completely motionless.\n<Picture 3> ([Shot 1] opening continuity reference): fully_preserved - maintains seamless pose, lighting, and costume continuity from the previous segment's final frame.\n<Picture 4> ([Shot 1] last frame): fully_preserved - converges smoothly onto the exact 29.0mm sanctuary composition and continuous sweep momentum for hand-off into the next segment.\n\ndetailed_description:\nThe target video is authentic live-action 35mm motion-picture photography shot on Kodak Vision3 500T film stock in Stanley Kubrick candlelit chiaroscuro, featuring natural human skin pores, woven crimson velvet nap, spotted white ermine fur, tarnished gold bullion embroidery, delicate film grain, and warm volumetric shafts.\n[Shot 1] Continuing seamlessly from the chained opening frame matching <Picture 3>, the camera sustains a fluid C2 spiraling glide rightward across the front of the crowning tableau and curves gracefully around <Subject 1>'s right flank across 7.29 seconds, easing gently wider from 37.3mm to 29.0mm. Every human actor in <Subject 1>, <Subject 2>, and <Subject 4> holds completely motionless in sculptural bullet-time stillness, natural dark eyes reflecting tiny pinpoint candlelit catchlights, while translucent golden dust motes drift slowly across amber shafts, whisper-thin ribbons of pale incense climb lazily behind the altar rail, and distant teardrop flames atop the high altar candles shimmer softly in warm cathedral air. Passing rightward past the emerald-green sanctuary steps, deep parallax reveals both of <Subject 1>'s raised five-fingered hands firmly gripping the lower golden band of the 8-arched jeweled imperial crown, fingertips and thumbs pressed solidly against the metal rim throughout every frame as the crown passes in front of the gold-brocade mitred Archbishop and tall gilded processional cross, while <Subject 1>'s golden laurel wreath, spotted white ermine capelet, and golden-bee crimson velvet mantle rotate smoothly across foreground depth. Behind him the parted emerald velvet curtains frame Madame Mère seated inside the Royal Tribune and crowded real spectators above under cool daylight from the arched lattice windows. Curving behind <Subject 1>'s shoulder, the stately cream-and-gold starred papal crossed-keys tapestry emerges majestically between towering fluted neoclassical pilasters above dense rows of plumed dark-navy French marshals cradling red velvet regalia cushions, the red-capped elderly cardinal, and the upturned face of kneeling <Subject 2> in her ivory Empire gown and pearl-and-diamond tiara beside a glimpse of her crimson velvet train. To the right, seated Pope Pius VII raises his right hand in silent blessing before standing mitred bishops with golden croziers and crimson cardinals. In the closing sweep past the dark-hatted foreground marshal silhouette and brass staff finial, the shot converges cleanly onto <Picture 4> with uninterrupted graceful momentum.\n\noverall_soundscape:\nHushed, monumental cathedral silence pervades the stone vault, carrying warm low resonant room tone, faint delicate crackle from tall beeswax candle flames, and an airy reverberant stillness lingering across limestone pilasters and velvet hangings.\n\nnon_diegetic_music:\nN/A"
+    },
+    {
+      "id": "shot_03",
+      "mode": "ref2va",
+      "duration_sec": 8.0,
+      "chain_from_previous": true,
+      "ref_images": [
+        "assets/scenes/coronation_live_action_master.png",
+        "assets/characters/napoleon_josephine_heroes_ref.png",
+        "keyframes/g348_seam23_sanctuary.png",
+        "keyframes/g539_seam34_altar_apex.png"
+      ],
+      "ref_image_size": "match",
+      "guides": [
+        {
+          "image": "keyframes/g539_seam34_altar_apex.png",
+          "frame_idx": -1
+        }
+      ],
+      "blender_script": "blender/shot_03_scene.py",
+      "blender_depth_near": 0.8,
+      "blender_depth_far": 14.0,
+      "control_video": "previs/shot_03_depth.mp4",
+      "control_strength": 0.75,
+      "control_start_percent": 0.0,
+      "control_end_percent": 0.82,
+      "use_ref_video_audio": false,
+      "steps": 28,
+      "seed": 180403,
+      "characters": [
+        "napoleon",
+        "josephine"
+      ],
+      "location": "notre_dame_choir",
+      "continuity_note": "Part 3/4 of unbroken 29.75s live-action Kodak Vision3 500T bullet-time one-shot (g=348..539). Chains directly from Shot 02's last rendered frame via chain_from_previous=true (frame_idx=0) matching g348_seam23_sanctuary.png, and converges onto locked end guide g539_seam34_altar_apex.png (frame_idx=-1). Smooth C2 crane ascent 29.0mm->21.9mm revealing all 7 lit beeswax altar candles (~0.56 m/s), depth ControlNet 0.75 (0.0..0.82, range 0.8..14.0).",
+      "prompt": "subject_definitions:\n<Subject 1> is Emperor Napoleon from <Picture 1> and <Picture 2>, wearing a golden laurel wreath over short dark hair, ivory gold-embroidered sleeves, a black-spotted white ermine capelet over a sweeping crimson velvet mantle embroidered with golden bees, holding an 8-arched jeweled golden imperial crown aloft.\n<Subject 2> is Empress Joséphine from <Picture 1> and <Picture 2>, kneeling gracefully in an ivory Empire gown with pleated Medici lace ruff, pearl-and-diamond tiara, praying clasped hands, and a sweeping S-curved crimson velvet train edged in spotted white ermine fur.\n<Subject 3> is the Notre-Dame de Paris choir environment from <Picture 1>, featuring curved emerald-green sanctuary steps, towering fluted neoclassical pilasters, the far-left cream-and-gold starred papal crossed-keys tapestry, parted emerald velvet curtains across twin arch bays revealing Madame Mère in the Royal Tribune and two crowded upper diamond-lattice window galleries, and the ornate baroque gilded bronze High Altar crowned by seven tall lit white beeswax high altar candles and a gilded crucifix.\n<Subject 4> is the living frozen assembly from <Picture 1>, encompassing seated Pope Pius VII in white-and-gold vestments, mitred gold-brocade bishops with croziers, scarlet-capped cardinals, far-right white-surpliced choir priests and scarlet-robed clerics holding lit tapers, the altar boy bearing the gilded cross, two tiaraed ladies-in-waiting lifting the train, Bonaparte sisters and red-coated young boy on the left wing, plumed dark-navy marshals, and packed balcony spectators.\n<Picture 3> is the opening reference framing of [Shot 1], matching the chained closing frame of the prior segment behind Napoleon's spotted ermine and crimson mantle toward the papal tapestry and Pope Pius VII.\n<Picture 4> is the final frame of [Shot 1], framing the soaring 21.9mm high-altitude cathedral crane apex overlooking all seven tall lit white beeswax altar candles, gilded crucifix, right choir with tapers, twin sunlit galleries, Royal Tribune, and entire frozen coronation below.\n\nsummary:\n[keyframe completion + reference generation] Segment 3 of the unbroken photorealistic live-action 35mm bullet-time one-shot inside <Subject 3>, continuing directly from the chained closing frame matching <Picture 3> and ascending cleanly in a broad cathedral crane arc to converge on <Picture 4>. Opening smoothly from 29.0mm to 21.9mm, the camera unveils all seven tall lit high altar candles, both crowded upper galleries, and the entire motionless assembly below.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact live-action likeness, golden laurel wreath, spotted white ermine capelet, ivory gold-embroidered sleeves, crimson velvet mantle with golden bees, and 8-arched jeweled crown from <Picture 1> and <Picture 2> stay consistent.\n<Subject 2> (appears in [Shot 1]): fully_preserved - exact live-action kneeling posture, ivory Empire gown, Medici lace ruff, pearl-and-diamond tiara, and S-curved spotted-ermine crimson velvet train stay consistent.\n<Subject 3> (appears in [Shot 1]): fully_preserved - exact emerald-green sanctuary steps, fluted neoclassical pilasters, parted emerald velvet curtains, papal tapestry, twin sunlit galleries, Royal Tribune, gilded crucifix, and all seven high altar candles remain faithful.\n<Subject 4> (appears in [Shot 1]): fully_preserved - exact Pope Pius VII, bishops, cardinals, right-edge taper-bearing choir priests, train-bearers, Bonaparte family, marshals, and balcony spectators remain faithful and completely motionless.\n<Picture 3> ([Shot 1] opening continuity reference): fully_preserved - preserves exact framing, lighting, and costume continuity from the previous segment's final frame.\n<Picture 4> ([Shot 1] last frame): fully_preserved - converges cleanly onto the exact 21.9mm lofty apex composition carrying fluid dome momentum into the finale segment.\n\ndetailed_description:\nThe target video is authentic live-action 35mm motion-picture photography shot on Kodak Vision3 500T film stock in Stanley Kubrick candlelit chiaroscuro, featuring natural human skin pores, plush crimson silk velvet, spotted white ermine fur, gleaming tarnished bronze and bullion embroidery, fine optical film grain, and expansive volumetric candlelight.\n[Shot 1] Resuming seamlessly from the chained opening frame matching <Picture 3> just clear of the foreground marshals, the camera launches into a soaring, silky-smooth C2 cathedral crane ascent curving upward and rightward over the full 8.00 seconds, opening gracefully from 29.0mm to an expansive 21.9mm perspective. Every human figure in <Subject 1>, <Subject 2>, and <Subject 4> stays frozen in solemn bullet-time stillness with natural dark eyes reflecting tiny pinpoint candlelit catchlights, while luminous golden dust motes drift gently through shafts of amber sunbeams pouring from upper left, delicate ribbons of pale frankincense ascend softly near the altar retable, and warm teardrop flames glow steadily atop the seven tall white beeswax high altar candles and slender choir tapers. As the unbroken boom climbs steadily higher and rightward, the silhouetted dark-velvet foreground marshals drop gracefully below while vertical parallax expands grandly over the curved emerald-green sanctuary steps, seated Pope Pius VII lifting his blessing hand, rows of gold-brocaded mitred bishops and scarlet cardinals, and the ornate baroque gilded bronze High Altar. Sweeping leftward across the expanding choir floor, the smooth S-curve of <Subject 2>'s crimson velvet train trimmed in spotted white ermine flows from her kneeling form in the ivory Empire gown straight into the raised hands of the two tiaraed ladies-in-waiting beside the Bonaparte sisters, red-coated young boy, and dense tiers of plumed marshals arrayed before the far-left cream-and-gold starred papal tapestry. Rising beside soaring fluted neoclassical pilasters and parted emerald velvet curtains, the shot arrives smoothly onto <Picture 4> high on the right side of the sanctuary vault, framing all seven blazing high altar candles and the sculpted gilded crucifix alongside the taper-bearing choir priests, Madame Mère inside the Royal Tribune, and both packed upper spectator galleries backlit by cool lattice-window daylight.\n\noverall_soundscape:\nSoaring vaulted stone cathedral acoustics envelop the scene with hushed airy room tone, gentle distant warmth from steady beeswax altar candles, and soft cavernous stillness resonating quietly across high limestone arches.\n\nnon_diegetic_music:\nN/A"
+    },
+    {
+      "id": "shot_04",
+      "mode": "ref2va",
+      "duration_sec": 7.25,
+      "chain_from_previous": true,
+      "ref_images": [
+        "assets/scenes/coronation_live_action_master.png",
+        "assets/characters/napoleon_josephine_heroes_ref.png",
+        "keyframes/g539_seam34_altar_apex.png",
+        "keyframes/g713_finale_wide.png"
+      ],
+      "ref_image_size": "match",
+      "guides": [
+        {
+          "image": "keyframes/g713_finale_wide.png",
+          "frame_idx": -1
+        }
+      ],
+      "blender_script": "blender/shot_04_scene.py",
+      "blender_depth_near": 0.8,
+      "blender_depth_far": 14.0,
+      "control_video": "previs/shot_04_depth.mp4",
+      "control_strength": 0.75,
+      "control_start_percent": 0.0,
+      "control_end_percent": 0.82,
+      "use_ref_video_audio": false,
+      "steps": 28,
+      "seed": 180404,
+      "characters": [
+        "napoleon",
+        "josephine"
+      ],
+      "location": "notre_dame_choir",
+      "continuity_note": "Part 4/4 (final) of unbroken 29.75s live-action Kodak Vision3 500T bullet-time one-shot (g=539..713). Chains directly from Shot 03's last rendered frame via chain_from_previous=true (frame_idx=0) matching g539_seam34_altar_apex.png, and converges onto locked finale guide g713_finale_wide.png (frame_idx=-1). Smooth C2 crane dome descent 21.9mm->26.5mm easing to rest over final 42f, depth ControlNet 0.75 (0.0..0.82, range 0.8..14.0).",
+      "prompt": "subject_definitions:\n<Subject 1> is Emperor Napoleon from <Picture 1> and <Picture 2>, standing atop the curved emerald sanctuary steps in left-facing Roman profile wearing a golden laurel wreath, ivory gold-embroidered sleeves, black-spotted white ermine capelet over a sweeping crimson velvet mantle embroidered with golden bees, holding an 8-arched jeweled golden imperial crown overhead.\n<Subject 2> is Empress Joséphine from <Picture 1> and <Picture 2>, kneeling gracefully below the steps in an ivory Empire gown with pleated Medici lace ruff and pearl-and-diamond tiara, hands pressed in prayer and a smooth S-curved crimson velvet train edged in spotted white ermine flowing leftward behind her.\n<Subject 3> is the entire Notre-Dame de Paris cathedral choir interior from <Picture 1>, with curved emerald-green sanctuary steps, soaring fluted neoclassical pilasters, tall arch bays framed by parted emerald velvet curtains, the far-left cream-and-gold starred papal crossed-keys tapestry beneath a crimson valance, the emerald-draped Royal Tribune and twin crowded upper spectator galleries backlit by bright diamond-lattice windows, and the baroque gilded bronze High Altar bearing tall lit white beeswax high altar candles and a crucifix.\n<Subject 4> is the full historical live-action assembly from <Picture 1>, including the dark-cloaked center-foreground marshal in bicorne and right-foreground white-plumed marshal, seated Pope Pius VII, mitred gold-brocade bishops with golden croziers, scarlet cardinals, the cross-bearing altar boy, two tiaraed ladies-in-waiting lifting the train, Bonaparte sisters in pastel gowns and red-coated young boy on the left wing, semicircular tiers of plumed French marshals, Madame Mère in luminous white silk, and real balcony spectators.\n<Picture 3> is the opening reference framing of [Shot 1], matching the chained lofty candlelit apex frame from the end of the preceding segment overlooking all seven altar candles and the full choir.\n<Picture 4> is the final frame of [Shot 1], depicting the monumental 26.5mm live-action wide finale uniting the foreground marshals, entire congregation, smooth velvet train, crowning pair, Pope Pius VII, High Altar candles, papal tapestry, and twin sunlit upper galleries.\n\nsummary:\n[keyframe completion + reference generation] Segment 4 (final) of the unbroken photorealistic live-action 35mm bullet-time one-shot inside <Subject 3>, continuing directly from the chained lofty apex frame matching <Picture 3> and gliding smoothly downward and leftward to settle on the monumental wide tableau of <Picture 4>. Tightening gently from 21.9mm to 26.5mm, the crane lands softly on the complete David coronation composition held completely still.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - exact live-action likeness, golden laurel wreath, spotted white ermine capelet, ivory gold-embroidered sleeves, crimson velvet mantle with golden bees, and 8-arched jeweled crown from <Picture 1> and <Picture 2> stay consistent.\n<Subject 2> (appears in [Shot 1]): fully_preserved - exact live-action kneeling posture, ivory Empire gown, Medici lace ruff, pearl-and-diamond tiara, praying clasped hands, royal-blue cushion, and S-curved spotted-ermine crimson velvet train stay consistent.\n<Subject 3> (appears in [Shot 1]): fully_preserved - exact emerald-green sanctuary steps, fluted neoclassical pilasters, parted emerald velvet curtains, papal tapestry bay, twin sunlit lattice windows, Royal Tribune, gilded crucifix, and high altar candles remain faithful.\n<Subject 4> (appears in [Shot 1]): fully_preserved - exact foreground marshals, Pope Pius VII, bishops, cardinals, cross-bearer, train-bearers, Bonaparte family, plumed amphitheater, and packed gallery spectators remain faithful and completely motionless.\n<Picture 3> ([Shot 1] opening continuity reference): fully_preserved - sustains exact candlelit apex framing, lighting, and costume continuity from the previous segment's final frame.\n<Picture 4> ([Shot 1] last frame): fully_preserved - converges gracefully onto the exact 26.5mm monumental wide closing frame and gentle stillness.\n\ndetailed_description:\nThe target video is authentic live-action 35mm motion-picture photography shot on Kodak Vision3 500T film stock in Stanley Kubrick candlelit chiaroscuro, featuring crisp deep-focus cinema optics, natural human skin pores, rich matte velvet shadows, gleaming gold leaf and bullion embroidery, fine optical film grain, and serene cathedral atmosphere.\n[Shot 1] Resuming seamlessly from the chained lofty apex frame matching <Picture 3>, the crane glides gracefully downward, backward, and leftward over 7.29 seconds while tightening gently from an expansive 21.9mm vista to a balanced 26.5mm monumental wide framing, decelerating delicately into regal stillness during the closing moments. Every human figure throughout <Subject 1>, <Subject 2>, and <Subject 4> stays frozen in timeless bullet-time stillness with natural dark eyes carrying tiny pinpoint candlelit catchlights, while translucent golden dust motes drift gently through diagonal amber sunbeams, sheer wisps of pale frankincense climb softly near the sanctuary, and warm teardrop flames glow steadily atop the tall white beeswax high altar candles. Descending smoothly from the altitude of the blazing candles and gilded crucifix on the right, the view lowers behind the dark-cloaked center-foreground marshal in a bicorne and the white-plumed right-foreground marshal to unveil the complete live-action sweep of David's iconic composition: at center stands <Subject 1> atop the emerald-green sanctuary steps in his golden laurel wreath, white ermine capelet, and crimson velvet mantle raising the 8-arched golden imperial crown high above kneeling <Subject 2> in her ivory Empire gown as her smooth S-curved crimson velvet train trimmed in spotted white ermine drapes gracefully into the lifted white-gloved hands of her two ladies-in-waiting. Spreading right sit Pope Pius VII raising his blessing hand, rows of mitred gold-brocade bishops holding golden croziers, scarlet cardinals, and the ornate baroque gilded bronze High Altar lit by the high altar candles. Sweeping left rise the Bonaparte sisters in pastel gowns, the red-coated young boy, dense tiers of plumed French marshals carrying crimson regalia cushions, and the cream-and-gold starred papal tapestry. Above them soar fluted neoclassical pilasters and parted emerald velvet curtains framing Madame Mère in luminous white silk and twin packed upper galleries backlit by crisp lattice-window daylight, converging softly to rest on <Picture 4> in serene monumental balance.\n\noverall_soundscape:\nExpansive vaulted cathedral silence fills the grand stone interior with deep hushed resonance, soft warm stillness radiating from distant beeswax candles, and a serene reverberant echo fading delicately across the high limestone arches.\n\nnon_diegetic_music:\nN/A"
+    }
+  ]
+}
