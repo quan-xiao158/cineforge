@@ -255,3 +255,26 @@ def test_cli_models_volc_status_and_volc_dry_run() -> None:
         assert req_file.is_file()
         data = json.loads(req_file.read_text(encoding="utf-8"))
         assert data["model"] == "doubao-seedance-2-5-flash-261115"
+
+
+def test_load_dotenv_from_main_git_worktree(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("ARK_API_KEY", raising=False)
+    main_dir = tmp_path / "main_repo"
+    wt_gitdir = main_dir / ".git" / "worktrees" / "wt1"
+    wt_gitdir.mkdir(parents=True)
+    (wt_gitdir / "commondir").write_text("../..\n", encoding="utf-8")
+    (main_dir / ".env").write_text("ARK_API_KEY=from-main-worktree\n", encoding="utf-8")
+
+    wt_dir = tmp_path / "linked_wt"
+    wt_dir.mkdir()
+    (wt_dir / ".git").write_text(f"gitdir: {wt_gitdir}\n", encoding="utf-8")
+
+    loaded = load_dotenv_if_present(wt_dir)
+    assert loaded == (main_dir / ".env").resolve()
+    assert os.environ["ARK_API_KEY"] == "from-main-worktree"
+
+    monkeypatch.delenv("ARK_API_KEY", raising=False)
+    (wt_dir / ".env").write_text("ARK_API_KEY=from-local-worktree\n", encoding="utf-8")
+    loaded_local = load_dotenv_if_present(wt_dir)
+    assert loaded_local == (wt_dir / ".env").resolve()
+    assert os.environ["ARK_API_KEY"] == "from-local-worktree"

@@ -6,11 +6,8 @@ import json
 import os
 from pathlib import Path
 from typing import Optional
-from urllib.parse import urlsplit
 
 DEFAULT_ARK_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
-DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-DEFAULT_GEMINI_IMAGE_MODEL = "nano-banana-3"
 COLAB_CLI_SETTINGS_PATH = Path("~/.config/colab-cli/settings.json").expanduser()
 
 
@@ -107,32 +104,6 @@ def get_ark_base_url() -> str:
     """Return Volcengine Ark v3 base URL."""
     val = os.environ.get("ARK_BASE_URL", "").strip()
     return val.rstrip("/") if val else DEFAULT_ARK_BASE_URL
-
-
-def get_gemini_api_key() -> Optional[str]:
-    """Return Google AI Studio API key from GEMINI_API_KEY or GOOGLE_API_KEY."""
-    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
-        val = os.environ.get(name, "").strip()
-        if val:
-            return val
-    return None
-
-
-def get_gemini_base_url() -> str:
-    """Return Google AI Studio / Gemini API base URL (appending /v1beta only for bare hosts)."""
-    val = os.environ.get("GEMINI_BASE_URL", "").strip()
-    if not val:
-        return DEFAULT_GEMINI_BASE_URL
-    cleaned = val.rstrip("/")
-    if not urlsplit(cleaned).path:
-        return f"{cleaned}/v1beta"
-    return cleaned
-
-
-def get_gemini_image_model() -> str:
-    """Return default Gemini image model alias or ID from GEMINI_IMAGE_MODEL."""
-    val = os.environ.get("GEMINI_IMAGE_MODEL", "").strip()
-    return val or DEFAULT_GEMINI_IMAGE_MODEL
 
 
 def get_tos_config() -> Optional[dict[str, str]]:

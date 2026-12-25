@@ -1,0 +1,32 @@
+{
+  "mcpServers": {
+    "gemini-media": {
+      "command": "/bin/bash",
+      "args": [
+        "-c",
+        "ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd); exec \"$ROOT/.agents/run_gemini_mcp.sh\""
+      ],
+      "timeoutSeconds": 300,
+      "enabledTools": [
+        "gemini_list_models",
+        "gemini_image_generate",
+        "gemini_image_edit",
+        "gemini_image_set",
+        "gemini_interact",
+        "gemini_upload_file",
+        "gemini_list_files",
+        "gemini_delete_file",
+        "gemini_get_result",
+        "gemini_token_usage"
+      ],
+      "tools": {
+        "gemini_image_generate": {
+          "eager": true
+        },
+        "gemini_image_edit": {
+          "eager": true
+        }
+      }
+    }
+  }
+}

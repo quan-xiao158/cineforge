@@ -18,22 +18,13 @@
   2. **同空间多时段“母版锁透视”**：同一房间跨清晨/四季/夜晚的多张场景图，必须先文生第 1 张**母版基准机位图**，其余时段一律上传母版图做图生图，100% 锁死门窗、桌椅、灯具与镜头透视零跳轴。
   3. **多机位空镜 vs 单镜群像含主角首帧**：需跨全景、背影、正反打等多机位复用的室内场景保持 **0 人物纯空镜**；而“一图专供一镜”且含大量群演的大场面（如大学考点校门口、满座标准化考场），在 2D 生图阶段直接上传主角设定图**把主角与群演一起画入画面**作为 `ref2va + guides(frame_idx: 0)` 首帧锚点，提前锁死身高比例反差与坐姿透视，同时保留 `<Audio 1>` 音色绑定能力。
   4. **真实证件/网页/专递道具 1:1 质感重绘**：涉及查分网页、EMS 录取通知书封套、高校录取通知书等高敏文字道具，拒绝纯文生图瞎编假卡片，统一编写基于**用户真实截图/实拍图垫图的 1:1 胶片质感重绘提示词**，并在分镜中配合 `guides` 首帧或尾帧锁字。
-- **生图 API 自动兜底规范（`agy` 内置生图失败 2 次切 Nano Banana 3）**：
+- **生图 MCP 自动兜底规范（`agy` 内置生图失败 2 次切 `gemini-media` MCP / Nano Banana 3）**：
   - 使用 Antigravity 内置 `image-generator` 子代理生成图片时，单张图片最多允许失败 **2 次**（首次调用 + 1 次重试）。
-  - 连续失败 2 次后，停止继续重试 `image-generator`，立即切换为 Google AI Studio **Nano Banana 3** API 兜底生成：
-    1. 先执行非阻塞检测 `uv run cineforge gemini-status`（若退出码为 `2`，立即停下并提示用户在 `.env` 中配置 `GEMINI_API_KEY` 或检查网络/代理）。
-    2. 调用命令生成标准 PNG：
-       ```bash
-       uv run cineforge generate-keyframe \
-         --provider gemini \
-         --model nano-banana-3 \
-         --aspect 16:9 \
-         --size 2K \
-         --prompt "<完整生图提示词>" \
-         --out stories/<story_id>/assets/<name>.png \
-         [--ref <ref1.png> --ref <ref2.png>]
-       ```
-    3. 按第三步规范用 `read_file` 对生成的 PNG 逐张质检后再归档使用。
+  - 连续失败 2 次后（或需要 `2K/4K`、透明通道、多图精准垫图时），停止继续重试 `image-generator`，立即切换为工作区已配置的 **`gemini-media` MCP**（`@chrischall/gemini-mcp`，定义于 `.agents/mcp_config.json`，自动读取 `.env` 中的 `GEMINI_API_KEY`，默认模型已锁定为 `gemini-nano-banana-3`）：
+    1. **纯文生图**：调用 `gemini_image_generate`（传入 `prompt`、`aspect_ratio` 如 `"16:9"`、`image_size` 如 `"2K"`、`output_dir` 如 `"stories/<story_id>/assets"`、`filename` 如 `"<name>"`；需透明底时加 `background: "transparent"`）。
+    2. **垫图生图（角色三视图接力 / 母版锁透视 / 道具 1:1 重绘）**：调用 `gemini_image_edit`，通过 `images` 数组直接传本地参考图路径（严禁传 `images_base64` 烧上下文 Token；若首次调用返回 `confirmToken` 预览，携带该 `confirmToken` 立即执行二次确认调用即可）。
+    3. **批量一致性组图与连续微调**：同角色多场景组图可用 `gemini_image_set`；基于上一版微调可用 `gemini_interact`（注意 `gemini_interact` 输出 JPEG，且该 MCP 默认同名不覆盖而是追加 `-2`/`-3` 后缀）。
+    4. 生成后按第三步规范用 `read_file` 对产出图片逐张质检，并统一归一化/重命名为标准 RGB `.png` 归档至目标路径（若 MCP 报错提示缺少 `GEMINI_API_KEY`，立即停下提示用户在 `.env` 中配置）。
 
 ### 3. 第三步：用户生图逐张像素质检与无损归档
 - 用户生好素材后，**必须使用 `read_file` 逐张放大查看每一张真实图片**，提取准确的外貌、服装、配色、文字、光线与空间布局，严禁凭空猜测图片内容！
