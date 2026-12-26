@@ -291,11 +291,10 @@ function isInsideOtherTunnel(
       const a = t.nodes[si]
       const b = t.nodes[si + 1]
       const dx = b.x - a.x
-      const dy = b.y - a.y
       const dz = b.z - a.z
-      const lenSq = dx * dx + dy * dy + dz * dz
+      const lenSq = dx * dx + dz * dz
       if (lenSq < 1e-6) continue
-      const u = ((x - a.x) * dx + (y - a.y) * dy + (z - a.z) * dz) / lenSq
+      const u = ((x - a.x) * dx + (z - a.z) * dz) / lenSq
       if (u < 0 || u > 1) continue
       const ax = a.x + dx * u
       const az = a.z + dz * u
@@ -462,27 +461,12 @@ function buildCaveShellGeometry(THREE: ThreeNS, map: CaveMapDef) {
       const ty = dy / len
       const tz = dz / len
 
-      // Stable 3D frame: handles horizontal caves, 45-52° shafts, and near-vertical chutes with zero NaN.
-      const refX = 0
-      const refY = Math.abs(ty) > 0.92 ? 0 : 1
-      const refZ = Math.abs(ty) > 0.92 ? -1 : 0
-      let rix = ty * refZ - tz * refY
-      let riy = tz * refX - tx * refZ
-      let riz = tx * refY - ty * refX
-      const rLen = Math.max(Math.hypot(rix, riy, riz), 1e-5)
-      rix /= rLen
-      riy /= rLen
-      riz /= rLen
+      // Horizontal right perpendicular to XZ heading + fixed world Y up keeps every slice 1:1 with resolveCaveCollision.
+      const horizLen = Math.hypot(dx, dz)
+      const rix = horizLen > 1e-4 ? -dz / horizLen : 1
+      const riz = horizLen > 1e-4 ? dx / horizLen : 0
 
-      let ux = riy * tz - riz * ty
-      let uy = riz * tx - rix * tz
-      let uz = rix * ty - riy * tx
-      const uLen = Math.max(Math.hypot(ux, uy, uz), 1e-5)
-      ux /= uLen
-      uy /= uLen
-      uz /= uLen
-
-      ringFrames.push({ tx, ty, tz, rx: rix, ry: riy, rz: riz, ux, uy, uz })
+      ringFrames.push({ tx, ty, tz, rx: rix, ry: 0, rz: riz, ux: 0, uy: 1, uz: 0 })
     }
 
     for (let i = 0; i < rings.length; i++) {
@@ -500,18 +484,18 @@ function buildCaveShellGeometry(THREE: ThreeNS, map: CaveMapDef) {
         const cosT = Math.cos(theta)
         const sinT = Math.sin(theta)
 
-        const rawX = r.x + f.rx * r.rx * cosT + f.ux * halfH * sinT
-        const rawY = midY + f.ry * r.rx * cosT + f.uy * halfH * sinT
-        const rawZ = r.z + f.rz * r.rx * cosT + f.uz * halfH * sinT
+        const rawX = r.x + f.rx * r.rx * cosT
+        const rawY = midY + halfH * sinT
+        const rawZ = r.z + f.rz * r.rx * cosT
 
         const n = rockNoise3D(rawX, rawY, rawZ)
         const ridge = Math.sin(theta * 5 + r.arc * 0.65) * 0.35 + n * 0.65
         const dScale = ridge >= 0 ? Math.min(0.32, r.rx * 0.16) : Math.min(maxInR, maxInY)
         const disp = ridge * dScale
 
-        const outX = f.rx * cosT + f.ux * sinT
-        const outY = f.ry * cosT + f.uy * sinT
-        const outZ = f.rz * cosT + f.uz * sinT
+        const outX = f.rx * cosT
+        const outY = sinT
+        const outZ = f.rz * cosT
 
         const vx = rawX + outX * disp
         const vy = rawY + outY * disp
@@ -1952,6 +1936,10 @@ export function createCaveThree(
             gelGroup.position.set(0.02, -0.26 + swing * 0.11, -0.3)
             gelGroup.rotation.set(-0.25, 0, Math.sin(p * Math.PI * 2) * 0.08)
             gelMesh.scale.set(1 + (1 - squeeze) * 0.2, squeeze, squeeze)
+          } else if (eq.kind === 'light_main') {
+            const tapImpulse = Math.exp(-elapsedMs / 180)
+            shakeX += Math.sin(elapsedMs * 0.085) * 0.036 * tapImpulse
+            shakeY += Math.cos(elapsedMs * 0.095) * 0.028 * tapImpulse
           } else if (eq.kind === 'helmet' || eq.kind === 'fins') {
             const damp = (1 - p) * 0.028
             shakeX += Math.sin(elapsedMs * 0.065) * damp
@@ -2033,7 +2021,10 @@ export function createCaveThree(
         mainSpot.intensity = 0
         glowstickLight.intensity = 9.0 + Math.sin(animElapsedSec * 4.5) * 0.8 + glowstickFlash * 6.0
         maskSpill.intensity = 0.3
-      } else if (state.lightSource === 'main' && crisis.lightFault === 'blackout') {
+      } else if (
+        (state.lightSource === 'main' || state.lightSource === 'none') &&
+        crisis.lightFault === 'blackout'
+      ) {
         const tapFlash =
           crisis.manualTapFlashSec > 0
             ? Math.sin(animElapsedSec * 45.0) > -0.2
@@ -2072,14 +2063,20 @@ export function createCaveThree(
         glowstickLight.intensity = glowstickFlash * 10.0
         maskSpill.intensity = 0.9
       } else {
-        const flicker =
-          Math.sin(animElapsedSec * 13.7) * Math.sin(animElapsedSec * 5.3) > 0.72 ? 1.15 : 0.08
-        mainSpot.color.setHex(0xa8c8d4)
+        const hasTap = crisis.manualTapFlashSec > 0
+        const flicker = hasTap
+          ? Math.sin(animElapsedSec * 45.0) > -0.2
+            ? 10.5
+            : 1.2
+          : Math.sin(animElapsedSec * 13.7) * Math.sin(animElapsedSec * 5.3) > 0.72
+            ? 1.15
+            : 0.08
+        mainSpot.color.setHex(hasTap ? 0xd6eef7 : 0xa8c8d4)
         mainSpot.intensity = flicker
-        mainSpot.distance = 9
+        mainSpot.distance = hasTap ? 18 : 9
         mainSpot.angle = Math.PI * 0.14
         glowstickLight.intensity = glowstickFlash * 10.0
-        maskSpill.intensity = 0.22
+        maskSpill.intensity = hasTap ? 0.95 : 0.22
       }
 
       // Update soft spherical underwater particles & bubbles around camera

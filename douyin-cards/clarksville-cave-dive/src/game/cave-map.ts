@@ -89,8 +89,9 @@ function clampLocal(v: number, min: number, max: number): number {
 }
 
 /**
- * Full 3D capsule segment projection (dx, dy, dz) so steep diagonal shafts
- * (e.g. Jiudun Tiankeng 49° shaft and Dos Ojos El Pit) resolve cleanly.
+ * XZ-projected capsule segment query with world-Y ceil/floor interpolation so
+ * swimming straight into steep diagonal shafts (e.g. Jiudun 49° shaft) never hits
+ * an invisible wall. `dist3D` is kept for stratum-accurate exploration fog.
  * node.ceilY and node.floorY are world-space Y values.
  */
 function projectToSegment(
@@ -103,14 +104,10 @@ function projectToSegment(
   const dx = b.x - a.x
   const dy = b.y - a.y
   const dz = b.z - a.z
-  const lenSq = dx * dx + dy * dy + dz * dz
+  const lenSqXZ = dx * dx + dz * dz
   const t =
-    lenSq > 1e-6
-      ? clampLocal(
-          ((pos.x - a.x) * dx + (pos.y - a.y) * dy + (pos.z - a.z) * dz) / lenSq,
-          0,
-          1,
-        )
+    lenSqXZ > 1e-6
+      ? clampLocal(((pos.x - a.x) * dx + (pos.z - a.z) * dz) / lenSqXZ, 0, 1)
       : 0
   const ax = a.x + dx * t
   const ay = a.y + dy * t

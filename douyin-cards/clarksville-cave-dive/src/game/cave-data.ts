@@ -198,7 +198,7 @@ export const GEAR_ITEMS: GearItem[] = [
     id: 'gel',
     category: 'emergency',
     name: '高能补给胶',
-    desc: '快速恢复体力 +28%、体温 +10%',
+    desc: '快速恢复体力 +28%、体温 +26%',
     weightKg: 0.1,
     maxQty: 3,
     icon: CAVE_ASSETS.eqGel,

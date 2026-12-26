@@ -57,6 +57,7 @@ export interface ActiveCrisisState {
   tangleEscapeProgress: number
   tangleAnchorPos: Vec3 | null
   valveFreeflow: boolean
+  valveFreeflowTimerSec: number
   cameraShake: number
   frostLevel: number
   squeezePressure: number
@@ -73,6 +74,7 @@ export type DiveQuickAction =
   | 'tap_main_light'
   | 'cut_tangle'
   | 'use_backup_reg'
+  | 'sip_valve'
   | 'use_pony_tank'
   | 'use_gel'
   | 'place_arrow'
@@ -199,6 +201,7 @@ function createInitialCrisis(): ActiveCrisisState {
     tangleEscapeProgress: 0,
     tangleAnchorPos: null,
     valveFreeflow: false,
+    valveFreeflowTimerSec: 0,
     cameraShake: 0,
     frostLevel: 0,
     squeezePressure: 0,
@@ -308,7 +311,12 @@ function updateGlowstick(state: DiveState, dt: number) {
   if (state.glowstickTimerSec > 0) {
     state.glowstickTimerSec = Math.max(0, state.glowstickTimerSec - dt)
     if (state.glowstickTimerSec === 0 && state.lightSource === 'glowstick') {
-      state.lightSource = state.inventory.light_backup > 0 ? 'backup' : 'none'
+      const nextLight: LightSource = state.inventory.light_backup > 0 ? 'backup' : 'none'
+      state.lightSource = nextLight
+      if (nextLight === 'none') {
+        state.crisis.lightFault = 'blackout'
+        state.crisis.lightFaultTimerSec = 0
+      }
       appendLog(state, '水下荧光棒逐渐暗淡，注意依靠黄绳保持方向。')
     }
   }
@@ -353,9 +361,10 @@ function checkSafetyAborts(state: DiveState, hasReel: boolean): boolean {
     return true
   }
   if (state.warmth <= 0) {
+    const map = getCaveMap(state.mapId)
     state.phase = 'summary'
     state.outcome = 'abort_cold'
-    appendLog(state, '体温跌破 7.2℃ 警戒阈值，系统已触发演练中止。')
+    appendLog(state, `体温跌破 ${map.waterTempLabel} 警戒阈值，系统已触发演练中止。`)
     return true
   }
   if (state.visibility <= 4 && !hasReel) {
@@ -771,9 +780,10 @@ export function stepDive3D(
     majorChange = true
   }
 
-  // Light fault progression: ok -> flickering (2.5s) -> blackout
+  // Light fault progression: ok -> flickering (2.5s) -> blackout (skip forced blackout on low-risk warm caves)
   const blackoutTriggerPct = 62 - map.blackoutRisk * 36
   if (
+    map.blackoutRisk >= 0.5 &&
     !state.lightFaultTriggered &&
     state.lightSource === 'main' &&
     state.elapsedSec >= 12 &&
@@ -798,13 +808,26 @@ export function stepDive3D(
     }
   }
 
-  // Deep cold valve freeflow crisis (once per dive)
-  if (!state.valveFaultTriggered && col.depthM > 14 && state.elapsedSec > 18) {
+  // Deep cold valve freeflow crisis (once per dive, only in cold water <= 19℃)
+  if (
+    map.tempC <= 19 &&
+    !state.valveFaultTriggered &&
+    col.depthM > 14 &&
+    state.elapsedSec > 18
+  ) {
     state.valveFaultTriggered = true
     crisis.valveFreeflow = true
-    appendLog(state, '主呼吸阀低温结冰自由出气！立即切换备用二级头。')
+    crisis.valveFreeflowTimerSec = 12
+    appendLog(state, '主呼吸阀低温结冰自由出气！立即切换备用二级头或控气缓阀。')
     onHaptic?.('medium')
     majorChange = true
+  } else if (crisis.valveFreeflow) {
+    crisis.valveFreeflowTimerSec = Math.max(0, crisis.valveFreeflowTimerSec - dt)
+    if (crisis.valveFreeflowTimerSec === 0) {
+      crisis.valveFreeflow = false
+      appendLog(state, '二级头冻霜逐渐融化，自由出气势头缓解。')
+      majorChange = true
+    }
   }
 
   // Vitals update
@@ -999,12 +1022,10 @@ export function stepDive3D(
     majorChange = true
   }
 
-  // Periodic ambient narrative logs
-  if (state.elapsedSec - state.lastLogTickSec >= 7.0) {
+  // Map-specific periodic ambient narrative logs
+  if (state.elapsedSec - state.lastLogTickSec >= 7.0 && map.ambientLogs.length > 0) {
     state.lastLogTickSec = state.elapsedSec
-    const seg = getSegmentByProgress(state.progressPct)
-    const pool = state.direction === 'outbound' ? seg.outboundLogs : seg.returnLogs
-    const pick = pool[Math.floor(state.elapsedSec / 7.0) % pool.length]
+    const pick = map.ambientLogs[Math.floor(state.elapsedSec / 7.0) % map.ambientLogs.length]
     appendLog(state, pick)
     majorChange = true
   }
@@ -1097,8 +1118,20 @@ export function performDiveAction(
   if (action === 'use_backup_reg') {
     if ((state.inventory.reg_backup || 0) <= 0) return false
     crisis.valveFreeflow = false
+    crisis.valveFreeflowTimerSec = 0
     triggerEquipAnim(state, 'reg_backup')
     appendLog(state, '切换备用二级头成功，漏气声戛然而止！')
+    onHaptic?.('medium')
+    return true
+  }
+  if (action === 'sip_valve') {
+    if (!crisis.valveFreeflow) return false
+    crisis.valveFreeflow = false
+    crisis.valveFreeflowTimerSec = 0
+    state.airBar = Math.max(0, state.airBar - 10)
+    state.stamina = Math.max(0, state.stamina - 8)
+    triggerEquipAnim(state, 'reg_backup', 850)
+    appendLog(state, '咬稳二级头缓气控阀，漏气势头终于压住。')
     onHaptic?.('medium')
     return true
   }
@@ -1184,7 +1217,7 @@ export function applyConsumableItem(state: DiveState, id: GearId): boolean {
   if (id === 'gel') {
     state.inventory.gel -= 1
     state.stamina = Math.min(100, state.stamina + 28)
-    state.warmth = Math.min(100, state.warmth + 10)
+    state.warmth = Math.min(100, state.warmth + 26)
     triggerEquipAnim(state, 'gel')
     appendLog(state, '补充高能能量胶，体力与体温稳步回升。')
     return true

@@ -94,10 +94,10 @@ function getJoyRestCenter(dims: WindowDims): { x: number; y: number } {
 }
 
 function clampJoyCenter(x: number, y: number, dims: WindowDims): { x: number; y: number } {
-  const minCx = 68
+  const minCx = 56
   const maxCx = Math.max(minCx, Math.min(dims.w * 0.46 - 16, dims.w - 140))
   const minCy = Math.max(dims.h * 0.54, 180)
-  const maxCy = Math.max(minCy, dims.h - 76)
+  const maxCy = Math.max(minCy, dims.h - 56)
   return {
     x: clamp(x, minCx, maxCx),
     y: clamp(y, minCy, maxCy),
@@ -437,8 +437,12 @@ export default function Index() {
     if (hud.crisis.tangled && (hud.inventory.knife || 0) > 0) {
       items.push({ action: 'cut_tangle', label: '挥刀割绳', urgent: true, tone: 'red' })
     }
-    if (hud.crisis.valveFreeflow && (hud.inventory.reg_backup || 0) > 0) {
-      items.push({ action: 'use_backup_reg', label: '切备用阀', urgent: true, tone: 'red' })
+    if (hud.crisis.valveFreeflow) {
+      if ((hud.inventory.reg_backup || 0) > 0) {
+        items.push({ action: 'use_backup_reg', label: '切备用阀', urgent: true, tone: 'red' })
+      } else {
+        items.push({ action: 'sip_valve', label: '控气缓阀', urgent: true, tone: 'amber' })
+      }
     }
     if (hud.crisis.lightFault !== 'ok') {
       if ((hud.inventory.light_backup || 0) > 0) {
@@ -457,12 +461,14 @@ export default function Index() {
           tone: 'emerald',
         })
       }
-      items.push({
-        action: 'tap_main_light',
-        label: '拍灯头',
-        urgent: false,
-        tone: 'amber',
-      })
+      if (hud.crisis.lightFault === 'blackout') {
+        items.push({
+          action: 'tap_main_light',
+          label: '拍灯头',
+          urgent: false,
+          tone: 'amber',
+        })
+      }
     }
     if (hud.airPct <= 48 && (hud.inventory.tank_pony || 0) > 0) {
       items.push({ action: 'use_pony_tank', label: '切备用瓶', urgent: hud.airPct <= 30, tone: 'cyan' })
