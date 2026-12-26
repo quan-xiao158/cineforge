@@ -101,19 +101,19 @@
 }
 
 .pop-coal-aura-low {
-  background: radial-gradient(ellipse at 50% 56%, rgba(255, 118, 36, 0.28) 0%, rgba(168, 52, 18, 0.14) 50%, rgba(23, 16, 11, 0) 78%);
+  background: radial-gradient(ellipse at 50% 56%, rgba(255, 118, 36, 0.24) 0%, rgba(168, 52, 18, 0.10) 40%, rgba(23, 16, 11, 0) 68%);
 }
 
 .pop-coal-aura-mid {
-  background: radial-gradient(ellipse at 50% 56%, rgba(255, 142, 42, 0.56) 0%, rgba(217, 56, 36, 0.26) 48%, rgba(23, 16, 11, 0) 80%);
+  background: radial-gradient(ellipse at 50% 56%, rgba(255, 142, 42, 0.48) 0%, rgba(217, 56, 36, 0.20) 40%, rgba(23, 16, 11, 0) 68%);
 }
 
 .pop-coal-aura-high {
-  background: radial-gradient(ellipse at 50% 56%, rgba(255, 198, 66, 0.72) 0%, rgba(255, 76, 32, 0.42) 48%, rgba(23, 16, 11, 0) 82%);
+  background: radial-gradient(ellipse at 50% 56%, rgba(255, 198, 66, 0.62) 0%, rgba(255, 76, 32, 0.34) 40%, rgba(23, 16, 11, 0) 68%);
 }
 
 .pop-coal-aura-scorch {
-  background: radial-gradient(ellipse at 50% 56%, rgba(255, 78, 38, 0.78) 0%, rgba(156, 28, 18, 0.46) 50%, rgba(23, 16, 11, 0) 82%);
+  background: radial-gradient(ellipse at 50% 56%, rgba(255, 78, 38, 0.66) 0%, rgba(156, 28, 18, 0.36) 42%, rgba(23, 16, 11, 0) 68%);
 }
 
 .pop-scorch-puff {

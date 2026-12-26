@@ -102,6 +102,10 @@ export interface PopResult {
   crankCount: number
   coalCount: number
   score: number
+  donenessScore: number
+  donenessLabel: string
+  uniformityScore: number
+  uniformityLabel: string
   ingredientBonus: number
   titleId: TitleId
   titleName: string
@@ -115,13 +119,13 @@ export interface PopResult {
   isGoodPot: boolean
 }
 
-// ===== Unified V1.2 Physics Constants (100% synced with opencard) =====
+// ===== Unified V1.3 Physics Constants (100% synced with opencard) =====
 export const ROUND_DURATION_MS = 10000
 export const LOOP_TICK_MS = 33
-export const INITIAL_FIRE_LEVEL = 44
+export const INITIAL_FIRE_LEVEL = 48
 export const FIRE_DECAY_PER_SEC = 12
 export const COAL_ADD_STEP = 25
-export const CRANK_PRESSURE_NUDGE = 2.0
+export const CRANK_PRESSURE_NUDGE = 0
 export const CRANK_UNIFORMITY_STEP = 18
 export const SPIN_IMPULSE_DEG_PER_SEC = 520
 export const SPIN_MAX_DEG_PER_SEC = 1320
@@ -353,7 +357,7 @@ export const TITLES: TitleDef[] = [
     neighborId: 'girl',
     mood: 'happy',
     basketOverride: null,
-    sfx: 'sfx_pop_good',
+    sfx: 'sfx_pop_shy',
     quote: '小雨捂耳朵：挺香挺安全，下回敢不敢多添一勺炭冲95？',
     isLongVibrate: false,
   },
@@ -485,7 +489,7 @@ export function round1(val: number): number {
 
 export function getFireTier(fireLevel: number): FireTier {
   if (fireLevel > 68) return 'high'
-  if (fireLevel >= 28) return 'mid'
+  if (fireLevel >= 30) return 'mid'
   return 'low'
 }
 
@@ -496,29 +500,39 @@ export function getFireLabel(fireLevel: number): string {
   return '微火'
 }
 
+export function getFirePressureTag(fireLevel: number): string {
+  const tier = getFireTier(fireLevel)
+  if (tier === 'high') return '烈火(飙压)'
+  if (tier === 'mid') return '旺火(升压)'
+  return '微火(降压)'
+}
+
 export function getPressureRate(
   ingredient: IngredientDef,
   fireLevel: number,
   pressure: number,
   steelLevel = 0,
 ): number {
-  let ingScale = 1.0
-  if (ingredient.id === 'rice') {
-    ingScale = pressure >= ingredient.surgeAt ? 1.18 : 0.94
-  } else if (ingredient.id === 'ricecake') {
-    ingScale = pressure >= ingredient.surgeAt ? 1.12 : 1.04
-  }
-
   let base: number
-  if (fireLevel < 28) {
-    base = 1.4 + (fireLevel / 28) * 1.1
-  } else if (fireLevel <= 68) {
-    const t = (fireLevel - 28) / 40
-    base = 6.0 + t * 5.6
+  if (fireLevel < 30) {
+    const t = (30 - fireLevel) / 30
+    base = -(1.5 + t * 5.5)
+    return base
+  }
+  if (fireLevel <= 68) {
+    const t = (fireLevel - 30) / 38
+    base = 5.5 + t * 9.5
   } else {
     const t = (fireLevel - 68) / 32
     const highSurgeMult = Math.max(0.76, 1 - steelLevel * 0.08)
-    base = (13.0 + t * 9.0) * highSurgeMult
+    base = (15.5 + t * 10.5) * highSurgeMult
+  }
+
+  let ingScale = 1.0
+  if (ingredient.id === 'rice') {
+    ingScale = pressure >= ingredient.surgeAt ? 1.18 : 0.96
+  } else if (ingredient.id === 'ricecake') {
+    ingScale = pressure >= ingredient.surgeAt ? 1.12 : 1.04
   }
   return base * ingScale
 }
@@ -562,49 +576,78 @@ export function calcPopResult(params: {
     : round1(100 - pressure)
 
   let titleId: TitleId = 'shy'
-  let rawScore = 70
   let headline = ''
+  let donenessScore = 8
+  let donenessLabel = '爆炉焦黑'
 
   if (exploded) {
     titleId = 'explode'
-    rawScore = Math.max(12, Math.round(24 - (pressure - 100) * 2))
+    donenessScore = 8
+    donenessLabel = '爆炉焦黑'
     headline = `本炉定格气压：${pressure.toFixed(1)}（已爆炉超压 +${deltaFromBoom.toFixed(1)} · 提前崩飞！）`
   } else if (pressure < EARLY_THRESHOLD) {
     titleId = 'early'
-    rawScore = Math.min(54, Math.max(15, Math.round(pressure * 0.72)))
+    donenessScore = Math.round(8 + (pressure / EARLY_THRESHOLD) * 28)
+    donenessLabel = '火力不足·夹生'
     headline = `本炉定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)} · 火力不够没熟！）`
-  } else if (params.crankCount < MIN_CRANKS_FOR_EVEN || uniformity < UNEVEN_UNIFORMITY_THRESHOLD) {
-    titleId = 'uneven'
-    rawScore = Math.min(62, Math.max(38, Math.round(pressure * 0.48 + uniformity * 0.22)))
-    headline = `本炉定格气压：${pressure.toFixed(1)}（一面夹生一面黑成炭 · 均匀度${uniformity}%）`
-  } else if (pressure >= ing.godMin) {
-    titleId = 'god'
-    const span = Math.max(0.1, 99.9 - ing.godMin)
-    const ratio = Math.min(1, (pressure - ing.godMin) / span)
-    const precisionBonus = pressure >= 99.0 ? 2 : 0
-    rawScore = Math.min(
-      100,
-      Math.round(94 + ratio * 4 + precisionBonus + ingredientBonus * 0.25),
-    )
-    headline = `本炉定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)}）`
-  } else if (pressure >= effGoldenMin) {
-    titleId = 'master'
-    const span = Math.max(0.1, ing.godMin - effGoldenMin)
-    const ratio = Math.min(1, (pressure - effGoldenMin) / span)
-    rawScore = Math.min(
-      94,
-      Math.round(82 + ratio * 7 + Math.round(uniformity / 34) + Math.round(ingredientBonus * 0.35)),
-    )
-    headline = `本炉定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)}）`
   } else {
-    titleId = 'shy'
-    const span = Math.max(0.1, effGoldenMin - EARLY_THRESHOLD)
-    const ratio = Math.min(1, (pressure - EARLY_THRESHOLD) / span)
-    rawScore = Math.min(
-      84,
-      Math.round(64 + ratio * 12 + Math.round(ingredientBonus * 0.35)),
-    )
-    headline = `本炉定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)}）`
+    if (pressure >= ing.godMin) {
+      donenessScore = Math.round(
+        61 + ((pressure - ing.godMin) / Math.max(0.1, 99.9 - ing.godMin)) * 4,
+      )
+      donenessLabel = '极限神火'
+    } else if (pressure >= effGoldenMin) {
+      donenessScore = Math.round(
+        53 + ((pressure - effGoldenMin) / Math.max(0.1, ing.godMin - effGoldenMin)) * 7,
+      )
+      donenessLabel = '金黄熟透'
+    } else {
+      donenessScore = Math.round(
+        40 + ((pressure - EARLY_THRESHOLD) / Math.max(0.1, effGoldenMin - EARLY_THRESHOLD)) * 12,
+      )
+      donenessLabel = '微熟欠火'
+    }
+
+    if (params.crankCount < MIN_CRANKS_FOR_EVEN || uniformity < UNEVEN_UNIFORMITY_THRESHOLD) {
+      titleId = 'uneven'
+      headline = `本炉定格气压：${pressure.toFixed(1)}（一面夹生一面黑成炭 · 均匀度${uniformity}%）`
+    } else if (pressure >= ing.godMin) {
+      titleId = 'god'
+      headline = `本炉定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)}）`
+    } else if (pressure >= effGoldenMin) {
+      titleId = 'master'
+      headline = `本炉定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)}）`
+    } else {
+      titleId = 'shy'
+      headline = `本炉定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)}）`
+    }
+  }
+
+  const effU =
+    params.crankCount === 0
+      ? Math.min(uniformity, 25)
+      : params.crankCount < MIN_CRANKS_FOR_EVEN
+        ? Math.min(uniformity, 48)
+        : uniformity
+  const uniformityScore = Math.round((effU / 100) * 35)
+  const uniformityLabel =
+    effU >= 80 ? '粒粒匀称' : effU >= 55 ? '火候尚匀' : '半生半焦'
+  const isGoodPot = titleId === 'god' || titleId === 'master'
+  const rawTotal = donenessScore + uniformityScore + (isGoodPot ? ingredientBonus : 0)
+
+  let rawScore = rawTotal
+  if (titleId === 'explode') {
+    rawScore = Math.min(28, Math.max(8, rawTotal))
+  } else if (titleId === 'early') {
+    rawScore = Math.min(54, Math.max(12, rawTotal))
+  } else if (titleId === 'uneven') {
+    rawScore = Math.min(64, Math.max(24, rawTotal))
+  } else if (titleId === 'shy') {
+    rawScore = Math.min(84, Math.max(55, rawTotal))
+  } else if (titleId === 'master') {
+    rawScore = Math.min(94, Math.max(76, rawTotal))
+  } else {
+    rawScore = Math.min(100, Math.max(90, rawTotal))
   }
 
   const spec = TITLE_MAP[titleId]
@@ -625,6 +668,10 @@ export function calcPopResult(params: {
     crankCount: params.crankCount,
     coalCount: params.coalCount,
     score: Math.max(0, Math.min(100, rawScore)),
+    donenessScore,
+    donenessLabel,
+    uniformityScore,
+    uniformityLabel,
     ingredientBonus,
     titleId: spec.id,
     titleName: spec.name,
@@ -635,7 +682,7 @@ export function calcPopResult(params: {
     isLongVibrate: spec.isLongVibrate,
     quote: spec.quote,
     headline,
-    isGoodPot: titleId === 'god' || titleId === 'master',
+    isGoodPot,
   }
 }
 

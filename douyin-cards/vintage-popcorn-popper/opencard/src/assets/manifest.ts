@@ -34,9 +34,11 @@ export const AUDIO_ASSETS = {
   sfx_warn_voice: "https://lf-aihub.douyinvod.com/obj/developer/card_7723492847491582756_ext/88e310c0512f.mp3",
   sfx_pop_god: "https://lf-aihub.douyinvod.com/obj/developer/card_7723492847491582756_ext/850a7fd26b7f.mp3",
   sfx_pop_good: "https://lf-aihub.douyinvod.com/obj/developer/card_7723492847491582756_ext/205e948f0218.mp3",
+  sfx_pop_shy: "https://lf-aihub.douyinvod.com/obj/developer/card_7723492847491582756_ext/07232189cf20.mp3",
   sfx_pop_early: "https://lf-aihub.douyinvod.com/obj/developer/card_7723492847491582756_ext/a91c945a9a68.mp3",
   sfx_pop_uneven: "https://lf-aihub.douyinvod.com/obj/developer/card_7723492847491582756_ext/8b62406ebc68.mp3",
   sfx_pop_explode: "https://lf-aihub.douyinvod.com/obj/developer/card_7723492847491582756_ext/88f56cd6612e.mp3",
+  sfx_scorch_voice: "https://lf-aihub.douyinvod.com/obj/developer/card_7723492847491582756_ext/a7709db0037d.mp3",
 } as const;
 
 export type ImageAssetKey = keyof typeof IMAGE_ASSETS;

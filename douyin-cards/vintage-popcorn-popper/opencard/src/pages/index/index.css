@@ -942,6 +942,26 @@
   white-space: nowrap;
 }
 
+.gauge-pressure-arrow {
+  font-family: var(--font-num);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.gauge-pressure-arrow.is-cool {
+  color: #8DB6D8;
+}
+
+.gauge-pressure-arrow.is-mid {
+  color: #FFC65C;
+}
+
+.gauge-pressure-arrow.is-high {
+  color: #FF6B52;
+}
+
 .gauge-zone-strip {
   display: flex;
   flex-direction: row;
@@ -1248,6 +1268,28 @@
   font-size: 12px;
   font-weight: 700;
   line-height: 16px;
+  white-space: nowrap;
+}
+
+.result-axis-pill {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background-color: rgba(58, 38, 24, 0.90);
+  border: 1px solid rgba(255, 198, 92, 0.42);
+  color: #FFE8B8;
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.result-axis-pill-sm {
+  font-family: var(--font-num);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 13px;
+  color: #FFE08E;
   white-space: nowrap;
 }
 

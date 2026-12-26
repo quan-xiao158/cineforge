@@ -1,6 +1,7 @@
-import { Text, View } from '@tarojs/components'
+import { Image, Text, View } from '@tarojs/components'
 import { Button } from '@open-dy/vibecoding-sdk-taro/ui/button'
 import { Bell, Sparkles } from '@open-dy/lucide-taro'
+import { ASSETS } from '@/assets/manifest'
 import { SafeImage } from '@/components/safe-image'
 import {
   NEIGHBORS,
@@ -95,6 +96,13 @@ export function HomeView({
 
   return (
     <View className="relative z-10 flex flex-1 flex-col px-4 pb-5 pt-2">
+      {/* 隐式预加载 16 帧 3D 转炉精灵表，确保点开即出首帧 */}
+      {ASSETS['popper-spin-sheet'] ? (
+        <Image
+          src={ASSETS['popper-spin-sheet']}
+          className="pointer-events-none absolute left-0 top-0 h-px w-px opacity-0"
+        />
+      ) : null}
       {/* from=card 成就承接横幅：解锁奶油蜂蜜黄金玉米花 & 焦糖膨化年糕片 */}
       {showCardBanner ? (
         <View className="mb-2.5 flex items-center justify-between border-l-2 border-[#FFC65C] bg-[#2D1D13]/90 px-3 py-2">
