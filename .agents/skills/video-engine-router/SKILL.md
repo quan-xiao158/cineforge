@@ -43,7 +43,7 @@ description: Route new video, Douyin viral, and visual asset ideas to the optima
 | **动态漫 / 故事悬疑 / 科普解说混剪**（高性价比日更） | Flow `flow_agent_images` 免费批量 2K 一致性分镜（占 ~70% 画面）+ 仅前 3 秒钩子与高潮镜转视频 + 本地中文配音 + `flow_assemble(duck_music)` + `flow_captions(language="zh")` | 全片大部分画面 0 积分，性价比最高 | 避免整片全程文生视频浪费积分；重点保住黄金前 3 秒动态钩子 |
 | **画中画口播 / 产品种草 / 干货拆解** | 已有主播视频 + Flow `flow_presenter`（免费圆框/全屏切换 + B-roll 切入）+ Flow / Seedance / Kling 生成吸睛 B-roll | 合成封装 0 积分；仅按需为 B-roll 付视频费用 | 主播源视频需提前准备好；Flow 不负责用音频生成新口播人脸 |
 | **真人实拍人脸主角 + 专属参考音色剧情**（如咕咕嘎嘎实拍脸 + 暖萌童声） | 必须优先 `colab_h3`（可按镜混编 `volcengine` 纯空镜/道具镜） | 消耗 Colab CU，冷启拉模耗时 | **避开 Seedance 2.x 本地真人脸直传限制**（无私有 `asset://` 会被拦截） |
-| **参考视频驱动换人 / 换装 / 动作迁移 + 换声** | Colab `cineforge char-swap`（Wan2.2-Animate-14B，`replace` 保背景 / `move` 换背景，支持 `--voice-ref`）；或 Kling `motion_control`（免冷启） | Colab 耗 CU；Kling 耗可灵积分 | `char-swap` 须先跑 `--dry-run` 与 `--preview-mask` 校验 SAM2 遮罩 |
+| **参考视频驱动换人 / 换装 / 动作迁移 + 换声** | 无 LoRA 通用全身：Colab `cineforge char-swap`（Wan2.2-Animate-14B，`replace` 保背景 / `move` 换背景，支持 `--voice-ref`）；或 Kling `motion_control`（免冷启）；**已有角色 LoRA 影视级批量换脸**：Colab `cineforge face-swap` / `face-swap-batch`（见 [vace-face-swap-series](../vace-face-swap-series/SKILL.md)） | Colab 耗 CU；Kling 耗可灵积分 | `char-swap` 须先跑 `--dry-run` 与 `--preview-mask`；`face-swap-batch` 默认 `--keep-alive` 热机跑完多段再 `stop --all` |
 | **15–45s 超长单镜 / 复杂多模态参考 / 视频二次修改 / HDR** | Kling（4.5 Preview 会员最长 45s/1080p；4.0 `omni_ref_video` 支持音视频/Elements/修改）或 Volcengine `seedance-2.5`（最长 30s/1080p） | 耗可灵积分或 `ARK_API_KEY` 额度 | Kling 会员与非会员规格差异大，以实时 `who_am_i` 为准；视频修改要求短边 ≥700px |
 | **本地指定音频 + 静态图片 = 精准对口型数字人** | **Flow 不支持**。现阶段替代：① Flow / H3 / Seedance 原生带台词生成（舍弃本地指定音色）；② 改远景/B-roll + 本地画外音（舍弃近景对口型）；③ 待 **Google Colab 远程 GPU** 接入专用 Audio-to-Video / Lip-Sync 模型 | 视替代路线而定 | `flow_assemble` **仅贴音轨，不会驱动画面口型** |
 | **高精度 2D 角色三视图 / 透明底 / 1:1 真实道具重绘** | `gemini-media`（Nano Banana 3，2K/4K/透明底/多图垫图）或 Flow 免费出图（批量 50 张一致性组图、2K 免费超分） | Flow 0 积分；`gemini-media` 耗 `GEMINI_API_KEY` 额度 | 高敏文字道具坚持垫图 1:1 重绘，不做纯文生瞎编 |
@@ -116,6 +116,7 @@ description: Route new video, Douyin viral, and visual asset ideas to the optima
 - **硬边界**：
   - 消耗 Colab CU，必须具备参考驱动视频。
   - 正式扩散前应先跑 `--dry-run`（本地 0 GPU）与 `--preview-mask` 目视校验 SAM2 遮罩锁人结果。
+- **配套 LoRA 批量换脸通道（Wan2.1 VACE 14B）**：已有训练好的角色 LoRA（如 `gugugaga_face.safetensors`）且需只替换头部/人脸并连续不停机批跑多段切片时，使用 `cineforge face-swap` / `face-swap-batch`，完整六阶段工作流与原声鸟叫声场重建见 [vace-face-swap-series](../vace-face-swap-series/SKILL.md)。
 
 ### 6. 2D 专用生图（`gemini-media` / Nano Banana 3）
 - **接入状态**：已接入（`.agents/mcp_config.json`，使用 `.env` 中 `GEMINI_API_KEY`）。

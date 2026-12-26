@@ -429,11 +429,11 @@ def download_weights():
 def ensure_cached_lora():
     lora_name = CFG.get("lora_name")
     if not lora_name:
-        return
+        return False
     dest = COMFY_DIR / "models" / "loras" / lora_name
     if dest.is_file() and dest.stat().st_size > 0:
         print(f"[lora] already cached at {dest}", flush=True)
-        return
+        return True
     for cand in (
         Path("/content/drive/MyDrive/cineforge/loras") / lora_name,
         Path("/content/drive/MyDrive") / lora_name,
@@ -441,7 +441,7 @@ def ensure_cached_lora():
         if cand.is_file() and cand.stat().st_size > 0:
             _link_or_copy(cand, dest)
             print(f"[lora] linked from Google Drive: {cand} -> {dest}", flush=True)
-            return
+            return True
     lora_hf = CFG.get("lora_hf")
     if lora_hf:
         from huggingface_hub import hf_hub_download
@@ -453,6 +453,8 @@ def ensure_cached_lora():
             local_dir="/content/vace_hf/lora",
         )
         _link_or_copy(Path(dl), dest)
+        return True
+    return False
 
 
 def fetch_json(url, timeout=10):
@@ -497,11 +499,12 @@ def main():
     gpu_name, vram_gb = get_gpu_info()
     ensure_comfy_and_deps()
     download_weights()
-    ensure_cached_lora()
+    lora_ready = ensure_cached_lora()
     save_video_info = ensure_comfy_server()
     state = {
         "gpu": gpu_name,
         "vram_gb": vram_gb,
+        "lora_ready": bool(lora_ready),
         "save_video_info": save_video_info,
     }
     print("VACE_BOOTSTRAP_STATE=" + json.dumps(state), flush=True)
@@ -1024,18 +1027,127 @@ def _parse_marker_value(stdout: str, prefix: str) -> Optional[str]:
     return None
 
 
-def run_wan_vace_face_swap(
+_VACE_PATH_FIELDS = ("video", "face_ref", "lora_path", "voice_ref")
+
+
+class WanVaceBatchJobItem(BaseModel):
+    """One clip entry inside a declarative Wan2.1 VACE batch face-swap manifest."""
+
+    job_id: str
+    video: str
+    enabled: bool = True
+    lora_path: Optional[str] = None
+    lora_hf: Optional[str] = None
+    face_ref: Optional[str] = None
+    trigger_word: Optional[str] = None
+    prompt: Optional[str] = None
+    negative_prompt: Optional[str] = None
+    max_side: Optional[int] = None
+    width: Optional[int] = None
+    height: Optional[int] = None
+    fps: Optional[int] = None
+    start_sec: Optional[float] = None
+    duration_sec: Optional[float] = None
+    chunk_frames: Optional[int] = None
+    overlap_frames: Optional[int] = None
+    steps: Optional[int] = None
+    cfg: Optional[float] = None
+    shift: Optional[float] = None
+    vace_strength: Optional[float] = None
+    lora_strength: Optional[float] = None
+    seed: Optional[int] = None
+    target_point: Optional[tuple[float, float]] = None
+    head_expand_w: Optional[float] = None
+    head_expand_h: Optional[float] = None
+    feather_px: Optional[int] = None
+    keep_audio: Optional[bool] = None
+    voice_ref: Optional[str] = None
+    voice_keep_bg: Optional[bool] = None
+    voice_steps: Optional[int] = None
+    voice_cfg_rate: Optional[float] = None
+    voice_pitch_shift: Optional[int] = None
+    voice_f0_condition: Optional[bool] = None
+    side_by_side: Optional[bool] = None
+
+
+class WanVaceBatchManifest(BaseModel):
+    """Declarative queue manifest for nonstop hot-GPU Wan2.1 VACE batch face swaps."""
+
+    batch_id: str
+    defaults: dict[str, Any] = Field(default_factory=dict)
+    jobs: list[WanVaceBatchJobItem]
+
+    @field_validator("batch_id")
+    @classmethod
+    def _sanitize_batch_id(cls, v: str) -> str:
+        slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", v.strip()).strip("_-")
+        if not slug:
+            raise ValueError(f"Invalid batch_id: {v!r}")
+        return slug
+
+    @field_validator("jobs")
+    @classmethod
+    def _check_jobs(cls, items: list[WanVaceBatchJobItem]) -> list[WanVaceBatchJobItem]:
+        if not items:
+            raise ValueError("Batch manifest 'jobs' must contain at least one clip.")
+        seen: set[str] = set()
+        for item in items:
+            slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", item.job_id.strip()).strip("_-")
+            if not slug:
+                raise ValueError(f"Invalid job_id in batch manifest: {item.job_id!r}")
+            if slug in seen:
+                raise ValueError(f"Duplicate job_id in batch manifest: {slug!r}")
+            seen.add(slug)
+        return items
+
+    def resolve_configs(
+        self,
+        base_dir: Path,
+        *,
+        only_jobs: Optional[set[str]] = None,
+    ) -> list[WanVaceFaceSwapConfig]:
+        resolved: list[WanVaceFaceSwapConfig] = []
+        base = base_dir.resolve()
+        filter_ids = (
+            {re.sub(r"[^a-zA-Z0-9_-]+", "_", j.strip()).strip("_-") for j in only_jobs if j.strip()}
+            if only_jobs is not None
+            else None
+        )
+        for item in self.jobs:
+            slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", item.job_id.strip()).strip("_-")
+            if filter_ids is not None:
+                if slug not in filter_ids:
+                    continue
+            elif not item.enabled:
+                continue
+
+            merged: dict[str, Any] = dict(self.defaults)
+            overrides = item.model_dump(exclude={"enabled"}, exclude_none=True)
+            merged.update(overrides)
+            for field in _VACE_PATH_FIELDS:
+                raw_val = merged.get(field)
+                if raw_val is None or not str(raw_val).strip():
+                    continue
+                p = Path(str(raw_val)).expanduser()
+                if p.is_absolute() or p.exists():
+                    merged[field] = str(p.resolve())
+                else:
+                    merged[field] = str((base / p).resolve())
+            resolved.append(WanVaceFaceSwapConfig(**merged))
+        if not resolved:
+            raise ValueError(
+                f"No matching jobs selected from batch manifest '{self.batch_id}'."
+            )
+        return resolved
+
+
+def _prepare_vace_clip_workspace(
     cfg: WanVaceFaceSwapConfig,
     swaps_root: Path,
     *,
-    gpu: str = "A100",
-    high_mem: bool = True,
-    auto_stop: bool = True,
-    session_name: str = "h3-studio",
-    dry_run: bool = False,
-    max_wait_sec: int = 5400,
+    dry_run: bool,
 ) -> dict[str, Any]:
-    """Run native ComfyUI Wan2.1 VACE 14B head-inpaint face swap with a trained LoRA on Colab."""
+    """Validate local inputs, create job dirs, normalize face ref, and emit scripts."""
     src_video = Path(cfg.video).resolve()
     if not src_video.is_file():
         raise FileNotFoundError(f"Source video not found: {src_video}")
@@ -1043,7 +1155,7 @@ def run_wan_vace_face_swap(
     if not face_ref.is_file():
         raise FileNotFoundError(f"Face reference image not found: {face_ref}")
     lora_path = Path(cfg.lora_path).resolve()
-    if not dry_run and not lora_path.is_file():
+    if not dry_run and not lora_path.is_file() and not cfg.lora_hf:
         raise FileNotFoundError(f"LoRA file not found: {lora_path}")
     voice_ref_path: Optional[Path] = None
     if cfg.voice_ref is not None:
@@ -1141,44 +1253,59 @@ def run_wan_vace_face_swap(
         encoding="utf-8",
     )
 
-    if dry_run:
-        return {
-            "dry_run": True,
-            "job_id": cfg.job_id,
-            "job_dir": str(job_dir),
-            "width": width,
-            "height": height,
-            "estimated_frames": est_frames,
-            "padded_ref_png": str(padded_ref_png),
-            "bootstrap_script": str(bootstrap_py),
-            "graph_json": str(graph_json),
-            "runner_script": str(runner_py),
-            "voice_swap_script": str(voice_swap_py) if voice_swap_py else None,
-        }
+    return {
+        "src_video": src_video,
+        "lora_path": lora_path,
+        "voice_ref_path": voice_ref_path,
+        "job_dir": job_dir,
+        "inputs_dir": inputs_dir,
+        "build_dir": build_dir,
+        "renders_dir": renders_dir,
+        "review_dir": review_dir,
+        "final_dir": final_dir,
+        "width": width,
+        "height": height,
+        "estimated_frames": est_frames,
+        "padded_ref_png": padded_ref_png,
+        "remote_video_name": remote_video_name,
+        "remote_ref_name": remote_ref_name,
+        "remote_lora_name": remote_lora_name,
+        "remote_voice_path": remote_voice_path,
+        "bootstrap_py": bootstrap_py,
+        "graph_json": graph_json,
+        "runner_py": runner_py,
+        "voice_swap_py": voice_swap_py,
+    }
 
-    auth = check_auth_nonblocking()
-    if not auth["authenticated"]:
-        raise ColabAuthRequiredError(
-            f"Colab authentication required ({auth['reason']}). Run `uv run cineforge login` in your terminal."
-        )
 
-    prepared_mp4 = inputs_dir / f"{cfg.job_id}_prepared.mp4"
+def _execute_vace_clip_on_session(
+    cfg: WanVaceFaceSwapConfig,
+    ws: dict[str, Any],
+    *,
+    session_name: str,
+    boot_state: dict[str, Any],
+    ready_loras: set[str],
+    max_wait_sec: int,
+) -> dict[str, Any]:
+    """Run one prepared VACE clip against an already-bootstrapped live Colab session."""
+    prepared_mp4 = ws["inputs_dir"] / f"{cfg.job_id}_prepared.mp4"
     prep = prepare_source_video(
-        src_video,
+        ws["src_video"],
         prepared_mp4,
-        width=width,
-        height=height,
+        width=ws["width"],
+        height=ws["height"],
         fps=cfg.fps,
         start_sec=cfg.start_sec,
         duration_sec=cfg.duration_sec,
     )
 
+    voice_ref_path: Optional[Path] = ws["voice_ref_path"]
     will_swap_voice = bool(voice_ref_path is not None and prep["has_audio"])
     prepared_voice_ref_path: Optional[Path] = None
     if voice_ref_path is not None and not prep["has_audio"]:
         console.print("[yellow]WARN: Source video has no audio track; skipping Colab voice swap.[/yellow]")
-    elif will_swap_voice:
-        prepared_voice_ref_path = inputs_dir / f"{cfg.job_id}_voice_ref.wav"
+    elif will_swap_voice and voice_ref_path is not None:
+        prepared_voice_ref_path = ws["inputs_dir"] / f"{cfg.job_id}_voice_ref.wav"
         normalize_voice_reference(
             voice_ref_path,
             prepared_voice_ref_path,
@@ -1186,94 +1313,90 @@ def run_wan_vace_face_swap(
         )
 
     t0 = time.time()
-    raw_out_mp4 = renders_dir / f"{cfg.job_id}_raw.mp4"
-    mask_preview_local = review_dir / f"{cfg.job_id}_head_mask_preview.png"
+    raw_out_mp4 = ws["renders_dir"] / f"{cfg.job_id}_raw.mp4"
+    mask_preview_local = ws["review_dir"] / f"{cfg.job_id}_head_mask_preview.png"
     swapped_audio_wav: Optional[Path] = None
-    final_mp4 = final_dir / f"{cfg.job_id}.mp4"
+    final_mp4 = ws["final_dir"] / f"{cfg.job_id}.mp4"
+    save_video_info = boot_state.get("save_video_info") or {}
+    remote_lora_name = ws["remote_lora_name"]
 
-    with ColabSessionGuard(
-        session_name=session_name,
-        gpu=gpu,
-        high_mem=high_mem,
-        auto_stop=auto_stop,
-    ) as guard:
-        console.print(
-            f"[green]Colab GPU session ready:[/green] '{session_name}' ({guard.allocated_gpu or gpu}) | auto_stop={auto_stop}"
-        )
-        console.print("[cyan]Bootstrapping native ComfyUI + Wan2.1 VACE 14B fp16 + InsightFace...[/cyan]")
-        boot_res = exec_python_file(session_name, bootstrap_py, timeout=2400)
-        boot_state = _parse_marker_json(boot_res.stdout, "VACE_BOOTSTRAP_STATE=")
-        if not boot_state:
-            raise ColabCommandError(
-                f"VACE bootstrap did not emit VACE_BOOTSTRAP_STATE.\nSTDOUT:\n{boot_res.stdout}\nSTDERR:\n{boot_res.stderr}"
+    console.print(f"[cyan]Uploading source clip and padded face ref for {cfg.job_id}...[/cyan]")
+    upload_file(session_name, prepared_mp4, f"/content/ComfyUI/input/{ws['remote_video_name']}")
+    upload_file(session_name, ws["padded_ref_png"], f"/content/ComfyUI/input/{ws['remote_ref_name']}")
+    if remote_lora_name in ready_loras:
+        console.print(f"[dim][lora] Reusing cached remote LoRA: {remote_lora_name}[/dim]")
+    else:
+        lora_path: Path = ws["lora_path"]
+        if not lora_path.is_file():
+            raise FileNotFoundError(
+                f"Remote LoRA '{remote_lora_name}' is not cached and local file was not found: {lora_path}"
             )
-        save_video_info = boot_state.get("save_video_info") or {}
-
-        console.print("[cyan]Uploading source clip, padded face ref, and trained LoRA...[/cyan]")
-        upload_file(session_name, prepared_mp4, f"/content/ComfyUI/input/{remote_video_name}")
-        upload_file(session_name, padded_ref_png, f"/content/ComfyUI/input/{remote_ref_name}")
+        console.print(f"[cyan]Uploading LoRA once for session: {remote_lora_name}...[/cyan]")
         upload_file(session_name, lora_path, f"/content/ComfyUI/models/loras/{remote_lora_name}")
+        ready_loras.add(remote_lora_name)
 
-        attempt_id = uuid.uuid4().hex[:10]
-        runner_py.write_text(
-            generate_vace_runner_script(
-                cfg,
-                attempt_id=attempt_id,
-                remote_video_name=remote_video_name,
-                remote_ref_name=remote_ref_name,
-                remote_lora_name=remote_lora_name,
-                width=prep["width"],
-                height=prep["height"],
-                total_frames=prep["total_frames"],
-                save_video_info=save_video_info,
-                poll_window_sec=20,
-            ),
-            encoding="utf-8",
-        )
+    attempt_id = uuid.uuid4().hex[:10]
+    runner_py: Path = ws["runner_py"]
+    runner_py.write_text(
+        generate_vace_runner_script(
+            cfg,
+            attempt_id=attempt_id,
+            remote_video_name=ws["remote_video_name"],
+            remote_ref_name=ws["remote_ref_name"],
+            remote_lora_name=remote_lora_name,
+            width=prep["width"],
+            height=prep["height"],
+            total_frames=prep["total_frames"],
+            save_video_info=save_video_info,
+            poll_window_sec=20,
+        ),
+        encoding="utf-8",
+    )
 
-        console.print(
-            f"[cyan]Running Wan2.1 VACE 14B head-inpaint ({prep['width']}x{prep['height']}, "
-            f"{prep['total_frames']} frames, steps={cfg.steps}, cfg={cfg.cfg}, lora={cfg.lora_strength})...[/cyan]"
-        )
-        deadline = time.time() + max_wait_sec
-        done_info: Optional[dict[str, Any]] = None
-        while time.time() < deadline:
-            r_res = exec_python_file(session_name, runner_py, timeout=90)
-            done_info = _parse_marker_json(r_res.stdout, "VACE_SWAP_DONE=")
-            if done_info:
-                break
-            running_info = _parse_marker_json(r_res.stdout, "VACE_SWAP_RUNNING=")
-            if running_info:
-                stage = running_info.get("last_line") or ""
-                comfy = running_info.get("comfy_progress") or ""
-                detail = f"{stage} | {comfy}" if (stage and comfy and comfy != stage) else (comfy or stage)
-                console.print(
-                    f"[dim]VACE running ({running_info.get('elapsed_s')}s): {detail}[/dim]"
-                )
-                continue
-            fail_val = _parse_marker_value(r_res.stdout, "VACE_SWAP_FAILED=")
-            raise ColabCommandError(
-                f"VACE face-swap failed:\n{fail_val or r_res.stdout}\nSTDERR:\n{r_res.stderr}"
+    console.print(
+        f"[cyan]Running Wan2.1 VACE 14B head-inpaint ({cfg.job_id}: {prep['width']}x{prep['height']}, "
+        f"{prep['total_frames']} frames, steps={cfg.steps}, cfg={cfg.cfg}, lora={cfg.lora_strength})...[/cyan]"
+    )
+    deadline = time.time() + max_wait_sec
+    done_info: Optional[dict[str, Any]] = None
+    while time.time() < deadline:
+        r_res = exec_python_file(session_name, runner_py, timeout=90)
+        done_info = _parse_marker_json(r_res.stdout, "VACE_SWAP_DONE=")
+        if done_info:
+            break
+        running_info = _parse_marker_json(r_res.stdout, "VACE_SWAP_RUNNING=")
+        if running_info:
+            stage = running_info.get("last_line") or ""
+            comfy = running_info.get("comfy_progress") or ""
+            detail = f"{stage} | {comfy}" if (stage and comfy and comfy != stage) else (comfy or stage)
+            console.print(
+                f"[dim]VACE [{cfg.job_id}] running ({running_info.get('elapsed_s')}s): {detail}[/dim]"
             )
+            continue
+        fail_val = _parse_marker_value(r_res.stdout, "VACE_SWAP_FAILED=")
+        raise ColabCommandError(
+            f"VACE face-swap failed ({cfg.job_id}):\n{fail_val or r_res.stdout}\nSTDERR:\n{r_res.stderr}"
+        )
 
-        if not done_info:
-            raise TimeoutError(f"VACE face-swap exceeded max_wait_sec={max_wait_sec}s.")
+    if not done_info:
+        raise TimeoutError(f"VACE face-swap exceeded max_wait_sec={max_wait_sec}s ({cfg.job_id}).")
 
-        download_file(session_name, str(done_info["output_video"]), raw_out_mp4)
-        if done_info.get("mask_preview_png"):
-            download_file(session_name, str(done_info["mask_preview_png"]), mask_preview_local)
+    download_file(session_name, str(done_info["output_video"]), raw_out_mp4)
+    if done_info.get("mask_preview_png"):
+        download_file(session_name, str(done_info["mask_preview_png"]), mask_preview_local)
 
-        if will_swap_voice and prepared_voice_ref_path is not None and voice_swap_py is not None:
-            upload_file(session_name, prepared_voice_ref_path, remote_voice_path)
-            console.print("[cyan]Running one-stop Colab GPU voice swap (Demucs + Seed-VC)...[/cyan]")
-            v_res = exec_python_file(session_name, voice_swap_py, timeout=900)
-            remote_audio_out = _parse_marker_value(v_res.stdout, "WAN_VOICE_SWAP_DONE=")
-            if not remote_audio_out:
-                raise ColabCommandError(
-                    f"Colab voice swap did not emit WAN_VOICE_SWAP_DONE.\nSTDOUT:\n{v_res.stdout}\nSTDERR:\n{v_res.stderr}"
-                )
-            swapped_audio_wav = renders_dir / f"{cfg.job_id}_swapped_audio.wav"
-            download_file(session_name, remote_audio_out, swapped_audio_wav)
+    voice_swap_py: Optional[Path] = ws["voice_swap_py"]
+    if will_swap_voice and prepared_voice_ref_path is not None and voice_swap_py is not None:
+        upload_file(session_name, prepared_voice_ref_path, ws["remote_voice_path"])
+        console.print(f"[cyan]Running one-stop Colab GPU voice swap ({cfg.job_id})...[/cyan]")
+        v_res = exec_python_file(session_name, voice_swap_py, timeout=900)
+        remote_audio_out = _parse_marker_value(v_res.stdout, "WAN_VOICE_SWAP_DONE=")
+        if not remote_audio_out:
+            raise ColabCommandError(
+                f"Colab voice swap did not emit WAN_VOICE_SWAP_DONE.\nSTDOUT:\n{v_res.stdout}\nSTDERR:\n{v_res.stderr}"
+            )
+        swapped_audio_wav = ws["renders_dir"] / f"{cfg.job_id}_swapped_audio.wav"
+        download_file(session_name, remote_audio_out, swapped_audio_wav)
 
     mux_original_audio(
         raw_out_mp4,
@@ -1285,7 +1408,7 @@ def run_wan_vace_face_swap(
     review_artifacts = build_swap_review_artifacts(
         prepared_mp4,
         final_mp4,
-        review_dir,
+        ws["review_dir"],
         cfg.job_id,
         side_by_side=cfg.side_by_side,
     )
@@ -1303,6 +1426,226 @@ def run_wan_vace_face_swap(
         "compare_mp4": str(review_artifacts["compare_mp4"]) if review_artifacts.get("compare_mp4") else None,
         "contact_png": str(review_artifacts["contact_png"]) if review_artifacts.get("contact_png") else None,
     }
-    manifest_path = final_dir / "vace_manifest.json"
+    manifest_path = ws["final_dir"] / "vace_manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return {**manifest, "manifest_json": str(manifest_path)}
+
+
+def _bootstrap_vace_session(session_name: str, bootstrap_py: Path) -> dict[str, Any]:
+    console.print("[cyan]Bootstrapping native ComfyUI + Wan2.1 VACE 14B fp16 + InsightFace...[/cyan]")
+    boot_res = exec_python_file(session_name, bootstrap_py, timeout=2400)
+    boot_state = _parse_marker_json(boot_res.stdout, "VACE_BOOTSTRAP_STATE=")
+    if not boot_state:
+        raise ColabCommandError(
+            f"VACE bootstrap did not emit VACE_BOOTSTRAP_STATE.\nSTDOUT:\n{boot_res.stdout}\nSTDERR:\n{boot_res.stderr}"
+        )
+    return boot_state
+
+
+def _write_batch_summary(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    counts = {"done": 0, "skipped": 0, "failed": 0, "dry_run": 0}
+    for item in payload["results"]:
+        st = item.get("status")
+        if st in counts:
+            counts[st] += 1
+    payload["counts"] = counts
+    payload["updated_at"] = datetime.now(timezone.utc).isoformat()
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def run_wan_vace_face_swap(
+    cfg: WanVaceFaceSwapConfig,
+    swaps_root: Path,
+    *,
+    gpu: str = "A100",
+    high_mem: bool = True,
+    auto_stop: bool = True,
+    session_name: str = "h3-studio",
+    dry_run: bool = False,
+    max_wait_sec: int = 5400,
+) -> dict[str, Any]:
+    """Run native ComfyUI Wan2.1 VACE 14B head-inpaint face swap with a trained LoRA on Colab."""
+    ws = _prepare_vace_clip_workspace(cfg, swaps_root, dry_run=dry_run)
+    if dry_run:
+        return {
+            "dry_run": True,
+            "job_id": cfg.job_id,
+            "job_dir": str(ws["job_dir"]),
+            "width": ws["width"],
+            "height": ws["height"],
+            "estimated_frames": ws["estimated_frames"],
+            "padded_ref_png": str(ws["padded_ref_png"]),
+            "bootstrap_script": str(ws["bootstrap_py"]),
+            "graph_json": str(ws["graph_json"]),
+            "runner_script": str(ws["runner_py"]),
+            "voice_swap_script": str(ws["voice_swap_py"]) if ws["voice_swap_py"] else None,
+        }
+
+    auth = check_auth_nonblocking()
+    if not auth["authenticated"]:
+        raise ColabAuthRequiredError(
+            f"Colab authentication required ({auth['reason']}). Run `uv run cineforge login` in your terminal."
+        )
+
+    with ColabSessionGuard(
+        session_name=session_name,
+        gpu=gpu,
+        high_mem=high_mem,
+        auto_stop=auto_stop,
+    ) as guard:
+        console.print(
+            f"[green]Colab GPU session ready:[/green] '{session_name}' ({guard.allocated_gpu or gpu}) | auto_stop={auto_stop}"
+        )
+        boot_state = _bootstrap_vace_session(session_name, ws["bootstrap_py"])
+        ready_loras: set[str] = set()
+        if boot_state.get("lora_ready"):
+            ready_loras.add(ws["remote_lora_name"])
+        return _execute_vace_clip_on_session(
+            cfg,
+            ws,
+            session_name=session_name,
+            boot_state=boot_state,
+            ready_loras=ready_loras,
+            max_wait_sec=max_wait_sec,
+        )
+
+
+def run_wan_vace_face_swap_batch(
+    manifest_path: Path,
+    swaps_root: Path,
+    *,
+    gpu: str = "G4",
+    high_mem: bool = True,
+    auto_stop: bool = False,
+    session_name: str = "h3-studio",
+    dry_run: bool = False,
+    force: bool = False,
+    continue_on_error: bool = True,
+    only_jobs: Optional[set[str]] = None,
+    max_wait_sec: int = 5400,
+) -> dict[str, Any]:
+    """Run a queue of Wan2.1 VACE 14B face-swap clips on one warm Colab GPU session."""
+    manifest_file = Path(manifest_path).resolve()
+    if not manifest_file.is_file():
+        raise FileNotFoundError(f"Batch manifest not found: {manifest_file}")
+    manifest = WanVaceBatchManifest.model_validate_json(manifest_file.read_text(encoding="utf-8"))
+    configs = manifest.resolve_configs(manifest_file.parent, only_jobs=only_jobs)
+    summary_path = swaps_root.resolve() / manifest.batch_id / "batch_summary.json"
+    summary: dict[str, Any] = {
+        "batch_id": manifest.batch_id,
+        "manifest_path": str(manifest_file),
+        "session_name": session_name,
+        "gpu": gpu,
+        "auto_stop": auto_stop,
+        "dry_run": dry_run,
+        "summary_json": str(summary_path),
+        "results": [],
+    }
+
+    if dry_run:
+        for cfg in configs:
+            ws = _prepare_vace_clip_workspace(cfg, swaps_root, dry_run=True)
+            summary["results"].append({
+                "job_id": cfg.job_id,
+                "status": "dry_run",
+                "width": ws["width"],
+                "height": ws["height"],
+                "estimated_frames": ws["estimated_frames"],
+                "padded_ref_png": str(ws["padded_ref_png"]),
+                "runner_script": str(ws["runner_py"]),
+            })
+        _write_batch_summary(summary_path, summary)
+        return summary
+
+    pending: list[tuple[WanVaceFaceSwapConfig, dict[str, Any]]] = []
+    for cfg in configs:
+        final_mp4 = swaps_root.resolve() / cfg.job_id / "final" / f"{cfg.job_id}.mp4"
+        manifest_json = swaps_root.resolve() / cfg.job_id / "final" / "vace_manifest.json"
+        if not force and final_mp4.is_file() and manifest_json.is_file():
+            summary["results"].append({
+                "job_id": cfg.job_id,
+                "status": "skipped",
+                "final_mp4": str(final_mp4),
+                "manifest_json": str(manifest_json),
+            })
+            continue
+        ws = _prepare_vace_clip_workspace(cfg, swaps_root, dry_run=False)
+        pending.append((cfg, ws))
+
+    _write_batch_summary(summary_path, summary)
+    if not pending:
+        summary["session_started"] = False
+        _write_batch_summary(summary_path, summary)
+        return summary
+
+    auth = check_auth_nonblocking()
+    if not auth["authenticated"]:
+        raise ColabAuthRequiredError(
+            f"Colab authentication required ({auth['reason']}). Run `uv run cineforge login` in your terminal."
+        )
+
+    summary["session_started"] = True
+    with ColabSessionGuard(
+        session_name=session_name,
+        gpu=gpu,
+        high_mem=high_mem,
+        auto_stop=auto_stop,
+    ) as guard:
+        summary["allocated_gpu"] = guard.allocated_gpu or gpu
+        console.print(
+            f"[green]Colab GPU session ready for batch '{manifest.batch_id}':[/green] "
+            f"'{session_name}' ({summary['allocated_gpu']}) | pending={len(pending)} | auto_stop={auto_stop}"
+        )
+        first_cfg, first_ws = pending[0]
+        boot_state = _bootstrap_vace_session(session_name, first_ws["bootstrap_py"])
+        ready_loras: set[str] = set()
+        if boot_state.get("lora_ready"):
+            ready_loras.add(first_ws["remote_lora_name"])
+
+        for cfg, ws in pending:
+            try:
+                res = _execute_vace_clip_on_session(
+                    cfg,
+                    ws,
+                    session_name=session_name,
+                    boot_state=boot_state,
+                    ready_loras=ready_loras,
+                    max_wait_sec=max_wait_sec,
+                )
+                summary["results"].append({
+                    "job_id": cfg.job_id,
+                    "status": "done",
+                    "width": ws["width"],
+                    "height": ws["height"],
+                    "elapsed_s": res["elapsed_s"],
+                    "final_mp4": res["final_mp4"],
+                    "contact_png": res.get("contact_png"),
+                    "head_mask_preview_png": res.get("head_mask_preview_png"),
+                    "manifest_json": res["manifest_json"],
+                })
+            except (ColabAuthRequiredError, KeyboardInterrupt):
+                _write_batch_summary(summary_path, summary)
+                raise
+            except Exception as exc:
+                if not continue_on_error:
+                    summary["results"].append({
+                        "job_id": cfg.job_id,
+                        "status": "failed",
+                        "width": ws["width"],
+                        "height": ws["height"],
+                        "error": str(exc),
+                    })
+                    _write_batch_summary(summary_path, summary)
+                    raise
+                console.print(f"[red]Batch job '{cfg.job_id}' failed (continuing):[/red] {exc}")
+                summary["results"].append({
+                    "job_id": cfg.job_id,
+                    "status": "failed",
+                    "width": ws["width"],
+                    "height": ws["height"],
+                    "error": str(exc),
+                })
+            _write_batch_summary(summary_path, summary)
+
+    return summary

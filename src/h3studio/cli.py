@@ -42,7 +42,11 @@ from h3studio.character_swap import (
 )
 from h3studio.wan_animate import CharacterSwapJob
 from h3studio.wan_lora_train import WanLoraTrainConfig, run_wan_lora_training
-from h3studio.wan_vace_swap import WanVaceFaceSwapConfig, run_wan_vace_face_swap
+from h3studio.wan_vace_swap import (
+    WanVaceFaceSwapConfig,
+    run_wan_vace_face_swap,
+    run_wan_vace_face_swap_batch,
+)
 from h3studio.colab_bridge import (
     ColabAuthRequiredError,
     check_auth_nonblocking,
@@ -1650,6 +1654,64 @@ def face_swap(
         console.print(f"  Side-by-side compare: {res['compare_mp4']}")
     if res.get("contact_png"):
         console.print(f"  QC contact sheet:     {res['contact_png']}")
+
+
+@app.command("face-swap-batch")
+def face_swap_batch(
+    manifest: Path = typer.Option(..., "--manifest", help="Path to batch JSON manifest describing clips to face-swap."),
+    jobs: Optional[str] = typer.Option(None, "--jobs", help="Comma-separated subset of job_ids to run (e.g. shot_a,shot_b)."),
+    swaps_dir: Optional[Path] = typer.Option(None, "--swaps-dir", help="Root directory for swap jobs (defaults to swaps/)."),
+    gpu: str = typer.Option("G4", "--gpu", help="Preferred Colab GPU type: G4, A100, or H100."),
+    high_mem: bool = typer.Option(True, "--high-mem/--standard-mem", help="Request high-RAM Colab runtime."),
+    auto_stop: bool = typer.Option(False, "--auto-stop/--keep-alive", help="Keep Colab runtime alive by default for fast QC/re-rolls."),
+    force: bool = typer.Option(False, "--force", help="Re-run clips even if final MP4 and manifest already exist."),
+    continue_on_error: bool = typer.Option(True, "--continue-on-error/--fail-fast", help="Continue remaining clips if one fails."),
+    session: str = typer.Option("h3-studio", "--session", help="Colab session name."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Validate manifest, normalize refs, and emit scripts without starting Colab GPU."),
+) -> None:
+    """Run a queue of Wan2.1 VACE 14B + LoRA face-swap clips nonstop on one warm Colab GPU session."""
+    only_jobs = {j.strip() for j in jobs.split(",") if j.strip()} if jobs else None
+    root = swaps_dir or _default_swaps_root()
+    try:
+        summary = run_wan_vace_face_swap_batch(
+            manifest,
+            root,
+            gpu=gpu,
+            high_mem=high_mem,
+            auto_stop=auto_stop,
+            session_name=session,
+            dry_run=dry_run,
+            force=force,
+            continue_on_error=continue_on_error,
+            only_jobs=only_jobs,
+        )
+    except ColabAuthRequiredError as exc:
+        console.print(f"[yellow]{exc}[/yellow]")
+        raise typer.Exit(code=2)
+    except (FileNotFoundError, ValueError) as exc:
+        console.print(f"[red]ERROR:[/red] {exc}")
+        raise typer.Exit(code=2)
+
+    table = Table(title=f"VACE Batch Face-Swap: {summary['batch_id']}")
+    table.add_column("Job ID")
+    table.add_column("Status")
+    table.add_column("Resolution")
+    table.add_column("Elapsed")
+    table.add_column("Output / Error")
+    for item in summary["results"]:
+        st = item["status"]
+        color = {"done": "green", "skipped": "cyan", "dry_run": "blue", "failed": "red"}.get(st, "white")
+        res_txt = f"{item['width']}x{item['height']}" if item.get("width") and item.get("height") else "-"
+        elapsed_txt = f"{item['elapsed_s']:.1f}s" if item.get("elapsed_s") is not None else "-"
+        detail = item.get("error") or item.get("final_mp4") or item.get("padded_ref_png") or "-"
+        table.add_row(item["job_id"], f"[{color}]{st}[/{color}]", res_txt, elapsed_txt, detail)
+    console.print(table)
+    console.print(f"  Batch summary: {summary['summary_json']}")
+
+    if not dry_run and not auto_stop and summary.get("session_started"):
+        console.print("[yellow]Colab GPU session left alive (--keep-alive). Run `uv run cineforge stop --all` when done.[/yellow]")
+    if not dry_run and summary.get("counts", {}).get("failed", 0) > 0:
+        raise typer.Exit(code=1)
 
 
 # ---------------------------------------------------------------------------
