@@ -7,7 +7,7 @@
 | 目录 | 作品名称 | 项目 ID |
 | --- | --- | --- |
 | `midnight-bbq-stall/` | 深夜滋滋烤串摊 | `card_7722727665966664483_ext` |
-| `polar-fishing-tycoon/` | 极地冰河渔场大亨 | `card_7722907433546844968_ext` |
+| `vintage-popcorn-popper/` | 村口老式爆米花 | `card_7723492847491582756_ext` |
 
 ## 标准协作工作流
 

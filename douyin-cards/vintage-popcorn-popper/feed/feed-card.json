@@ -1,0 +1,25 @@
+{
+  "AppID": "tt02f0744d9cb8b4ab01",
+  "CardAppID": "tt62fa1447fcb2d4a322",
+  "PlanName": "村口老式爆米花 - 99极限气压开炉挑战",
+  "TemplateType": 5,
+  "TemplateStyleType": 6,
+  "DataFetchMode": "dynamic",
+  "CardBackgroundUrl": "https://lf-aihub.douyinpic.com/obj/developer/card_7723492847491582756_ext/imagex-q75/f208c3c5efb0.png",
+  "BgMusicUrl": "https://p9-dy.byteimg.com/obj/592c0008939ecf3a46bc",
+  "Button": "摇炉开炸",
+  "RecommendReasonPrefix": "童年摇炉",
+  "RecommendReasonSuffix": "爆米花挑战",
+  "PrimaryColor": "#2a1d14",
+  "ContentInfoList": [
+    {
+      "PageIndex": "pages/index/index",
+      "PageURL": "https://www.iesdouyin.com/share/microapp/?token=QjBBMTY4QjNGQ0JGNzZqdm13eW1p&share_channel=copy"
+    }
+  ],
+  "BgmConfig": {
+    "auto_play": true,
+    "landing_behavior": "pause",
+    "bgm_ducking_volume": 0.2
+  }
+}
