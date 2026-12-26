@@ -167,3 +167,61 @@ def test_vace_dry_run_and_cli(tmp_path: Path) -> None:
     )
     assert cli_res.exit_code == 0, cli_res.output
     assert "VACE face-swap dry-run ready:" in cli_res.output
+
+
+def test_vace_voice_ref_dry_run_and_cli(tmp_path: Path) -> None:
+    vid = _make_tiny_video(tmp_path / "src_v.mp4")
+    ref = tmp_path / "ref_v.png"
+    Image.new("RGB", (256, 256), (120, 100, 90)).save(ref, format="PNG")
+    lora = tmp_path / "gugugaga_face.safetensors"
+    missing_voice = tmp_path / "missing.wav"
+    voice_ref = tmp_path / "voice.wav"
+    voice_ref.write_bytes(b"fake-wav")
+
+    cfg_missing = WanVaceFaceSwapConfig(
+        job_id="vace_voice_missing",
+        video=str(vid),
+        lora_path=str(lora),
+        face_ref=str(ref),
+        voice_ref=str(missing_voice),
+    )
+    with pytest.raises(FileNotFoundError, match="Voice reference file not found"):
+        run_wan_vace_face_swap(cfg_missing, tmp_path / "swaps", dry_run=True)
+
+    cfg = WanVaceFaceSwapConfig(
+        job_id="vace_voice_dry",
+        video=str(vid),
+        lora_path=str(lora),
+        face_ref=str(ref),
+        voice_ref=str(voice_ref),
+        voice_steps=30,
+        voice_pitch_shift=2,
+    )
+    res = run_wan_vace_face_swap(cfg, tmp_path / "swaps", dry_run=True)
+    voice_py = Path(res["voice_swap_script"])
+    assert voice_py.is_file()
+    voice_src = voice_py.read_text(encoding="utf-8")
+    ast.parse(voice_src)
+    assert "WAN_VOICE_SWAP_DONE=" in voice_src
+    assert "vace_vace_voice_dry_voice_ref.wav" in voice_src
+
+    runner = CliRunner()
+    cli_res = runner.invoke(
+        app,
+        [
+            "face-swap",
+            "--job-id", "vace_cli_voice",
+            "--video", str(vid),
+            "--lora", str(lora),
+            "--face-ref", str(ref),
+            "--voice-ref", str(voice_ref),
+            "--voice-no-bg",
+            "--voice-steps", "20",
+            "--voice-pitch", "1",
+            "--voice-speech",
+            "--swaps-dir", str(tmp_path / "swaps"),
+            "--dry-run",
+        ],
+    )
+    assert cli_res.exit_code == 0, cli_res.output
+    assert "Voice swap script:" in cli_res.output
