@@ -92,6 +92,60 @@
   transition: transform 60ms linear;
 }
 
+.pop-needle-shaft {
+  width: 3px;
+  height: 44px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #FF3B2F 0%, #D92318 75%, rgba(217, 35, 24, 0) 100%);
+  box-shadow: 0 0 6px rgba(255, 59, 47, 0.72);
+}
+
+.pop-coal-aura-low {
+  background: radial-gradient(ellipse at 50% 56%, rgba(255, 118, 36, 0.28) 0%, rgba(168, 52, 18, 0.14) 50%, rgba(23, 16, 11, 0) 78%);
+}
+
+.pop-coal-aura-mid {
+  background: radial-gradient(ellipse at 50% 56%, rgba(255, 142, 42, 0.56) 0%, rgba(217, 56, 36, 0.26) 48%, rgba(23, 16, 11, 0) 80%);
+}
+
+.pop-coal-aura-high {
+  background: radial-gradient(ellipse at 50% 56%, rgba(255, 198, 66, 0.72) 0%, rgba(255, 76, 32, 0.42) 48%, rgba(23, 16, 11, 0) 82%);
+}
+
+.pop-coal-aura-scorch {
+  background: radial-gradient(ellipse at 50% 56%, rgba(255, 78, 38, 0.78) 0%, rgba(156, 28, 18, 0.46) 50%, rgba(23, 16, 11, 0) 82%);
+}
+
+.pop-scorch-puff {
+  border-radius: 999px;
+  background: radial-gradient(circle at 46% 52%, rgba(206, 196, 186, 0.68) 0%, rgba(122, 112, 104, 0.58) 46%, rgba(62, 54, 48, 0.08) 78%);
+  box-shadow: 0 3px 10px rgba(255, 118, 42, 0.28);
+}
+
+.pop-scorch-puff-dark {
+  border-radius: 999px;
+  background: radial-gradient(circle at 50% 48%, rgba(156, 146, 138, 0.70) 0%, rgba(88, 78, 72, 0.56) 50%, rgba(42, 36, 32, 0.06) 80%);
+  box-shadow: 0 2px 8px rgba(255, 96, 36, 0.25);
+}
+
+.pop-ember-spark {
+  border-radius: 999px;
+  background: radial-gradient(circle, #FFF3B0 0%, #FFB03A 55%, rgba(255, 88, 32, 0) 100%);
+  box-shadow: 0 0 8px rgba(255, 168, 48, 0.85);
+}
+
+.pop-popcorn-grain {
+  border-radius: 6px;
+  background: radial-gradient(circle at 38% 35%, #FFF8D6 0%, #FFD463 58%, #E09226 100%);
+  box-shadow: 0 0 6px rgba(255, 206, 92, 0.7);
+}
+
+.pop-scorch-pill {
+  background: rgba(168, 28, 18, 0.92);
+  border: 1px solid rgba(255, 148, 118, 0.82);
+  box-shadow: 0 0 14px rgba(255, 68, 48, 0.55);
+}
+
 .shop-popper-sprite {
   background-size: 400% 400%;
   background-repeat: no-repeat;
@@ -117,13 +171,62 @@
 /* ===== Hardware-accelerated keyframes (transform / opacity) ===== */
 @keyframes popCoalBreath {
   0%, 100% {
-    opacity: 0.56;
-    transform: scale(0.98);
+    opacity: 0.62;
+    transform: scale(0.97);
   }
   50% {
-    opacity: 0.92;
-    transform: scale(1.03);
+    opacity: 0.96;
+    transform: scale(1.04);
   }
+}
+
+@keyframes popWarnPulse {
+  0%, 100% {
+    opacity: 0.78;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes popStageShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-5px, 1px, 0); }
+  40% { transform: translate3d(5px, -1px, 0); }
+  60% { transform: translate3d(-4px, 0, 0); }
+  80% { transform: translate3d(4px, 0, 0); }
+}
+
+@keyframes popSmokeRiseA {
+  0% { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.72); }
+  28% { opacity: 0.92; transform: translate3d(-5px, -8px, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(-14px, -48px, 0) scale(1.48); }
+}
+
+@keyframes popSmokeRiseB {
+  0% { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.7); }
+  30% { opacity: 0.88; transform: translate3d(6px, -10px, 0) scale(1.04); }
+  100% { opacity: 0; transform: translate3d(16px, -54px, 0) scale(1.52); }
+}
+
+@keyframes popSparkLeft {
+  0% { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.85); }
+  22% { opacity: 1; transform: translate3d(-12px, -16px, 0) scale(1.1); }
+  100% { opacity: 0; transform: translate3d(-26px, -68px, 0) scale(0.35); }
+}
+
+@keyframes popSparkCenter {
+  0% { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.9); }
+  22% { opacity: 1; transform: translate3d(2px, -18px, 0) scale(1.15); }
+  100% { opacity: 0; transform: translate3d(6px, -74px, 0) scale(0.35); }
+}
+
+@keyframes popSparkRight {
+  0% { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.85); }
+  22% { opacity: 1; transform: translate3d(12px, -14px, 0) scale(1.08); }
+  100% { opacity: 0; transform: translate3d(26px, -64px, 0) scale(0.35); }
 }
 
 @keyframes popFeverPulse {
@@ -137,36 +240,22 @@
   }
 }
 
-@keyframes popCrankA {
-  0% { transform: rotate(0deg) scale(1); }
-  35% { transform: rotate(-9deg) scale(1.06); }
-  72% { transform: rotate(7deg) scale(1.02); }
-  100% { transform: rotate(0deg) scale(1); }
-}
-
-@keyframes popCrankB {
-  0% { transform: rotate(0deg) scale(1); }
-  35% { transform: rotate(9deg) scale(1.06); }
-  72% { transform: rotate(-7deg) scale(1.02); }
-  100% { transform: rotate(0deg) scale(1); }
-}
-
 @keyframes popCoinPopA {
   0% { transform: scale(1); }
-  40% { transform: scale(1.32); }
+  40% { transform: scale(1.28); }
   100% { transform: scale(1); }
 }
 
 @keyframes popCoinPopB {
   0% { transform: scale(1); }
-  40% { transform: scale(1.32); }
+  40% { transform: scale(1.28); }
   100% { transform: scale(1); }
 }
 
 @keyframes popReveal {
   0% {
     opacity: 0;
-    transform: scale(0.88);
+    transform: scale(0.9);
   }
   100% {
     opacity: 1;
@@ -174,49 +263,42 @@
   }
 }
 
-@keyframes popCustHappy {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  35% { transform: translate3d(0, -6px, 0) scale(1.04); }
-}
-
-@keyframes popCustAngry {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  25% { transform: translate3d(-4px, 0, 0); }
-  75% { transform: translate3d(4px, 0, 0); }
-}
-
 .pop-anim-coal {
-  animation: popCoalBreath 1.7s ease-in-out infinite;
+  animation: popCoalBreath 1.6s ease-in-out infinite;
+}
+
+.pop-anim-warn {
+  animation: popWarnPulse 420ms ease-in-out infinite;
+}
+
+.pop-anim-shake {
+  animation: popStageShake 340ms ease-out;
+}
+
+.pop-anim-smoke-a {
+  animation: popSmokeRiseA 1.35s ease-out infinite;
+}
+
+.pop-anim-smoke-b {
+  animation: popSmokeRiseB 1.55s ease-out 0.35s infinite;
+}
+
+.pop-anim-smoke-c {
+  animation: popSmokeRiseA 1.45s ease-out 0.7s infinite;
 }
 
 .pop-anim-fever {
   animation: popFeverPulse 0.72s ease-in-out infinite;
 }
 
-.pop-anim-crank-a {
-  animation: popCrankA 280ms ease-out;
-}
-
-.pop-anim-crank-b {
-  animation: popCrankB 280ms ease-out;
-}
-
 .pop-anim-coin-a {
-  animation: popCoinPopA 340ms ease-out;
+  animation: popCoinPopA 320ms ease-out;
 }
 
 .pop-anim-coin-b {
-  animation: popCoinPopB 340ms ease-out;
+  animation: popCoinPopB 320ms ease-out;
 }
 
 .pop-anim-reveal {
-  animation: popReveal 280ms cubic-bezier(0.2, 0.9, 0.3, 1.2) forwards;
-}
-
-.pop-anim-happy {
-  animation: popCustHappy 420ms ease-out;
-}
-
-.pop-anim-angry {
-  animation: popCustAngry 360ms ease-in-out;
+  animation: popReveal 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15) forwards;
 }

@@ -172,7 +172,11 @@ export default function Index() {
   }, [])
 
   return (
-    <View className="pop-surface relative flex min-h-screen w-full flex-col overflow-x-hidden">
+    <View
+      className={`pop-surface relative flex w-full flex-col overflow-x-hidden ${
+        screen === 'play' ? 'h-screen overflow-hidden' : 'min-h-screen'
+      }`}
+    >
       {screen === 'home' ? (
         <View className="relative h-[22rem] w-full shrink-0 overflow-hidden">
           <HomeHeroBackdrop save={save} onHeroReady={() => setHeroLoaded(true)} />

@@ -6,6 +6,7 @@ import { TitleBanner } from '@/components/title-banner'
 import type { AssetId } from '@/assets/manifest'
 import {
   NEIGHBOR_MAP,
+  POTS_PER_SHIFT,
   SNACK_MAP,
   TITLE_MAP,
   type NeighborId,
@@ -15,10 +16,9 @@ import {
 
 export interface ShiftSummary {
   revenue: number
-  servedCount: number
-  missedCount: number
-  maxCombo: number
-  popCount: number
+  completedPots: number
+  goodPots: number
+  maxGoodStreak: number
   peakPressure: number
   bestTitleId: TitleId
   highlightNeighborId: NeighborId
@@ -54,11 +54,13 @@ export function SettlementView({
           ? 'basket-raw'
           : 'basket-corn'
 
+  const validNewSnacks = summary.newSnacks.filter((id) => Boolean(SNACK_MAP[id]))
+
   return (
     <View className="flex w-full flex-1 flex-col px-4 pb-6">
       <View className="pop-anim-reveal mt-3 flex flex-col items-center">
         <Text className="block text-xs leading-4 tracking-widest text-[#FFE8C6]/65">
-          放学收摊结算
+          五炉收摊结算
         </Text>
 
         <View className="mt-3 flex items-center justify-center gap-3">
@@ -139,38 +141,38 @@ export function SettlementView({
           </View>
           <View className="flex flex-col items-center border-l border-[#FFC65C]/15">
             <Text className="pop-font-num block text-lg font-bold leading-6 text-[#79D482]">
-              {summary.servedCount}
+              {summary.goodPots}
             </Text>
-            <Text className="mt-0.5 block text-xs leading-4 text-[#FFE8C6]/60">出餐人数</Text>
+            <Text className="mt-0.5 block text-xs leading-4 text-[#FFE8C6]/60">好炉数</Text>
           </View>
           <View className="flex flex-col items-center border-l border-[#FFC65C]/15">
             <Text className="pop-font-num block text-lg font-bold leading-6 text-[#FFF4E0]">
-              ×{summary.maxCombo}
+              ×{summary.maxGoodStreak}
             </Text>
-            <Text className="mt-0.5 block text-xs leading-4 text-[#FFE8C6]/60">最高连击</Text>
+            <Text className="mt-0.5 block text-xs leading-4 text-[#FFE8C6]/60">最高连香</Text>
           </View>
           <View className="flex flex-col items-center border-l border-[#FFC65C]/15">
             <Text className="pop-font-num block text-lg font-bold leading-6 text-[#FFF4E0]">
-              {summary.popCount}
+              {summary.completedPots}/{POTS_PER_SHIFT}
             </Text>
-            <Text className="mt-0.5 block text-xs leading-4 text-[#FFE8C6]/60">开炉次数</Text>
+            <Text className="mt-0.5 block text-xs leading-4 text-[#FFE8C6]/60">完成炉数</Text>
           </View>
         </View>
       </View>
 
-      {summary.newSnacks.length > 0 || summary.newNeighbors.length > 0 ? (
+      {validNewSnacks.length > 0 || summary.newNeighbors.length > 0 ? (
         <View className="mt-4 border-b border-[#FFC65C]/15 pb-3">
           <Text className="block text-xs font-medium leading-4 text-[#FFC65C]">
             图鉴新收录
           </Text>
           <View className="mt-2 flex flex-wrap gap-2">
-            {summary.newSnacks.map((id) => (
+            {validNewSnacks.map((id) => (
               <View
                 key={`sn-${id}`}
                 className="border border-[#FFC65C]/30 bg-[#3A281C]/75 px-2 py-1"
               >
                 <Text className="block text-xs leading-4 text-[#FFF4E0]">
-                  零食 · {SNACK_MAP[id].shortName}
+                  口味 · {SNACK_MAP[id].shortName}
                 </Text>
               </View>
             ))}
@@ -205,7 +207,7 @@ export function SettlementView({
         >
           <Flame size={18} color="#FFF7E8" strokeWidth={2.4} />
           <Text className="pop-font-brand block text-base font-bold leading-5 text-[#FFF7E8]">
-            再摇一炉
+            再摇五炉
           </Text>
         </Button>
       </View>
