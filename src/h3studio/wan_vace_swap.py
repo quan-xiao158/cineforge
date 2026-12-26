@@ -595,7 +595,7 @@ def main():
         time.sleep(5)
 
     if RESULT_PATH.is_file():
-        print("VACE_SWAP_DONE=" + RESULT_PATH.read_text(encoding="utf-8").strip(), flush=True)
+        print("VACE_SWAP_DONE=" + json.dumps(json.loads(RESULT_PATH.read_text(encoding="utf-8"))), flush=True)
         return
 
     if pid_alive(pid):
@@ -975,13 +975,21 @@ def generate_vace_runner_script(
 
 
 def _parse_marker_json(stdout: str, prefix: str) -> Optional[dict[str, Any]]:
-    for line in reversed(stdout.splitlines()):
-        if line.startswith(prefix):
+    decoder = json.JSONDecoder()
+    search_from = len(stdout)
+    while True:
+        idx = stdout.rfind(prefix, 0, search_from)
+        if idx == -1:
+            return None
+        if idx == 0 or stdout[idx - 1] == "\n":
+            payload = stdout[idx + len(prefix) :].lstrip()
             try:
-                return json.loads(line.split("=", 1)[1].strip())
+                obj, _ = decoder.raw_decode(payload)
+                if isinstance(obj, dict):
+                    return obj
             except json.JSONDecodeError:
                 return None
-    return None
+        search_from = idx
 
 
 def _parse_marker_value(stdout: str, prefix: str) -> Optional[str]:
