@@ -6,6 +6,12 @@ import { CustomNavSpace } from '@/components/custom-nav-space'
 import { Cave3DViewport } from '@/components/Cave3DViewport'
 import { WristMinimap } from '@/components/WristMinimap'
 import {
+  CAVE_MAPS,
+  DEFAULT_CAVE_MAP_ID,
+  getCaveMap,
+  type CaveMapId,
+} from '@/game/cave-maps'
+import {
   ALL_ENDING_IDS,
   DIVE_ENDINGS,
   GEAR_CATEGORIES,
@@ -13,22 +19,22 @@ import {
   GEAR_MAP,
   RECOMMENDED_MAX_WEIGHT_KG,
   REQUIRED_GEAR_IDS,
-  type DiveEvent,
-  type DiveEventChoice,
   type DiveOutcomeId,
   type GearCategory,
   type GearId,
 } from '@/game/cave-data'
 import {
   applyConsumableItem,
-  applyEventChoice,
   calcLoadoutMetrics,
   clamp,
   createDefaultLoadout,
   createDiveSession,
   createEmptyLoadout,
+  performDiveAction,
+  type ActiveCrisisState,
   type DiveDirection,
   type DiveMoveInput,
+  type DiveQuickAction,
   type DiveState,
   type GearLoadout,
   type LightSource,
@@ -54,6 +60,13 @@ type TouchEventLike = {
 
 type WindowDims = { w: number; h: number }
 type JoystickUi = { active: boolean; cx: number; cy: number; kx: number; ky: number }
+
+type QuickActionItem = {
+  action: DiveQuickAction
+  label: string
+  urgent: boolean
+  tone: 'cyan' | 'amber' | 'emerald' | 'red'
+}
 
 const JOY_RING_SIZE = 112
 const JOY_KNOB_SIZE = 46
@@ -112,6 +125,10 @@ function getTouchCoords(touch: TouchLike): { x: number; y: number } | null {
     return null
   }
   return { x, y }
+}
+
+function renderStars(difficulty: number): string {
+  return '★'.repeat(Math.max(1, Math.min(5, difficulty)))
 }
 
 type SavedRecord = {
@@ -196,6 +213,7 @@ function SegmentedBar({
 }
 
 interface HudSnapshot {
+  mapId: CaveMapId
   progressPct: number
   distanceM: number
   depthM: number
@@ -212,8 +230,6 @@ interface HudSnapshot {
   elapsedSec: number
   log: string
   lightSource: LightSource
-  thirdsAlerted: boolean
-  activeEvent: DiveEvent | null
   inventory: GearLoadout
   reachedCathedral: boolean
   pos: { x: number; z: number }
@@ -221,11 +237,14 @@ interface HudSnapshot {
   exploredKeys: string[]
   placedArrows: PlacedArrow[]
   inDeadEnd: boolean
+  nearFalseExit: boolean
   hasComputer: boolean
+  crisis: ActiveCrisisState
 }
 
 function snapshotFromState(s: DiveState): HudSnapshot {
   return {
+    mapId: s.mapId,
     progressPct: s.progressPct,
     distanceM: Math.round(s.totalDistanceM),
     depthM: s.depthM,
@@ -242,8 +261,6 @@ function snapshotFromState(s: DiveState): HudSnapshot {
     elapsedSec: s.elapsedSec,
     log: s.log,
     lightSource: s.lightSource,
-    thirdsAlerted: s.thirdsAlerted,
-    activeEvent: s.activeEvent,
     inventory: { ...s.inventory },
     reachedCathedral: s.reachedCathedral,
     pos: { x: s.pos.x, z: s.pos.z },
@@ -251,15 +268,25 @@ function snapshotFromState(s: DiveState): HudSnapshot {
     exploredKeys: [...s.exploredKeys],
     placedArrows: [...s.placedArrows],
     inDeadEnd: s.inDeadEnd,
+    nearFalseExit: s.nearFalseExit,
     hasComputer: (s.inventory.computer || 0) > 0,
+    crisis: {
+      ...s.crisis,
+      currentVec: { ...s.crisis.currentVec },
+      tangleAnchorPos: s.crisis.tangleAnchorPos ? { ...s.crisis.tangleAnchorPos } : null,
+    },
   }
 }
 
-const DEFAULT_FALLBACK_SESSION = createDiveSession(createDefaultLoadout('reel'))
+const DEFAULT_FALLBACK_SESSION = createDiveSession(
+  createDefaultLoadout('reel'),
+  DEFAULT_CAVE_MAP_ID,
+)
 const BAG_CONSUMABLES: GearId[] = ['tank_pony', 'gel', 'glowstick', 'arrows', 'light_backup']
 
 export default function Index() {
   const [phase, setPhase] = useState<PagePhase>('prep')
+  const [selectedMapId, setSelectedMapId] = useState<CaveMapId>(DEFAULT_CAVE_MAP_ID)
   const [activeCat, setActiveCat] = useState<GearCategory>('supply')
   const [showHydro, setShowHydro] = useState(false)
   const [preselectId, setPreselectId] = useState<GearId | null>(null)
@@ -282,6 +309,7 @@ export default function Index() {
 
   const [hud, setHud] = useState<HudSnapshot>(() => snapshotFromState(DEFAULT_FALLBACK_SESSION))
   const [summaryData, setSummaryData] = useState<{
+    mapId: CaveMapId
     outcome: DiveOutcomeId
     maxDepthM: number
     distanceM: number
@@ -290,6 +318,8 @@ export default function Index() {
     reachedCathedral: boolean
     logs: string[]
   } | null>(null)
+
+  const selectedMap = useMemo(() => getCaveMap(selectedMapId), [selectedMapId])
 
   const clearInputs = useCallback(() => {
     inputRef.current.moveX = 0
@@ -328,7 +358,11 @@ export default function Index() {
     if (raw && raw in GEAR_MAP) {
       const id = raw as GearId
       setPreselectId(id)
-      setLoadout(createDefaultLoadout(id))
+      const nextLoadout = createDefaultLoadout(id)
+      setLoadout(nextLoadout)
+      const preview = createDiveSession(nextLoadout, selectedMapId)
+      simRef.current = preview
+      setHud(snapshotFromState(preview))
     }
   })
 
@@ -340,6 +374,7 @@ export default function Index() {
     setMapExpanded(false)
     const ending = DIVE_ENDINGS[s.outcome]
     setSummaryData({
+      mapId: s.mapId,
       outcome: s.outcome,
       maxDepthM: Number(s.maxDepthM.toFixed(1)),
       distanceM: Math.round(s.totalDistanceM),
@@ -375,16 +410,9 @@ export default function Index() {
     finishDiveIfNeeded()
   }, [finishDiveIfNeeded])
 
-  // Clear held movement whenever phase switches or an event modal interrupts
   useEffect(() => {
     clearInputs()
   }, [phase, clearInputs])
-
-  useEffect(() => {
-    if (hud.activeEvent) {
-      clearInputs()
-    }
-  }, [hud.activeEvent, clearInputs])
 
   useDidHide(() => {
     clearInputs()
@@ -402,6 +430,62 @@ export default function Index() {
   const bagCount = useMemo(
     () => BAG_CONSUMABLES.reduce((sum, id) => sum + (hud.inventory[id] || 0), 0),
     [hud.inventory],
+  )
+
+  const quickActions = useMemo<QuickActionItem[]>(() => {
+    const items: QuickActionItem[] = []
+    if (hud.crisis.tangled && (hud.inventory.knife || 0) > 0) {
+      items.push({ action: 'cut_tangle', label: '挥刀割绳', urgent: true, tone: 'red' })
+    }
+    if (hud.crisis.valveFreeflow && (hud.inventory.reg_backup || 0) > 0) {
+      items.push({ action: 'use_backup_reg', label: '切备用阀', urgent: true, tone: 'red' })
+    }
+    if (hud.crisis.lightFault !== 'ok') {
+      if ((hud.inventory.light_backup || 0) > 0) {
+        items.push({
+          action: 'switch_backup_light',
+          label: '切副灯',
+          urgent: true,
+          tone: 'cyan',
+        })
+      }
+      if ((hud.inventory.glowstick || 0) > 0) {
+        items.push({
+          action: 'snap_glowstick',
+          label: '掰荧光棒',
+          urgent: hud.crisis.lightFault === 'blackout',
+          tone: 'emerald',
+        })
+      }
+      items.push({
+        action: 'tap_main_light',
+        label: '拍灯头',
+        urgent: false,
+        tone: 'amber',
+      })
+    }
+    if (hud.airPct <= 48 && (hud.inventory.tank_pony || 0) > 0) {
+      items.push({ action: 'use_pony_tank', label: '切备用瓶', urgent: hud.airPct <= 30, tone: 'cyan' })
+    }
+    if ((hud.stamina <= 42 || hud.warmth <= 55) && (hud.inventory.gel || 0) > 0) {
+      items.push({ action: 'use_gel', label: '吸能量胶', urgent: hud.warmth <= 38, tone: 'emerald' })
+    }
+    if ((hud.inventory.arrows || 0) > 0) {
+      items.push({ action: 'place_arrow', label: '扣箭标', urgent: false, tone: 'cyan' })
+    }
+    return items
+  }, [hud.airPct, hud.crisis.lightFault, hud.crisis.tangled, hud.crisis.valveFreeflow, hud.inventory, hud.stamina, hud.warmth])
+
+  const handleSelectMap = useCallback(
+    (mapId: CaveMapId) => {
+      if (mapId === selectedMapId) return
+      setSelectedMapId(mapId)
+      const preview = createDiveSession(loadout, mapId)
+      simRef.current = preview
+      setHud(snapshotFromState(preview))
+      handleHaptic('light')
+    },
+    [handleHaptic, loadout, selectedMapId],
   )
 
   const handleAdjustQty = useCallback((id: GearId, delta: number) => {
@@ -433,23 +517,24 @@ export default function Index() {
     }
     windowDimsRef.current = readWindowDims()
     clearInputs()
-    const session = createDiveSession(loadout)
+    const session = createDiveSession(loadout, selectedMapId)
     simRef.current = session
     setHud(snapshotFromState(session))
     setShowBag(false)
     setMapExpanded(false)
     setPhase('diving')
-  }, [clearInputs, loadout, metrics])
+  }, [clearInputs, loadout, metrics, selectedMapId])
 
   const handleTurnBack = useCallback(() => {
     const s = simRef.current
     s.direction = 'return'
-    const distXZ = Math.hypot(s.pos.x, s.pos.z)
-    s.yaw = distXZ > 0.2 ? Math.atan2(s.pos.x, s.pos.z) : Math.PI
-    s.log = '已标记返程并朝向入口湖厅，按住「前进」沿引导绳撤离。'
+    const dx = s.pos.x - selectedMap.startPos.x
+    const dz = s.pos.z - selectedMap.startPos.z
+    s.yaw = Math.hypot(dx, dz) > 0.2 ? Math.atan2(dx, dz) : Math.PI
+    s.log = `已标记返程并朝向${selectedMap.name}入口，推摇杆撤离。`
     handleHaptic('light')
     setHud(snapshotFromState(s))
-  }, [handleHaptic])
+  }, [handleHaptic, selectedMap.name, selectedMap.startPos.x, selectedMap.startPos.z])
 
   const handleTogglePause = useCallback(() => {
     clearInputs()
@@ -471,17 +556,13 @@ export default function Index() {
     [clearInputs],
   )
 
-  const handleEventChoice = useCallback(
-    (choice: DiveEventChoice) => {
-      const s = simRef.current
-      if (choice.requiresGear && (s.inventory[choice.requiresGear] || 0) <= 0) return
-      applyEventChoice(s, choice)
-      handleHaptic('medium')
-      if (!finishDiveIfNeeded()) {
-        setHud(snapshotFromState(s))
+  const handleQuickAction = useCallback(
+    (action: DiveQuickAction) => {
+      if (performDiveAction(simRef.current, action, handleHaptic)) {
+        setHud(snapshotFromState(simRef.current))
       }
     },
-    [finishDiveIfNeeded, handleHaptic],
+    [handleHaptic],
   )
 
   const handleUseBagItem = useCallback(
@@ -500,8 +581,11 @@ export default function Index() {
     clearInputs()
     setShowBag(false)
     setMapExpanded(false)
+    const preview = createDiveSession(loadout, selectedMapId)
+    simRef.current = preview
+    setHud(snapshotFromState(preview))
     setPhase('prep')
-  }, [clearInputs])
+  }, [clearInputs, loadout, selectedMapId])
 
   const handleUnifiedTouchStart = useCallback((e: TouchEventLike) => {
     const list = e.changedTouches ?? e.touches
@@ -583,50 +667,57 @@ export default function Index() {
     }
   }, [])
 
-  const handleUnifiedTouchEndOrCancel = useCallback((e: TouchEventLike) => {
-    const changed = Array.isArray(e.changedTouches) ? e.changedTouches : null
-    const alive = Array.isArray(e.touches) ? e.touches : null
-    if (!changed && !alive) {
-      clearInputs()
-      return
-    }
-
-    const endedIds = new Set<number>()
-    if (changed) {
-      for (let i = 0; i < changed.length; i++) {
-        const id = changed[i]?.identifier
-        if (typeof id === 'number') endedIds.add(id)
+  const handleUnifiedTouchEndOrCancel = useCallback(
+    (e: TouchEventLike) => {
+      const changed = Array.isArray(e.changedTouches) ? e.changedTouches : null
+      const alive = Array.isArray(e.touches) ? e.touches : null
+      if (!changed && !alive) {
+        clearInputs()
+        return
       }
-    }
-    const aliveIds = new Set<number>()
-    if (alive) {
-      for (let i = 0; i < alive.length; i++) {
-        const id = alive[i]?.identifier
-        if (typeof id === 'number') aliveIds.add(id)
+
+      const endedIds = new Set<number>()
+      if (changed) {
+        for (let i = 0; i < changed.length; i++) {
+          const id = changed[i]?.identifier
+          if (typeof id === 'number') endedIds.add(id)
+        }
       }
-    }
+      const aliveIds = new Set<number>()
+      if (alive) {
+        for (let i = 0; i < alive.length; i++) {
+          const id = alive[i]?.identifier
+          if (typeof id === 'number') aliveIds.add(id)
+        }
+      }
 
-    const joyId = joyTouchIdRef.current
-    if (joyId !== null && (endedIds.has(joyId) || (alive !== null && !aliveIds.has(joyId)))) {
-      joyTouchIdRef.current = null
-      inputRef.current.moveX = 0
-      inputRef.current.moveY = 0
-      const rest = getJoyRestCenter(windowDimsRef.current)
-      joyCenterRef.current = rest
-      setJoyUi({ active: false, cx: rest.x, cy: rest.y, kx: 0, ky: 0 })
-    }
+      const joyId = joyTouchIdRef.current
+      if (joyId !== null && (endedIds.has(joyId) || (alive !== null && !aliveIds.has(joyId)))) {
+        joyTouchIdRef.current = null
+        inputRef.current.moveX = 0
+        inputRef.current.moveY = 0
+        const rest = getJoyRestCenter(windowDimsRef.current)
+        joyCenterRef.current = rest
+        setJoyUi({ active: false, cx: rest.x, cy: rest.y, kx: 0, ky: 0 })
+      }
 
-    const lookId = lookTouchIdRef.current
-    if (lookId !== null && (endedIds.has(lookId) || (alive !== null && !aliveIds.has(lookId)))) {
-      lookTouchIdRef.current = null
-      lookLastPosRef.current = null
-    }
-  }, [clearInputs])
+      const lookId = lookTouchIdRef.current
+      if (lookId !== null && (endedIds.has(lookId) || (alive !== null && !aliveIds.has(lookId)))) {
+        lookTouchIdRef.current = null
+        lookLastPosRef.current = null
+      }
+    },
+    [clearInputs],
+  )
 
+  const summaryMap = summaryData ? getCaveMap(summaryData.mapId) : selectedMap
   const endingInfo = summaryData ? DIVE_ENDINGS[summaryData.outcome] : null
   const isOverweight = metrics.weightKg > RECOMMENDED_MAX_WEIGHT_KG
   const viewportPaused = hud.paused || showBag || mapExpanded
-  const gestureActive = phase === 'diving' && !viewportPaused && !hud.activeEvent
+  const gestureActive = phase === 'diving' && !viewportPaused
+  const isUrgentHint =
+    hud.crisis.tangled || hud.crisis.valveFreeflow || hud.crisis.lightFault === 'blackout'
+  const isThirdsHint = hud.crisis.crisisHint.includes('三分') && hud.direction === 'outbound'
 
   return (
     <View className="relative flex h-screen w-full flex-col overflow-hidden bg-[#071317] text-[#f2fbfc]">
@@ -635,6 +726,7 @@ export default function Index() {
         <Cave3DViewport
           simRef={simRef}
           inputRef={inputRef}
+          mapId={selectedMapId}
           phase={phase}
           paused={viewportPaused}
           onHudSync={handleHudSync}
@@ -642,6 +734,88 @@ export default function Index() {
           onHaptic={handleHaptic}
         />
       </View>
+
+      {/* Light translucent scrim over live 3D entrance in prep/summary for crisp text */}
+      {phase !== 'diving' ? (
+        <View
+          className="absolute inset-0 z-[1]"
+          style={{
+            pointerEvents: 'none',
+            backgroundImage:
+              'linear-gradient(180deg, rgba(4,12,16,0.34) 0%, rgba(5,14,18,0.62) 46%, rgba(4,11,15,0.88) 100%)',
+          }}
+        />
+      ) : null}
+
+      {/* Non-blocking CSS sensory layer driven directly by live DiveState.crisis */}
+      {phase === 'diving' ? (
+        <View className="absolute inset-0 z-[4] overflow-hidden" style={{ pointerEvents: 'none' }}>
+          {hud.crisis.siltIntensity > 0.08 ? (
+            <View
+              className="absolute inset-0"
+              style={{
+                opacity: Math.min(0.68, hud.crisis.siltIntensity * 0.72),
+                backgroundImage: `linear-gradient(180deg, rgba(0,0,0,0) 28%, ${selectedMap.theme.siltHex} 100%)`,
+              }}
+            />
+          ) : null}
+
+          {hud.crisis.sulfideLevel > 0.08 ? (
+            <View
+              className="absolute inset-0"
+              style={{
+                opacity: Math.min(0.42, hud.crisis.sulfideLevel * 0.45),
+                backgroundImage:
+                  'linear-gradient(180deg, rgba(226,240,235,0) 20%, rgba(210,232,226,0.72) 60%, rgba(196,220,214,0.88) 100%)',
+              }}
+            />
+          ) : null}
+
+          {hud.crisis.haloclineLevel > 0.05 ? (
+            <View
+              className="cave-halocline-band absolute left-0 right-0"
+              style={{
+                top: '30%',
+                height: '24%',
+                opacity: Math.min(0.75, hud.crisis.haloclineLevel * 0.8),
+              }}
+            />
+          ) : null}
+
+          {hud.crisis.squeezePressure > 0.25 ? (
+            <View
+              className="absolute inset-0"
+              style={{
+                opacity: Math.min(0.7, (hud.crisis.squeezePressure - 0.25) * 0.9),
+                backgroundImage:
+                  'linear-gradient(180deg, rgba(2,6,8,0.82) 0%, rgba(2,6,8,0) 24%, rgba(2,6,8,0) 76%, rgba(2,6,8,0.82) 100%)',
+              }}
+            />
+          ) : null}
+
+          {hud.crisis.frostLevel > 0.04 ? (
+            <View
+              className="absolute inset-0"
+              style={{
+                opacity: Math.min(0.8, hud.crisis.frostLevel * 0.85),
+                backgroundImage:
+                  'radial-gradient(circle at 50% 50%, rgba(125,211,252,0) 42%, rgba(56,189,248,0.68) 100%)',
+              }}
+            />
+          ) : null}
+
+          {hud.crisis.panicLevel > 0.18 ? (
+            <View
+              className="cave-pulse absolute inset-0"
+              style={{
+                opacity: Math.min(0.75, hud.crisis.panicLevel * 0.82),
+                backgroundImage:
+                  'radial-gradient(circle at 50% 50%, rgba(239,68,68,0) 46%, rgba(220,38,38,0.72) 100%)',
+              }}
+            />
+          ) : null}
+        </View>
+      ) : null}
 
       {/* Unified dual-touch gesture layer (left joystick + right camera look concurrently) */}
       {gestureActive ? (
@@ -683,18 +857,6 @@ export default function Index() {
         </View>
       ) : null}
 
-      {/* Light translucent scrim over live 3D lake entrance in prep/summary for crisp text */}
-      {phase !== 'diving' ? (
-        <View
-          className="absolute inset-0 z-[1]"
-          style={{
-            pointerEvents: 'none',
-            backgroundImage:
-              'linear-gradient(180deg, rgba(4,12,16,0.40) 0%, rgba(5,14,18,0.66) 44%, rgba(4,11,15,0.88) 100%)',
-          }}
-        />
-      ) : null}
-
       {/* ========== FOREGROUND CONTENT LAYER (UNCONDITIONAL CustomNavSpace) ========== */}
       <View
         className="relative z-10 flex min-h-0 flex-1 flex-col"
@@ -702,45 +864,106 @@ export default function Index() {
       >
         <CustomNavSpace />
 
-        {/* ----- PHASE 1: DIVE PREP ----- */}
+        {/* ----- PHASE 1: DIVE PREP + 4-CAVE SELECTOR ----- */}
         {phase === 'prep' ? (
           <View className="flex min-h-0 flex-1 flex-col px-3.5">
-            <View className="flex flex-row items-end justify-between pb-2.5 pt-1">
-              <View className="flex flex-col gap-0.5">
+            <View className="flex flex-row items-end justify-between pb-2 pt-1">
+              <View className="flex min-w-0 flex-1 flex-col gap-0.5 pr-2">
                 <View className="flex flex-row items-center gap-1.5">
-                  <View className="h-1.5 w-1.5 rounded-xs bg-[#2ee6d6]" />
-                  <Text className="block text-xs text-cyan-100/80">入口湖厅 · 下潜前</Text>
+                  <View className="h-1.5 w-1.5 shrink-0 rounded-xs bg-[#2ee6d6]" />
+                  <Text className="block truncate text-xs text-cyan-100/85">
+                    {`${selectedMap.regionLabel} · ${selectedMap.waterTempLabel}`}
+                  </Text>
                 </View>
-                <Text className="block text-2xl font-bold leading-8 text-[#f2fbfc]">下潜整备</Text>
+                <Text className="block truncate text-2xl font-bold leading-8 text-[#f2fbfc]">
+                  下潜整备
+                </Text>
               </View>
               <View
-                className="rounded-md border border-[#2ee6d6]/50 bg-[#102c34]/75 px-2.5 py-1.5"
+                className="shrink-0 rounded-md border border-[#2ee6d6]/50 bg-[#102c34]/78 px-2.5 py-1.5"
                 onClick={() => setShowHydro((prev) => !prev)}
               >
-                <Text className="block text-xs font-semibold text-[#2ee6d6]">
+                <Text className="block whitespace-nowrap text-xs font-semibold text-[#2ee6d6]">
                   {showHydro ? '收起洞况 ▲' : '水文洞况 ▼'}
                 </Text>
               </View>
             </View>
 
+            {/* Horizontal 4-Cave Real-World Map Selector */}
+            <ScrollView scrollX enableFlex className="mb-2 w-full whitespace-nowrap">
+              <View className="flex flex-row gap-2 pb-1">
+                {CAVE_MAPS.map((cave) => {
+                  const active = cave.id === selectedMapId
+                  return (
+                    <View
+                      key={cave.id}
+                      className={
+                        active
+                          ? 'flex w-[156px] shrink-0 flex-col gap-1 rounded-xl border border-[#2ee6d6] bg-[#0f343b]/86 px-2.5 py-2'
+                          : 'flex w-[156px] shrink-0 flex-col gap-1 rounded-xl border border-cyan-100/18 bg-[#08161c]/74 px-2.5 py-2'
+                      }
+                      onClick={() => handleSelectMap(cave.id)}
+                    >
+                      <View className="flex flex-row items-center justify-between gap-1">
+                        <Text className="block truncate text-xs text-cyan-100/75">
+                          {cave.regionLabel}
+                        </Text>
+                        <Text className="block shrink-0 text-xs font-bold text-[#f5c451]">
+                          {renderStars(cave.difficulty)}
+                        </Text>
+                      </View>
+                      <Text className="block truncate text-sm font-bold text-[#f2fbfc]">
+                        {cave.name}
+                      </Text>
+                      <View className="flex flex-row items-center justify-between gap-1">
+                        <Text className="cave-tabular block whitespace-nowrap text-xs text-cyan-100/80">
+                          {`${cave.depthRangeLabel} · ${cave.waterTempLabel}`}
+                        </Text>
+                      </View>
+                      <View className="flex flex-row items-center gap-1">
+                        <Text
+                          className={
+                            active
+                              ? 'block truncate rounded bg-[#2ee6d6]/20 px-1.5 py-0.5 text-xs font-medium text-[#2ee6d6]'
+                              : 'block truncate rounded bg-white/8 px-1.5 py-0.5 text-xs text-cyan-100/75'
+                          }
+                        >
+                          {cave.tags[0] ?? '实景穿梭'}
+                        </Text>
+                      </View>
+                    </View>
+                  )
+                })}
+              </View>
+            </ScrollView>
+
             {showHydro ? (
-              <View className="cave-fade-up mb-2.5 rounded-xl border border-[#2ee6d6]/30 bg-[#09181e]/82 px-3 py-2.5">
-                <View className="mb-1.5 flex flex-row justify-between">
+              <View className="cave-fade-up mb-2 rounded-xl border border-[#2ee6d6]/30 bg-[#09181e]/86 px-3 py-2">
+                <View className="mb-1 flex flex-row justify-between">
                   <View className="flex flex-col gap-0.5">
                     <Text className="block text-xs text-cyan-100/65">水温</Text>
-                    <Text className="block text-sm font-bold text-[#f2fbfc]">7.2℃</Text>
+                    <Text className="block text-sm font-bold text-[#f2fbfc]">
+                      {selectedMap.waterTempLabel}
+                    </Text>
                   </View>
                   <View className="flex flex-col gap-0.5">
-                    <Text className="block text-xs text-cyan-100/65">最深潜点</Text>
-                    <Text className="block text-sm font-bold text-[#f2fbfc]">28.5m</Text>
+                    <Text className="block text-xs text-cyan-100/65">潜深范围</Text>
+                    <Text className="block text-sm font-bold text-[#f2fbfc]">
+                      {selectedMap.depthRangeLabel}
+                    </Text>
                   </View>
                   <View className="flex flex-col gap-0.5">
-                    <Text className="block text-xs text-cyan-100/65">淤泥风险</Text>
-                    <Text className="block text-sm font-bold text-[#f5c451]">极高</Text>
+                    <Text className="block text-xs text-cyan-100/65">危险等级</Text>
+                    <Text className="block text-sm font-bold text-[#f5c451]">
+                      {renderStars(selectedMap.difficulty)}
+                    </Text>
                   </View>
                 </View>
-                <Text className="block text-xs leading-4 text-cyan-100/80">
-                  游抵尽头「钟乳天窗出口」冲出水面直接通关；若余气触及三分法则红线，也可随时折返入口湖厅安全撤离。
+                <Text className="block text-xs leading-4 text-cyan-100/85">
+                  {selectedMap.summary}
+                </Text>
+                <Text className="mt-1 block text-xs leading-4 text-[#f5c451]">
+                  {`提示：${selectedMap.hazardTip}`}
                 </Text>
               </View>
             ) : null}
@@ -754,7 +977,7 @@ export default function Index() {
             ) : null}
 
             {/* 3-Column Metrics */}
-            <View className="mb-2 flex flex-row items-center rounded-xl border border-cyan-100/20 bg-[#08161c]/78 px-3 py-2.5">
+            <View className="mb-2 flex flex-row items-center rounded-xl border border-cyan-100/20 bg-[#08161c]/78 px-3 py-2">
               <View className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <Text className="block text-xs text-cyan-100/70">当前负重</Text>
                 <View className="flex flex-row items-baseline gap-1">
@@ -793,7 +1016,7 @@ export default function Index() {
             </View>
 
             {/* Required Gear Quick Add Bar */}
-            <View className="mb-2.5 flex flex-row items-center justify-between gap-1.5 rounded-lg border border-cyan-100/15 bg-[#08161c]/72 px-2.5 py-1.5">
+            <View className="mb-2 flex flex-row items-center justify-between gap-1.5 rounded-lg border border-cyan-100/15 bg-[#08161c]/72 px-2.5 py-1.5">
               <Text className="block whitespace-nowrap text-xs text-cyan-100/75">最低条件</Text>
               <View className="flex flex-row flex-wrap justify-end gap-1.5">
                 {REQUIRED_GEAR_IDS.map((id) => {
@@ -826,7 +1049,7 @@ export default function Index() {
             </View>
 
             {/* 4-Category Tabs */}
-            <View className="mb-2.5 flex flex-row gap-1.5">
+            <View className="mb-2 flex flex-row gap-1.5">
               {GEAR_CATEGORIES.map((cat) => {
                 const isActive = cat.id === activeCat
                 return (
@@ -834,8 +1057,8 @@ export default function Index() {
                     key={cat.id}
                     className={
                       isActive
-                        ? 'flex flex-1 items-center justify-center rounded-md border border-[#2ee6d6] bg-[#12383e]/90 px-1 py-2'
-                        : 'flex flex-1 items-center justify-center rounded-md border border-cyan-100/15 bg-[#09171d]/76 px-1 py-2'
+                        ? 'flex flex-1 items-center justify-center rounded-md border border-[#2ee6d6] bg-[#12383e]/90 px-1 py-1.5'
+                        : 'flex flex-1 items-center justify-center rounded-md border border-cyan-100/15 bg-[#09171d]/76 px-1 py-1.5'
                     }
                     onClick={() => setActiveCat(cat.id)}
                   >
@@ -851,16 +1074,6 @@ export default function Index() {
                   </View>
                 )
               })}
-            </View>
-
-            <View className="mb-1.5 flex flex-row items-center justify-between">
-              <View className="flex flex-row items-center gap-1.5">
-                <View className="h-3.5 w-0.5 rounded bg-[#2ee6d6]" />
-                <Text className="block text-sm font-bold text-[#f2fbfc]">
-                  {GEAR_CATEGORIES.find((c) => c.id === activeCat)?.label ?? '装备'}
-                </Text>
-              </View>
-              <Text className="block text-xs text-cyan-100/65">携带数量</Text>
             </View>
 
             <View className="relative min-h-0 flex-1">
@@ -956,7 +1169,7 @@ export default function Index() {
               ) : (
                 <View className="rounded-md border border-[#2ee6d6]/35 bg-[#2ee6d6]/10 px-2.5 py-1.5">
                   <Text className="block text-xs text-[#2ee6d6]">
-                    必备安全装备齐全 · 左下摇杆移动，右侧划屏环顾
+                    {`就绪 · ${selectedMap.name} · 左下摇杆移 / 右划屏看`}
                   </Text>
                 </View>
               )}
@@ -983,7 +1196,7 @@ export default function Index() {
           </View>
         ) : null}
 
-        {/* ----- PHASE 2: REAL-TIME 3D FIRST-PERSON DIVE HUD ----- */}
+        {/* ----- PHASE 2: REAL-TIME 3D FIRST-PERSON DIVE HUD (ZERO BLOCKING POPUPS) ----- */}
         {phase === 'diving' ? (
           <View className="flex min-h-0 flex-1 flex-col px-2.5 pb-4">
             {/* Compact Frosted Top HUD */}
@@ -1128,31 +1341,40 @@ export default function Index() {
               <Text className="block min-w-0 flex-1 truncate text-xs text-cyan-50">{hud.log}</Text>
             </View>
 
-            {/* Banners (left) + Fog-of-war WristMinimap (top-right, non-overlapping) */}
+            {/* Non-blocking live crisis hint pill (left) + Fog-of-war WristMinimap (top-right) */}
             <View className="mt-1.5 flex flex-row items-start justify-between gap-2">
               <View className="flex min-w-0 flex-1 flex-col gap-1.5">
-                {hud.direction === 'outbound' && hud.airPct <= 68 && !hud.activeEvent ? (
+                {hud.crisis.crisisHint ? (
                   <View
-                    className="cave-pulse rounded-md border border-[#f5c451]/65 bg-[#f5c451]/20 px-2.5 py-1.5"
-                    style={{ pointerEvents: 'auto' }}
-                    onTouchStart={stopTouch}
-                    onTouchMove={stopTouch}
-                    onTouchEnd={stopTouch}
-                    onClick={handleTurnBack}
+                    className={
+                      isUrgentHint
+                        ? 'cave-quick-urgent rounded-md border border-red-400/75 bg-[#3c1216]/85 px-2.5 py-1.5'
+                        : hud.nearFalseExit
+                          ? 'rounded-md border border-amber-300/75 bg-[#3a240c]/85 px-2.5 py-1.5'
+                          : 'rounded-md border border-[#f5c451]/65 bg-[#35200c]/78 px-2.5 py-1.5'
+                    }
+                    style={{ pointerEvents: isThirdsHint ? 'auto' : 'none' }}
+                    onTouchStart={isThirdsHint ? stopTouch : undefined}
+                    onTouchMove={isThirdsHint ? stopTouch : undefined}
+                    onTouchEnd={isThirdsHint ? stopTouch : undefined}
+                    onClick={isThirdsHint ? handleTurnBack : undefined}
                   >
-                    <Text className="block text-xs font-bold leading-4 text-[#f5c451]">
-                      余气触及 2/3 折返线 · 点击转向返回湖厅 ›
+                    <Text
+                      className={
+                        isUrgentHint
+                          ? 'block text-xs font-bold leading-4 text-red-100'
+                          : 'block text-xs font-bold leading-4 text-amber-200'
+                      }
+                    >
+                      {hud.crisis.crisisHint}
                     </Text>
                   </View>
                 ) : null}
 
-                {hud.inDeadEnd && !hud.activeEvent ? (
-                  <View
-                    className="rounded-md border border-red-400/55 bg-red-950/65 px-2.5 py-1.5"
-                    style={{ pointerEvents: 'auto' }}
-                  >
-                    <Text className="block text-xs font-bold leading-4 text-red-200">
-                      塌方死胡同 · 请转身沿来路退回岔口
+                {hud.crisis.tangled && (hud.inventory.knife || 0) <= 0 ? (
+                  <View className="rounded-md border border-amber-300/55 bg-[#0a1d24]/82 px-2.5 py-1">
+                    <Text className="cave-tabular block text-xs font-bold text-amber-200">
+                      {`左右摆杆挣脱 ${Math.round(hud.crisis.tangleEscapeProgress * 100)}%`}
                     </Text>
                   </View>
                 ) : null}
@@ -1160,6 +1382,7 @@ export default function Index() {
 
               <View className="shrink-0">
                 <WristMinimap
+                  map={selectedMap}
                   exploredKeys={hud.exploredKeys}
                   pos={hud.pos}
                   yaw={hud.yaw}
@@ -1177,16 +1400,54 @@ export default function Index() {
             {/* Open Touch-Look 3D Viewport */}
             <View className="min-h-0 flex-1" />
 
-            {/* Bottom Right Actions (left bottom reserved for floating translucent joystick) */}
+            {/* Bottom Right Quick Actions + Return Cue + Gear Bag */}
             <View className="flex flex-row items-end justify-end pb-1">
               <View
-                className="flex flex-col items-end gap-2"
+                className="flex max-w-[204px] flex-col items-end gap-2"
                 style={{ pointerEvents: 'auto' }}
                 onTouchStart={stopTouch}
                 onTouchMove={stopTouch}
                 onTouchEnd={stopTouch}
                 onTouchCancel={stopTouch}
               >
+                {quickActions.length > 0 ? (
+                  <View className="flex flex-row flex-wrap justify-end gap-1.5">
+                    {quickActions.map((qa) => {
+                      const boxCls =
+                        qa.tone === 'red'
+                          ? 'border-red-400/80 bg-[#421317]/90'
+                          : qa.tone === 'amber'
+                            ? 'border-[#f5c451]/75 bg-[#3e260c]/88'
+                            : qa.tone === 'emerald'
+                              ? 'border-[#34d399]/75 bg-[#0a3629]/88'
+                              : 'border-[#2ee6d6]/75 bg-[#0c3138]/88'
+                      const txtCls =
+                        qa.tone === 'red'
+                          ? 'text-red-100'
+                          : qa.tone === 'amber'
+                            ? 'text-[#f5c451]'
+                            : qa.tone === 'emerald'
+                              ? 'text-[#6ee7b7]'
+                              : 'text-[#bff8ff]'
+                      return (
+                        <View
+                          key={qa.action}
+                          className={
+                            qa.urgent
+                              ? `cave-quick-urgent rounded-lg border px-2.5 py-1.5 ${boxCls}`
+                              : `cave-quick-action rounded-lg border px-2.5 py-1.5 ${boxCls}`
+                          }
+                          onClick={() => handleQuickAction(qa.action)}
+                        >
+                          <Text className={`block whitespace-nowrap text-xs font-bold ${txtCls}`}>
+                            {qa.label}
+                          </Text>
+                        </View>
+                      )
+                    })}
+                  </View>
+                ) : null}
+
                 {hud.direction === 'outbound' ? (
                   <View
                     className="rounded-lg border border-[#f5c451]/60 bg-[#3a240c]/82 px-3 py-2"
@@ -1232,7 +1493,7 @@ export default function Index() {
           </View>
         ) : null}
 
-        {/* ----- PHASE 3: ROUND-TRIP SUMMARY ----- */}
+        {/* ----- PHASE 3: SUMMARY ----- */}
         {phase === 'summary' && summaryData && endingInfo ? (
           <View className="flex min-h-0 flex-1 flex-col px-3.5 pb-5">
             <ScrollView scrollY className="min-h-0 w-full flex-1">
@@ -1249,11 +1510,13 @@ export default function Index() {
                       {endingInfo.rating}
                     </Text>
                   </View>
-                  <View className="flex flex-col gap-0.5">
-                    <Text className="block text-xs font-semibold text-[#2ee6d6]">
-                      {endingInfo.success ? '安全返回湖厅水面' : '安全演练中止复盘'}
+                  <View className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <Text className="block truncate text-xs font-semibold text-[#2ee6d6]">
+                      {`${summaryMap.regionLabel} · ${summaryMap.name}`}
                     </Text>
-                    <Text className="block text-xl font-bold text-[#f2fbfc]">{endingInfo.title}</Text>
+                    <Text className="block text-xl font-bold text-[#f2fbfc]">
+                      {endingInfo.title}
+                    </Text>
                   </View>
                 </View>
 
@@ -1328,74 +1591,28 @@ export default function Index() {
                   </View>
                 </View>
 
-                <Button
-                  className="mt-1 h-11 w-full rounded-lg border border-[#2ee6d6] bg-[#2ee6d6] text-base font-bold text-[#041316]"
-                  onClick={handleBackToPrep}
-                >
-                  重新配装下潜
-                </Button>
+                <View className="mt-1 flex flex-row gap-2.5">
+                  <Button
+                    className="h-11 flex-1 rounded-lg border border-cyan-100/25 bg-[#0e1e24]/95 text-sm font-semibold text-cyan-50"
+                    onClick={handleBackToPrep}
+                  >
+                    切换溶洞/整备
+                  </Button>
+                  <Button
+                    className="h-11 flex-1 rounded-lg border border-[#2ee6d6] bg-[#2ee6d6] text-base font-bold text-[#041316]"
+                    onClick={handleStartDive}
+                  >
+                    再潜此洞
+                  </Button>
+                </View>
               </View>
             </ScrollView>
           </View>
         ) : null}
       </View>
 
-      {/* ========== MODALS OVER DIVE VIEW ========== */}
-      {phase === 'diving' && hud.activeEvent ? (
-        <View
-          className="absolute inset-0 z-30 flex items-center justify-center bg-[#02080c]/70 p-5"
-          onTouchStart={stopTouch}
-          onTouchMove={stopTouch}
-          onTouchEnd={stopTouch}
-        >
-          <View className="cave-fade-up flex w-full flex-col gap-2.5 rounded-xl border border-[#2ee6d6]/45 bg-[#08161c]/95 p-4">
-            <Text className="block text-xs font-bold text-[#f5c451]">水下突发情况</Text>
-            <Text className="block text-lg font-bold text-[#f2fbfc]">{hud.activeEvent.title}</Text>
-            <Text className="block text-sm leading-5 text-cyan-50/85">
-              {hud.activeEvent.description}
-            </Text>
-            <View className="flex flex-col gap-2">
-              {hud.activeEvent.choices.map((ch) => {
-                const locked =
-                  Boolean(ch.requiresGear) && (hud.inventory[ch.requiresGear!] || 0) <= 0
-                return (
-                  <View
-                    key={ch.id}
-                    className={
-                      locked
-                        ? 'flex flex-col gap-1 rounded-lg border border-cyan-100/15 bg-[#0c222a]/70 p-2.5 opacity-45'
-                        : 'flex flex-col gap-1 rounded-lg border border-[#2ee6d6]/35 bg-[#0c222a]/90 p-2.5'
-                    }
-                    onClick={() => {
-                      if (!locked) handleEventChoice(ch)
-                    }}
-                  >
-                    <View className="flex flex-row items-center justify-between gap-2">
-                      <Text className="block text-sm font-bold text-[#f2fbfc]">{ch.label}</Text>
-                      {ch.badge ? (
-                        <Text
-                          className={
-                            locked
-                              ? 'block rounded bg-white/10 px-1.5 py-0.5 text-xs font-semibold text-cyan-100/70'
-                              : ch.badge === '装备破局' || ch.badge === '推荐'
-                                ? 'block rounded bg-[#2ee6d6] px-1.5 py-0.5 text-xs font-bold text-[#041316]'
-                                : 'block rounded bg-[#f5c451]/20 px-1.5 py-0.5 text-xs font-bold text-[#f5c451]'
-                          }
-                        >
-                          {locked ? `需${GEAR_MAP[ch.requiresGear!].name}` : ch.badge}
-                        </Text>
-                      ) : null}
-                    </View>
-                    <Text className="block text-xs text-cyan-100/75">{ch.detail}</Text>
-                  </View>
-                )
-              })}
-            </View>
-          </View>
-        </View>
-      ) : null}
-
-      {phase === 'diving' && showBag && !hud.activeEvent ? (
+      {/* ========== NON-EVENT MODALS (BAG / PAUSE) ========== */}
+      {phase === 'diving' && showBag ? (
         <View
           className="absolute inset-0 z-30 flex items-center justify-center bg-[#02080c]/70 p-5"
           onTouchStart={stopTouch}
@@ -1460,7 +1677,7 @@ export default function Index() {
         </View>
       ) : null}
 
-      {phase === 'diving' && hud.paused && !hud.activeEvent && !showBag ? (
+      {phase === 'diving' && hud.paused && !showBag ? (
         <View
           className="absolute inset-0 z-30 flex items-center justify-center bg-[#02080c]/70 p-5"
           onTouchStart={stopTouch}
@@ -1470,14 +1687,14 @@ export default function Index() {
           <View className="cave-fade-up flex w-full flex-col gap-3 rounded-xl border border-[#2ee6d6]/45 bg-[#08161c]/95 p-4">
             <Text className="block text-lg font-bold text-[#f2fbfc]">已暂停潜行</Text>
             <Text className="block text-sm text-cyan-50/85">
-              {`当前水深 ${hud.depthM.toFixed(1)}m，剩余氧气 ${hud.airPct}%。`}
+              {`${selectedMap.name} · 水深 ${hud.depthM.toFixed(1)}m · 余气 ${hud.airPct}%`}
             </Text>
             <View className="flex flex-row gap-2.5">
               <Button
                 className="h-11 flex-1 rounded-lg border border-cyan-100/25 bg-[#0e1e24]/95 text-sm font-semibold text-cyan-50"
                 onClick={handleBackToPrep}
               >
-                放弃返整备
+                切换/返整备
               </Button>
               <Button
                 className="h-11 flex-1 rounded-lg border border-[#2ee6d6] bg-[#2ee6d6] text-sm font-bold text-[#041316]"

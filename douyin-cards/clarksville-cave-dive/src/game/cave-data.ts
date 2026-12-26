@@ -659,10 +659,10 @@ export const DIVE_ENDINGS: Record<DiveOutcomeId, DiveEndingInfo> = {
   master: {
     id: 'master',
     title: '极境洞潜大师',
-    subtitle: '穿过深水钟乳天窗出口并成功升水通关',
+    subtitle: '穿过终点天窗出口并成功升水通关',
     rating: 'S',
     success: true,
-    summary: '你穿越狭缝与保利淤泥暗道，循着 28.5m 深水钟乳秘境尽头的天窗亮光冲出另一端水面，完成了一次教科书级洞潜通关。',
+    summary: '你凭借冷静控气与冗余装备化解沿途危机，循着终点天窗亮光成功冲出另一端水面，完成了一次教科书级洞穴穿越。',
     safetyTip: '洞穴潜水铁律「三分法则」：1/3 气量去程、1/3 气量返程、最后 1/3 永远留作处理狭缝卡滞与同伴共享的应急冗余。',
   },
   thirds_safe: {

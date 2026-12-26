@@ -2,12 +2,14 @@ import { Canvas } from '@tarojs/components'
 import Taro, { useReady, useUnload } from '@tarojs/taro'
 import type { MiniappRuntimeApi } from '@open-dy/threejs'
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
+import { getCaveMap, type CaveMapId } from '@/game/cave-maps'
 import { stepDive3D, type DiveMoveInput, type DiveState } from '@/game/dive-engine'
 import { createCaveThree, type CanvasInfo, type CaveThreeHandle } from '@/lib/cave-three'
 
 export interface Cave3DViewportProps {
   simRef: MutableRefObject<DiveState>
   inputRef: MutableRefObject<DiveMoveInput>
+  mapId: CaveMapId
   phase: 'prep' | 'diving' | 'summary'
   paused: boolean
   onHudSync: () => void
@@ -25,6 +27,7 @@ const LAYOUT_SETTLE_DELAY_MS = 120
 export function Cave3DViewport({
   simRef,
   inputRef,
+  mapId,
   phase,
   paused,
   onHudSync,
@@ -36,12 +39,18 @@ export function Cave3DViewport({
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  const mapIdRef = useRef(mapId)
   const phaseRef = useRef(phase)
   const pausedRef = useRef(paused)
   const onHudSyncRef = useRef(onHudSync)
   const onDiveFinishedRef = useRef(onDiveFinished)
   const onHapticRef = useRef(onHaptic)
   const lastHudSyncMsRef = useRef(0)
+
+  useEffect(() => {
+    mapIdRef.current = mapId
+    handleRef.current?.setMap(getCaveMap(mapId))
+  }, [mapId])
 
   useEffect(() => {
     phaseRef.current = phase
@@ -97,12 +106,13 @@ export function Cave3DViewport({
         }
 
         handleRef.current = createCaveThree(Taro as unknown as MiniappRuntimeApi, canvasInfo, {
+          initialMap: getCaveMap(mapIdRef.current),
           getState: () => simRef.current,
           getPhase: () => phaseRef.current,
           getPaused: () => pausedRef.current,
           onTick: (dtSec, nowMs) => {
             const state = simRef.current
-            if (phaseRef.current !== 'diving' || pausedRef.current || state.activeEvent) {
+            if (phaseRef.current !== 'diving' || pausedRef.current) {
               return
             }
             const majorChange = stepDive3D(state, inputRef.current, dtSec, onHapticRef.current)

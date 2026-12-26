@@ -1,10 +1,13 @@
 import {
-  EXIT_PORTAL_POS,
-  GHOST_LINE_POS,
   resolveCaveCollision,
   sampleExploredKeys,
   type Vec3,
 } from './cave-map'
+import {
+  DEFAULT_CAVE_MAP_ID,
+  getCaveMap,
+  type CaveMapId,
+} from './cave-maps'
 import {
   DIVE_EVENTS,
   GEAR_ITEMS,
@@ -44,6 +47,35 @@ export interface EquipAnimState {
   startedAtMs: number
   durationMs: number
 }
+
+export interface ActiveCrisisState {
+  siltIntensity: number
+  lightFault: 'ok' | 'flickering' | 'blackout'
+  lightFaultTimerSec: number
+  manualTapFlashSec: number
+  tangled: boolean
+  tangleEscapeProgress: number
+  tangleAnchorPos: Vec3 | null
+  valveFreeflow: boolean
+  cameraShake: number
+  frostLevel: number
+  squeezePressure: number
+  haloclineLevel: number
+  sulfideLevel: number
+  currentVec: Vec3
+  panicLevel: number
+  crisisHint: string
+}
+
+export type DiveQuickAction =
+  | 'switch_backup_light'
+  | 'snap_glowstick'
+  | 'tap_main_light'
+  | 'cut_tangle'
+  | 'use_backup_reg'
+  | 'use_pony_tank'
+  | 'use_gel'
+  | 'place_arrow'
 
 export interface DiveState {
   phase: 'diving' | 'summary'
@@ -99,6 +131,12 @@ export interface DiveState {
   wallScrapeCooldownSec: number
   inDeadEnd: boolean
   nearJunctionId: string | null
+  mapId: CaveMapId
+  crisis: ActiveCrisisState
+  nearFalseExit: boolean
+  lastTangleSign: number
+  lightFaultTriggered: boolean
+  valveFaultTriggered: boolean
 }
 
 export function createEmptyLoadout(): GearLoadout {
@@ -143,12 +181,34 @@ const PITCH_LIMIT_RAD = 0.95
 const EXPLORE_RADIUS_M = 5.5
 const EXIT_PORTAL_TRIGGER_RADIUS_M = 4.6
 const EXIT_PORTAL_Z_THRESHOLD = -71.5
+const START_RETURN_RADIUS_M = 4.5
 const REVERSE_SPEED_FACTOR = 0.75
-const SIDE_CACHE_POS: Vec3 = { x: 10.4, y: 0.1, z: -63.4 }
 const SIDE_CACHE_RADIUS_M = 3.2
-const GHOST_LINE_TRIGGER_RADIUS_M = 4.2
+const GHOST_LINE_TANGLE_RADIUS_M = 3.2
 const WALL_SCRAPE_HAPTIC_COOLDOWN_SEC = 0.65
 const FLOOR_SILT_CLEARANCE_M = 0.65
+const LIGHT_FLICKER_DURATION_SEC = 2.5
+
+function createInitialCrisis(): ActiveCrisisState {
+  return {
+    siltIntensity: 0.06,
+    lightFault: 'ok',
+    lightFaultTimerSec: 0,
+    manualTapFlashSec: 0,
+    tangled: false,
+    tangleEscapeProgress: 0,
+    tangleAnchorPos: null,
+    valveFreeflow: false,
+    cameraShake: 0,
+    frostLevel: 0,
+    squeezePressure: 0,
+    haloclineLevel: 0,
+    sulfideLevel: 0,
+    currentVec: { x: 0, y: 0, z: 0 },
+    panicLevel: 0,
+    crisisHint: '',
+  }
+}
 
 const EQUIP_ANIM_DEFAULTS_MS: Partial<Record<GearId, number>> = {
   light_backup: 1350,
@@ -165,18 +225,24 @@ export function triggerEquipAnim(state: DiveState, kind: GearId, durationMs?: nu
   }
 }
 
-export function createDiveSession(loadout: GearLoadout): DiveState {
+export function createDiveSession(
+  loadout: GearLoadout,
+  mapId: CaveMapId = DEFAULT_CAVE_MAP_ID,
+): DiveState {
+  const map = getCaveMap(mapId)
   const metrics = calcLoadoutMetrics(loadout)
   const initialAir = Math.max(200, metrics.totalAirBar)
-  const startLog = '已固定主引导绳，背对湖厅微弱天光缓缓下潜。'
-  const startPos: Vec3 = { x: 0, y: 0, z: 0 }
+  const startLog = `已进入${map.name}，沿主引导绳向深处推进。`
+  const startPos: Vec3 = { ...map.startPos }
+  const firstTunnel = map.tunnels[0]
+  const startDepth = firstTunnel ? firstTunnel.depthStartM : getDepthByProgress(0)
   return {
     phase: 'diving',
     paused: false,
     direction: 'outbound',
     progressPct: 0,
     maxProgressPct: 0,
-    maxDepthM: getDepthByProgress(0),
+    maxDepthM: startDepth,
     reachedCathedral: false,
     speedMode: 'normal',
     hovering: false,
@@ -209,10 +275,10 @@ export function createDiveSession(loadout: GearLoadout): DiveState {
     pitch: 0,
     vel: { x: 0, y: 0, z: 0 },
     isMoving: false,
-    zoneId: 'lake_sump',
-    zoneName: '入口湖厅',
-    depthM: 1.8,
-    exploredKeys: sampleExploredKeys(startPos, EXPLORE_RADIUS_M),
+    zoneId: firstTunnel ? firstTunnel.zoneId : 'lake_sump',
+    zoneName: firstTunnel ? firstTunnel.zoneName : '入口湖厅',
+    depthM: startDepth,
+    exploredKeys: sampleExploredKeys(startPos, EXPLORE_RADIUS_M, map),
     placedArrows: [],
     cutGhostLine: false,
     collectedSideCache: false,
@@ -220,6 +286,12 @@ export function createDiveSession(loadout: GearLoadout): DiveState {
     wallScrapeCooldownSec: 0,
     inDeadEnd: false,
     nearJunctionId: null,
+    mapId: map.id,
+    crisis: createInitialCrisis(),
+    nearFalseExit: false,
+    lastTangleSign: 0,
+    lightFaultTriggered: false,
+    valveFaultTriggered: false,
   }
 }
 
@@ -243,6 +315,7 @@ function updateGlowstick(state: DiveState, dt: number) {
 }
 
 function placeArrowAtCurrentPos(state: DiveState) {
+  const map = getCaveMap(state.mapId)
   const cosP = Math.cos(state.pitch)
   const forwardX = -Math.sin(state.yaw) * cosP
   const forwardZ = -Math.cos(state.yaw) * cosP
@@ -252,9 +325,9 @@ function placeArrowAtCurrentPos(state: DiveState) {
     y: state.pos.y + forwardY * 0.45 - 0.12,
     z: state.pos.z + forwardZ * 0.85,
   }
-  const safe = resolveCaveCollision(state.pos, candidate).pos
-  // Forward vector in XZ is (-sin(yaw), -cos(yaw)); pointing back to (0,0) gives (-pos.x, -pos.z).
-  const yawToEntrance = Math.atan2(state.pos.x, state.pos.z)
+  const safe = resolveCaveCollision(state.pos, candidate, map).pos
+  // Forward vector in XZ is (-sin(yaw), -cos(yaw)); pointing back to map.startPos gives -(start - pos).
+  const yawToEntrance = Math.atan2(state.pos.x - map.startPos.x, state.pos.z - map.startPos.z)
   state.placedArrows.push({
     id: `arrow_${Date.now()}_${state.placedArrows.length}`,
     x: safe.x,
@@ -472,27 +545,9 @@ export function stepDiveState(state: DiveState, dtSec: number): boolean {
   return majorChange
 }
 
-function triggerEventById(
-  state: DiveState,
-  eventId: string,
-  onHaptic?: (kind: 'light' | 'medium') => void,
-): boolean {
-  const evt = DIVE_EVENTS.find((e) => e.id === eventId)
-  if (!evt) return false
-  state.activeEvent = evt
-  state.triggeredEventIds.push(evt.id)
-  state.eventCooldownSec = 10.5
-  state.vel.x = 0
-  state.vel.y = 0
-  state.vel.z = 0
-  state.isMoving = false
-  state.hovering = true
-  onHaptic?.('medium')
-  return true
-}
-
 /**
- * 60fps 3D free-swim simulation step.
+ * 60fps 3D free-swim simulation step with zero blocking popups.
+ * All crises play out in real time via sensory/physical cues in `state.crisis`.
  * Movement convention: yaw=0 faces -Z; positive yaw turns left; pitch clamped to [-0.95, 0.95].
  * forward = (-sin(yaw)*cos(pitch), sin(pitch), -cos(yaw)*cos(pitch))
  * right   = (cos(yaw), 0, -sin(yaw))
@@ -503,13 +558,20 @@ export function stepDive3D(
   dtSec: number,
   onHaptic?: (kind: 'light' | 'medium') => void,
 ): boolean {
-  if (state.phase !== 'diving' || state.paused || state.activeEvent || dtSec <= 0) {
+  if (state.phase !== 'diving' || state.paused || dtSec <= 0) {
     return false
   }
+  // Ensure blocking event popups never lock the 3D free-swim loop.
+  state.activeEvent = null
+
+  const map = getCaveMap(state.mapId)
+  const crisis = state.crisis
   const dt = Math.min(dtSec, 0.2)
   state.elapsedSec += dt
   state.eventCooldownSec = Math.max(0, state.eventCooldownSec - dt)
   state.wallScrapeCooldownSec = Math.max(0, state.wallScrapeCooldownSec - dt)
+  crisis.manualTapFlashSec = Math.max(0, crisis.manualTapFlashSec - dt)
+  crisis.cameraShake = Math.max(0, crisis.cameraShake - dt * 1.4)
   updateGlowstick(state, dt)
 
   if (
@@ -546,10 +608,12 @@ export function stepDive3D(
   const hasReel = state.inventory.reel > 0
   const hasHelmet = state.inventory.helmet > 0
 
+  const frostSpeedMult = 1 - crisis.frostLevel * 0.45
   const maxSpeed =
     2.85 *
     (1 - Math.min(0.22, overweightRatio * 0.16)) *
-    (state.zoneId === 'squeeze' ? 0.78 : 1.0)
+    (state.zoneId === 'squeeze' ? 0.78 : 1.0) *
+    frostSpeedMult
   let targetVx = 0
   let targetVy = 0
   let targetVz = 0
@@ -575,20 +639,71 @@ export function stepDive3D(
   state.vel.y += (targetVy - state.vel.y) * blend
   state.vel.z += (targetVz - state.vel.z) * blend
 
-  if (!hasInput && Math.hypot(state.vel.x, state.vel.y, state.vel.z) < 0.025) {
+  // Apply oncoming spring current from previous frame's zone readout
+  state.vel.x += crisis.currentVec.x * dt
+  state.vel.y += crisis.currentVec.y * dt
+  state.vel.z += crisis.currentVec.z * dt
+
+  let majorChange = false
+
+  // Ghost line entanglement spring pull & rapid left-right shake escape
+  if (crisis.tangled && crisis.tangleAnchorPos) {
+    const anchor = crisis.tangleAnchorPos
+    const dx = anchor.x - state.pos.x
+    const dy = anchor.y - state.pos.y
+    const dz = anchor.z - state.pos.z
+    const dist = Math.hypot(dx, dy, dz)
+    if (dist > 0.45) {
+      const pull = Math.min(3.2, (dist - 0.4) * 2.2)
+      state.vel.x += (dx / dist) * pull * dt
+      state.vel.y += (dy / dist) * pull * dt
+      state.vel.z += (dz / dist) * pull * dt
+    }
+    const tangleDamp = Math.exp(-5.0 * dt)
+    state.vel.x *= tangleDamp
+    state.vel.y *= tangleDamp
+    state.vel.z *= tangleDamp
+    crisis.cameraShake = Math.max(crisis.cameraShake, 0.55)
+
+    if (Math.abs(rawX) > 0.45) {
+      const sign = rawX > 0 ? 1 : -1
+      if (state.lastTangleSign !== 0 && sign !== state.lastTangleSign) {
+        crisis.tangleEscapeProgress = Math.min(1, crisis.tangleEscapeProgress + 0.24)
+        onHaptic?.('light')
+        majorChange = true
+      }
+      state.lastTangleSign = sign
+    }
+    if (crisis.tangleEscapeProgress >= 1) {
+      crisis.tangled = false
+      crisis.tangleAnchorPos = null
+      crisis.tangleEscapeProgress = 0
+      state.lastTangleSign = 0
+      state.cutGhostLine = true
+      appendLog(state, '成功挣脱废弃旧绳！继续沿主道前行。')
+      onHaptic?.('medium')
+      majorChange = true
+    }
+  }
+
+  const hasCurrent =
+    Math.hypot(crisis.currentVec.x, crisis.currentVec.y, crisis.currentVec.z) > 0.05
+  if (!hasInput && !hasCurrent && Math.hypot(state.vel.x, state.vel.y, state.vel.z) < 0.025) {
     state.vel.x = 0
     state.vel.y = 0
     state.vel.z = 0
   }
 
   const prevInDeadEnd = state.inDeadEnd
+  const prevNearFalseExit = state.nearFalseExit
+  const prevHint = crisis.crisisHint
   const prevPos = state.pos
   const nextPos: Vec3 = {
     x: prevPos.x + state.vel.x * dt,
     y: prevPos.y + state.vel.y * dt,
     z: prevPos.z + state.vel.z * dt,
   }
-  const col = resolveCaveCollision(prevPos, nextPos)
+  const col = resolveCaveCollision(prevPos, nextPos, map)
   const stepDist = Math.hypot(
     col.pos.x - prevPos.x,
     col.pos.y - prevPos.y,
@@ -602,6 +717,8 @@ export function stepDive3D(
   state.progressPct = col.progressPct
   state.inDeadEnd = col.inDeadEnd
   state.nearJunctionId = col.nearJunctionId
+  state.nearFalseExit = col.nearFalseExit
+  crisis.currentVec = col.currentVec
   state.totalDistanceM += stepDist
   state.maxProgressPct = Math.max(state.maxProgressPct, col.progressPct)
   state.maxDepthM = Math.max(state.maxDepthM, col.depthM)
@@ -613,21 +730,81 @@ export function stepDive3D(
   }
 
   const speedMag = Math.hypot(state.vel.x, state.vel.y, state.vel.z)
-  state.isMoving = speedMag > 0.12
+  state.isMoving = hasInput || speedMag > 0.12
   state.hovering = !state.isMoving
 
-  let majorChange = false
   if (col.inDeadEnd && !prevInDeadEnd) {
     appendLog(state, '前方岩层塌方堵死，这是死胡同盲洞！请沿来路撤回岔口。')
     majorChange = true
   }
+  if (col.nearFalseExit && !prevNearFalseExit) {
+    appendLog(state, '头顶光斑是封闭假出口（Pothole），不可上浮！继续沿主道前进。')
+    onHaptic?.('light')
+    majorChange = true
+  }
 
-  const newlyExplored = sampleExploredKeys(state.pos, EXPLORE_RADIUS_M)
+  const newlyExplored = sampleExploredKeys(state.pos, EXPLORE_RADIUS_M, map)
   for (const key of newlyExplored) {
     if (!state.exploredKeys.includes(key)) {
       state.exploredKeys.push(key)
       majorChange = true
     }
+  }
+
+  // Trigger ghost line entanglement on proximity
+  if (
+    map.ghostLinePos &&
+    !state.cutGhostLine &&
+    !crisis.tangled &&
+    Math.hypot(
+      state.pos.x - map.ghostLinePos.x,
+      state.pos.y - map.ghostLinePos.y,
+      state.pos.z - map.ghostLinePos.z,
+    ) < GHOST_LINE_TANGLE_RADIUS_M
+  ) {
+    crisis.tangled = true
+    crisis.tangleAnchorPos = { ...map.ghostLinePos }
+    crisis.tangleEscapeProgress = 0
+    state.lastTangleSign = 0
+    appendLog(state, '脚踝缠住废弃旧绳！快挥刀割绳或左右快摆挣脱！')
+    onHaptic?.('medium')
+    majorChange = true
+  }
+
+  // Light fault progression: ok -> flickering (2.5s) -> blackout
+  const blackoutTriggerPct = 62 - map.blackoutRisk * 36
+  if (
+    !state.lightFaultTriggered &&
+    state.lightSource === 'main' &&
+    state.elapsedSec >= 12 &&
+    state.progressPct >= blackoutTriggerPct
+  ) {
+    state.lightFaultTriggered = true
+    crisis.lightFault = 'flickering'
+    crisis.lightFaultTimerSec = LIGHT_FLICKER_DURATION_SEC
+    appendLog(state, '主探照灯接头渗水剧烈闪烁，准备切换备用照明！')
+    onHaptic?.('light')
+    majorChange = true
+  } else if (crisis.lightFault === 'flickering') {
+    crisis.lightFaultTimerSec = Math.max(0, crisis.lightFaultTimerSec - dt)
+    if (crisis.lightFaultTimerSec === 0) {
+      crisis.lightFault = 'blackout'
+      if (state.lightSource === 'main') {
+        state.lightSource = 'none'
+      }
+      appendLog(state, '主灯彻底熄灭！立即切副灯、掰荧光棒或轻拍灯头。')
+      onHaptic?.('medium')
+      majorChange = true
+    }
+  }
+
+  // Deep cold valve freeflow crisis (once per dive)
+  if (!state.valveFaultTriggered && col.depthM > 14 && state.elapsedSec > 18) {
+    state.valveFaultTriggered = true
+    crisis.valveFreeflow = true
+    appendLog(state, '主呼吸阀低温结冰自由出气！立即切换备用二级头。')
+    onHaptic?.('medium')
+    majorChange = true
   }
 
   // Vitals update
@@ -639,7 +816,7 @@ export function stepDive3D(
   if (!state.isMoving) {
     airBurnPerSec = 2.0 * (hasComputer ? 0.88 : 1)
     staminaDrainPerSec = -2.8
-    siltDeltaPerSec = 5.8 + (hasWeight ? 1.8 : 0)
+    siltDeltaPerSec = 6.2 + (hasWeight ? 1.8 : 0)
     state.siltKickIntensity = Math.max(0.02, state.siltKickIntensity - dt * 0.45)
   } else {
     const speedRatio = clamp(speedMag / 2.85, 0.35, 1.3)
@@ -663,6 +840,9 @@ export function stepDive3D(
       const helmetDiscount = col.collidedCeiling && hasHelmet ? 0.45 : 1.0
       airBurnPerSec += 2.2 * helmetDiscount
       siltDeltaPerSec -= 3.2 * col.siltVolatility * siltResist
+      if (col.collidedCeiling) {
+        crisis.cameraShake = Math.max(crisis.cameraShake, hasHelmet ? 0.22 : 0.38)
+      }
       if (state.wallScrapeCooldownSec <= 0) {
         state.wallScrapeCooldownSec = WALL_SCRAPE_HAPTIC_COOLDOWN_SEC
         onHaptic?.('light')
@@ -670,63 +850,129 @@ export function stepDive3D(
     }
 
     if (col.floorClearance < FLOOR_SILT_CLEARANCE_M) {
-      const closeness = clamp((FLOOR_SILT_CLEARANCE_M - col.floorClearance) / FLOOR_SILT_CLEARANCE_M, 0.2, 1)
+      const closeness = clamp(
+        (FLOOR_SILT_CLEARANCE_M - col.floorClearance) / FLOOR_SILT_CLEARANCE_M,
+        0.2,
+        1,
+      )
       siltDeltaPerSec -= 9.5 * closeness * col.siltVolatility * siltResist
       state.siltKickIntensity = Math.min(1, state.siltKickIntensity + dt * 0.85)
     }
   }
 
+  if (crisis.tangled) {
+    airBurnPerSec += 4.2
+  }
+  if (crisis.valveFreeflow) {
+    airBurnPerSec += 6.5
+    crisis.cameraShake = Math.max(crisis.cameraShake, 0.22)
+  }
+
+  // Halocline & sulfide density layers
+  const haloclineTarget =
+    map.haloclineY !== null
+      ? clamp(1 - Math.abs(state.pos.y - map.haloclineY) / 0.9, 0, 1)
+      : 0
+  const sulfideTarget =
+    map.sulfideY !== null && state.pos.y <= map.sulfideY + 0.7
+      ? clamp((map.sulfideY + 0.7 - state.pos.y) / 1.4, 0, 1)
+      : 0
+  const layerBlend = 1 - Math.exp(-3.5 * dt)
+  crisis.haloclineLevel += (haloclineTarget - crisis.haloclineLevel) * layerBlend
+  crisis.sulfideLevel += (sulfideTarget - crisis.sulfideLevel) * layerBlend
+
+  if (crisis.sulfideLevel > 0.1) {
+    siltDeltaPerSec -= 2.5 * crisis.sulfideLevel
+  }
   if (state.lightSource === 'none') {
     siltDeltaPerSec -= 5.0
   } else if (state.lightSource === 'glowstick') {
     siltDeltaPerSec -= 1.2
   }
 
+  const depthFactor = Math.min(1.6, col.depthM / 30)
   const coldDrainPerSec =
-    (0.75 + (col.depthM / 28.5) * 0.65) * (hasDrysuit ? 0.42 : 1) * (state.isMoving ? 1 : 1.08)
+    (0.75 + depthFactor * 0.55) *
+    map.coldRateMult *
+    (hasDrysuit ? 0.42 : 1) *
+    (state.isMoving ? 1 : 1.08)
 
   state.airBar = Math.max(0, state.airBar - airBurnPerSec * dt)
   state.warmth = clamp(state.warmth - coldDrainPerSec * dt, 0, 100)
   state.stamina = clamp(state.stamina - staminaDrainPerSec * dt, 0, 100)
   state.visibility = clamp(state.visibility + siltDeltaPerSec * dt, 0, 100)
 
-  // Side supply cache at end of old_line_shaft
+  // Smooth sensory indicators
+  const siltTarget = 1 - state.visibility / 100
+  crisis.siltIntensity += (siltTarget - crisis.siltIntensity) * (1 - Math.exp(-2.8 * dt))
+  const frostTarget = state.warmth < 68 ? clamp((68 - state.warmth) / 68, 0, 1) : 0
+  crisis.frostLevel += (frostTarget - crisis.frostLevel) * (1 - Math.exp(-2.4 * dt))
+  crisis.squeezePressure += (col.squeezeFactor - crisis.squeezePressure) * (1 - Math.exp(-3.2 * dt))
+  if (crisis.frostLevel > 0.25) {
+    crisis.cameraShake = Math.max(crisis.cameraShake, crisis.frostLevel * 0.18)
+  }
+
+  const airPct = state.airBar / state.maxAirBar
+  const panicTarget = clamp(
+    (airPct < 0.35 ? (0.35 - airPct) / 0.35 : 0) * 0.65 +
+      (crisis.lightFault === 'blackout' ? 0.35 : 0) +
+      (crisis.tangled ? 0.4 : 0) +
+      (crisis.valveFreeflow ? 0.35 : 0) +
+      (state.visibility < 28 ? 0.25 : 0),
+    0,
+    1,
+  )
+  crisis.panicLevel += (panicTarget - crisis.panicLevel) * (1 - Math.exp(-3.0 * dt))
+
+  // Side supply cache pickup
   if (
+    map.sideCachePos &&
     !state.collectedSideCache &&
-    Math.hypot(state.pos.x - SIDE_CACHE_POS.x, state.pos.z - SIDE_CACHE_POS.z) < SIDE_CACHE_RADIUS_M
+    Math.hypot(
+      state.pos.x - map.sideCachePos.x,
+      state.pos.y - map.sideCachePos.y,
+      state.pos.z - map.sideCachePos.z,
+    ) < SIDE_CACHE_RADIUS_M
   ) {
     state.collectedSideCache = true
     state.stamina = Math.min(100, state.stamina + 25)
     state.inventory.gel += 1
-    appendLog(state, '在沉井支洞尽头找到密封补给箱：体力 +25%，能量胶 +1！')
+    appendLog(state, '在支洞尽头找到密封补给箱：体力 +25%，能量胶 +1！')
     onHaptic?.('medium')
     majorChange = true
   }
 
-  // Far cathedral skylight exit portal -> immediate victory
+  // Far exit skylight portal -> immediate victory
   const distToExit = Math.hypot(
-    state.pos.x - EXIT_PORTAL_POS.x,
-    state.pos.y - EXIT_PORTAL_POS.y,
-    state.pos.z - EXIT_PORTAL_POS.z,
+    state.pos.x - map.exitPortalPos.x,
+    state.pos.y - map.exitPortalPos.y,
+    state.pos.z - map.exitPortalPos.z,
   )
   if (
     distToExit < EXIT_PORTAL_TRIGGER_RADIUS_M ||
-    (state.zoneId === 'cathedral' && state.pos.z <= EXIT_PORTAL_Z_THRESHOLD)
+    (map.id === 'clarksville' &&
+      state.zoneId === 'cathedral' &&
+      state.pos.z <= EXIT_PORTAL_Z_THRESHOLD)
   ) {
     state.reachedCathedral = true
     state.phase = 'summary'
     state.outcome = 'master'
-    appendLog(state, '穿过深水钟乳天窗出口，成功冲出另一端水面通关！')
+    appendLog(state, '穿过终点天窗出口，成功冲出另一端水面通关！')
     onHaptic?.('medium')
     return true
   }
 
-  // Safe return to lake_sump entrance
-  if (state.maxProgressPct >= 16 && state.pos.z > -3.5) {
+  // Safe return to cave entrance
+  const distToStart = Math.hypot(
+    state.pos.x - map.startPos.x,
+    state.pos.y - map.startPos.y,
+    state.pos.z - map.startPos.z,
+  )
+  if (state.maxProgressPct >= 16 && distToStart < START_RETURN_RADIUS_M) {
     state.phase = 'summary'
     state.direction = 'return'
     state.outcome = computeSafeReturnOutcome(state)
-    appendLog(state, '冲出湖厅水面！你已完成克拉克斯洞安全往返潜探。')
+    appendLog(state, `安全返回${map.name}入口水面！完成稳健撤离。`)
     onHaptic?.('medium')
     return true
   }
@@ -741,87 +987,137 @@ export function stepDive3D(
     state.isMoving = false
     state.hovering = true
     state.stamina = 12
-    appendLog(state, '体力告急！请松开前进键悬停稳流喘息。')
+    appendLog(state, '体力告急！松开摇杆悬停稳流喘息。')
+    majorChange = true
+  }
+
+  // Non-blocking Rule of Thirds warning (no popup!)
+  if (!state.thirdsAlerted && state.direction === 'outbound' && airPct <= 0.667 && state.progressPct > 12) {
+    state.thirdsAlerted = true
+    appendLog(state, '【三分法则】氧气低于 2/3 红线，请评估余气与出口距离！')
+    onHaptic?.('light')
     majorChange = true
   }
 
   // Periodic ambient narrative logs
-  if (state.elapsedSec - state.lastLogTickSec >= 6.5) {
+  if (state.elapsedSec - state.lastLogTickSec >= 7.0) {
     state.lastLogTickSec = state.elapsedSec
     const seg = getSegmentByProgress(state.progressPct)
     const pool = state.direction === 'outbound' ? seg.outboundLogs : seg.returnLogs
-    const pick = pool[Math.floor(state.elapsedSec / 6.5) % pool.length]
+    const pick = pool[Math.floor(state.elapsedSec / 7.0) % pool.length]
     appendLog(state, pick)
     majorChange = true
   }
 
-  // Rule of Thirds alert (outbound, past lake entrance)
-  const airPct = state.airBar / state.maxAirBar
-  if (
-    !state.thirdsAlerted &&
-    state.direction === 'outbound' &&
-    airPct <= 0.667 &&
-    state.pos.z < -8
-  ) {
-    state.thirdsAlerted = true
-    appendLog(state, '【三分法则】氧气已达 2/3 红线，建议立即折返！')
-    if (triggerEventById(state, 'thirds_alarm', onHaptic)) {
-      return true
-    }
+  // Compute live non-blocking crisisHint
+  const currentMag = Math.hypot(col.currentVec.x, col.currentVec.z)
+  if (crisis.tangled) {
+    crisis.crisisHint = '被旧绳缠住 · 挥刀割断或左右快摆挣脱'
+  } else if (crisis.valveFreeflow) {
+    crisis.crisisHint = '主阀自由出气 · 立即切换备用二级头'
+  } else if (crisis.lightFault === 'blackout') {
+    crisis.crisisHint = '主灯熄灭 · 切副灯 / 荧光棒 / 拍灯头'
+  } else if (crisis.lightFault === 'flickering') {
+    crisis.crisisHint = '主灯闪烁告警 · 做好备用照明准备'
+  } else if (state.nearFalseExit) {
+    crisis.crisisHint = '头顶光斑是封闭假出口（Pothole）· 不可上浮，继续沿主道前行'
+  } else if (col.inDeadEnd) {
+    crisis.crisisHint = '前方塌方死胡同 · 请沿原路退回岔口'
+  } else if (currentMag > 0.35) {
+    crisis.crisisHint = '迎面涌泉顶流 · 贴壁控气或绕行支道'
+  } else if (airPct <= 0.667 && state.direction === 'outbound' && state.progressPct > 12) {
+    crisis.crisisHint = '三分法则告警 · 余气低于 2/3，注意预留撤离余量'
+  } else if (crisis.sulfideLevel > 0.35) {
+    crisis.crisisHint = '穿越硫化氢雾带 · 控速贴绳防迷向'
+  } else if (crisis.haloclineLevel > 0.35) {
+    crisis.crisisHint = '穿越盐跃层 · 视线重影折射中'
+  } else if (crisis.siltIntensity > 0.58) {
+    crisis.crisisHint = '重度扬泥盲区 · 松开摇杆悬停等淤泥沉降'
+  } else if (crisis.frostLevel > 0.45) {
+    crisis.crisisHint = '失温发抖 · 速度下降，速吸能量胶回温'
+  } else {
+    crisis.crisisHint = ''
   }
 
-  // Zone & proximity triggered cave events
-  if (state.eventCooldownSec <= 0 && state.isMoving) {
-    const triggered = state.triggeredEventIds
-    const nearGhostLine =
-      !state.cutGhostLine &&
-      (state.zoneId === 'old_line_shaft' ||
-        Math.hypot(state.pos.x - GHOST_LINE_POS.x, state.pos.z - GHOST_LINE_POS.z) <
-          GHOST_LINE_TRIGGER_RADIUS_M)
-
-    let targetEventId: string | null = null
-    if (nearGhostLine && !triggered.includes('ghost_line_tangle')) {
-      targetEventId = 'ghost_line_tangle'
-    } else if (state.zoneId === 'squeeze' && !triggered.includes('squeeze_snag')) {
-      targetEventId = 'squeeze_snag'
-    } else if (
-      state.zoneId === 'pauley_silt' &&
-      (state.visibility < 72 || state.elapsedSec > 20) &&
-      !triggered.includes('silt_out')
-    ) {
-      targetEventId = 'silt_out'
-    } else if (state.nearJunctionId !== null && !triggered.includes('line_junction')) {
-      targetEventId = 'line_junction'
-    } else if (
-      state.lightSource === 'main' &&
-      state.progressPct >= 20 &&
-      state.progressPct <= 92 &&
-      state.elapsedSec > 16 &&
-      !triggered.includes('main_light_flicker')
-    ) {
-      targetEventId = 'main_light_flicker'
-    } else if (
-      state.warmth < 72 &&
-      state.progressPct >= 30 &&
-      state.progressPct <= 96 &&
-      !triggered.includes('cold_cramp')
-    ) {
-      targetEventId = 'cold_cramp'
-    } else if (
-      state.progressPct >= 40 &&
-      state.progressPct <= 95 &&
-      state.elapsedSec > 24 &&
-      !triggered.includes('freeflow_valve')
-    ) {
-      targetEventId = 'freeflow_valve'
-    }
-
-    if (targetEventId && triggerEventById(state, targetEventId, onHaptic)) {
-      return true
-    }
+  if (crisis.crisisHint !== prevHint) {
+    majorChange = true
   }
 
   return majorChange
+}
+
+export function performDiveAction(
+  state: DiveState,
+  action: DiveQuickAction,
+  onHaptic?: (kind: 'light' | 'medium') => void,
+): boolean {
+  if (state.phase !== 'diving') return false
+  const crisis = state.crisis
+  if (action === 'switch_backup_light') {
+    if ((state.inventory.light_backup || 0) <= 0) return false
+    state.lightSource = 'backup'
+    crisis.lightFault = 'ok'
+    crisis.lightFaultTimerSec = 0
+    state.visibility = Math.min(100, state.visibility + 18)
+    triggerEquipAnim(state, 'light_backup')
+    appendLog(state, '已切换强光备用副灯，冷白光柱重新锁死前路。')
+    onHaptic?.('medium')
+    return true
+  }
+  if (action === 'snap_glowstick') {
+    const ok = applyConsumableItem(state, 'glowstick')
+    if (ok) {
+      crisis.lightFault = 'ok'
+      crisis.lightFaultTimerSec = 0
+      onHaptic?.('medium')
+    }
+    return ok
+  }
+  if (action === 'tap_main_light') {
+    if (crisis.lightFault === 'ok') return false
+    crisis.manualTapFlashSec = 1.6
+    crisis.cameraShake = Math.max(crisis.cameraShake, 0.25)
+    triggerEquipAnim(state, 'light_main', 750)
+    appendLog(state, '轻拍灯头触发短暂微光闪烁！抓紧确认引导绳方向。')
+    onHaptic?.('light')
+    return true
+  }
+  if (action === 'cut_tangle') {
+    if ((state.inventory.knife || 0) <= 0) return false
+    state.cutGhostLine = true
+    crisis.tangled = false
+    crisis.tangleAnchorPos = null
+    crisis.tangleEscapeProgress = 0
+    state.lastTangleSign = 0
+    triggerEquipAnim(state, 'knife')
+    appendLog(state, '钛合金割线刀寒光一闪，废弃旧绳齐断！')
+    onHaptic?.('medium')
+    return true
+  }
+  if (action === 'use_backup_reg') {
+    if ((state.inventory.reg_backup || 0) <= 0) return false
+    crisis.valveFreeflow = false
+    triggerEquipAnim(state, 'reg_backup')
+    appendLog(state, '切换备用二级头成功，漏气声戛然而止！')
+    onHaptic?.('medium')
+    return true
+  }
+  if (action === 'use_pony_tank') {
+    const ok = applyConsumableItem(state, 'tank_pony')
+    if (ok) onHaptic?.('medium')
+    return ok
+  }
+  if (action === 'use_gel') {
+    const ok = applyConsumableItem(state, 'gel')
+    if (ok) onHaptic?.('medium')
+    return ok
+  }
+  if (action === 'place_arrow') {
+    const ok = applyConsumableItem(state, 'arrows')
+    if (ok) onHaptic?.('light')
+    return ok
+  }
+  return false
 }
 
 export function applyEventChoice(state: DiveState, choice: DiveEventChoice) {
@@ -897,6 +1193,8 @@ export function applyConsumableItem(state: DiveState, id: GearId): boolean {
     state.inventory.glowstick -= 1
     state.lightSource = 'glowstick'
     state.glowstickTimerSec = 30
+    state.crisis.lightFault = 'ok'
+    state.crisis.lightFaultTimerSec = 0
     state.visibility = Math.min(100, state.visibility + 14)
     triggerEquipAnim(state, 'glowstick')
     appendLog(state, '掰亮水下荧光棒，翠绿微光稳住周围视野。')
@@ -913,6 +1211,8 @@ export function applyConsumableItem(state: DiveState, id: GearId): boolean {
   }
   if (id === 'light_backup') {
     state.lightSource = 'backup'
+    state.crisis.lightFault = 'ok'
+    state.crisis.lightFaultTimerSec = 0
     state.visibility = Math.min(100, state.visibility + 16)
     triggerEquipAnim(state, 'light_backup')
     appendLog(state, '已启用强光备用副灯，冷白光柱重新锁死前路。')

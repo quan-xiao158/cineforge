@@ -112,3 +112,45 @@ page {
   border-bottom: 4px solid transparent;
   border-left: 5px solid rgba(206, 244, 250, 0.52);
 }
+
+@keyframes caveHalocline {
+  0%, 100% {
+    transform: translateY(-4px);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(4px);
+    opacity: 0.65;
+  }
+}
+
+.cave-halocline-band {
+  background-image: linear-gradient(
+    180deg,
+    rgba(120, 244, 255, 0) 0%,
+    rgba(120, 244, 255, 0.34) 45%,
+    rgba(224, 253, 255, 0.22) 55%,
+    rgba(120, 244, 255, 0) 100%
+  );
+  animation: caveHalocline 2.2s ease-in-out infinite;
+}
+
+@keyframes caveQuickPulse {
+  0%, 100% {
+    opacity: 0.86;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+.cave-quick-action {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.38);
+}
+
+.cave-quick-urgent {
+  box-shadow: 0 0 12px rgba(248, 113, 113, 0.35);
+  animation: caveQuickPulse 0.95s ease-in-out infinite;
+}

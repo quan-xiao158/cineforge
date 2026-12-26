@@ -1,12 +1,9 @@
 import { Text, View } from '@tarojs/components'
 import { useMemo, useState } from 'react'
-import {
-  CAVE_TUNNELS,
-  EXIT_PORTAL_POS,
-  MAP_BOUNDS,
-} from '@/game/cave-map'
+import type { CaveMapDef } from '@/game/cave-maps'
 
 export interface WristMinimapProps {
+  map: CaveMapDef
   exploredKeys: string[]
   pos: { x: number; z: number }
   /** Radians: 0 faces -Z (up on map), positive turns left (counter-clockwise). */
@@ -37,14 +34,10 @@ const FULL_W = 224
 const FULL_H = 312
 const MAP_PAD = 6
 
-const TOTAL_SEGMENTS = CAVE_TUNNELS.reduce(
-  (sum, tunnel) => sum + Math.max(0, tunnel.nodes.length - 1),
-  0,
-)
-
-function createProjector(boxW: number, boxH: number) {
-  const spanX = Math.max(1, MAP_BOUNDS.maxX - MAP_BOUNDS.minX)
-  const spanZ = Math.max(1, MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ)
+function createProjector(map: CaveMapDef, boxW: number, boxH: number) {
+  const { minX, maxX, minZ, maxZ } = map.mapBounds
+  const spanX = Math.max(1, maxX - minX)
+  const spanZ = Math.max(1, maxZ - minZ)
   const innerW = Math.max(1, boxW - MAP_PAD * 2)
   const innerH = Math.max(1, boxH - MAP_PAD * 2)
   const scale = Math.min(innerW / spanX, innerH / spanZ)
@@ -57,22 +50,23 @@ function createProjector(boxW: number, boxH: number) {
     scale,
     project(x: number, z: number) {
       return {
-        x: offsetX + (x - MAP_BOUNDS.minX) * scale,
-        y: offsetY + (z - MAP_BOUNDS.minZ) * scale,
+        x: offsetX + (x - minX) * scale,
+        y: offsetY + (z - minZ) * scale,
       }
     },
   }
 }
 
 function buildExploredSegments(
+  map: CaveMapDef,
   exploredSet: Set<string>,
   boxW: number,
   boxH: number,
   minThick: number,
 ): ProjectedSegment[] {
-  const { scale, project } = createProjector(boxW, boxH)
+  const { scale, project } = createProjector(map, boxW, boxH)
   const list: ProjectedSegment[] = []
-  for (const tunnel of CAVE_TUNNELS) {
+  for (const tunnel of map.tunnels) {
     for (let i = 0; i < tunnel.nodes.length - 1; i++) {
       const key = `${tunnel.id}:${i}`
       if (!exploredSet.has(key)) continue
@@ -83,7 +77,7 @@ function buildExploredSegments(
       const dx = pb.x - pa.x
       const dy = pb.y - pa.y
       const len = Math.max(2, Math.hypot(dx, dy) + 1.5)
-      const thick = Math.max(minThick, ((a.rx + b.rx) * 0.95) * scale)
+      const thick = Math.max(minThick, (a.rx + b.rx) * 0.95 * scale)
       list.push({
         key,
         mx: (pa.x + pb.x) / 2,
@@ -99,53 +93,84 @@ function buildExploredSegments(
   return list
 }
 
+function isTargetExplored(
+  map: CaveMapDef,
+  exploredSet: Set<string>,
+  target: { x: number; z: number },
+  radiusM: number,
+): boolean {
+  for (const tunnel of map.tunnels) {
+    for (let i = 0; i < tunnel.nodes.length - 1; i++) {
+      if (!exploredSet.has(`${tunnel.id}:${i}`)) continue
+      const a = tunnel.nodes[i]
+      const b = tunnel.nodes[i + 1]
+      if (
+        Math.hypot(a.x - target.x, a.z - target.z) <= radiusM ||
+        Math.hypot(b.x - target.x, b.z - target.z) <= radiusM
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 function stopTouch(e: { stopPropagation?: () => void }) {
   e.stopPropagation?.()
 }
 
 function MapSurface({
+  map,
   width,
   height,
   expanded,
   exploredSet,
-  cathedralExplored,
+  exitExplored,
+  falseExitExplored,
   pos,
   yaw,
   placedArrows,
   hasComputer,
   showThirdsWarn,
 }: {
+  map: CaveMapDef
   width: number
   height: number
   expanded: boolean
   exploredSet: Set<string>
-  cathedralExplored: boolean
+  exitExplored: boolean
+  falseExitExplored: boolean
   pos: { x: number; z: number }
   yaw: number
   placedArrows: Array<{ id: string; x: number; z: number; yaw: number }>
   hasComputer: boolean
   showThirdsWarn: boolean
 }) {
-  const projector = useMemo(() => createProjector(width, height), [width, height])
+  const projector = useMemo(() => createProjector(map, width, height), [map, width, height])
   const segments = useMemo(
-    () => buildExploredSegments(exploredSet, width, height, expanded ? 8 : 4),
-    [exploredSet, width, height, expanded],
+    () => buildExploredSegments(map, exploredSet, width, height, expanded ? 8 : 4),
+    [map, exploredSet, width, height, expanded],
   )
 
-  const entrance = projector.project(0, 0)
-  const exitPortal = projector.project(EXIT_PORTAL_POS.x, EXIT_PORTAL_POS.z)
+  const entrance = projector.project(map.startPos.x, map.startPos.z)
+  const exitPortal = projector.project(map.exitPortalPos.x, map.exitPortalPos.z)
+  const falseExit = map.falseExitPos
+    ? projector.project(map.falseExitPos.x, map.falseExitPos.z)
+    : null
   const player = projector.project(pos.x, pos.z)
   // yaw = 0 faces -Z (UP); positive yaw turns left -> negative CSS clockwise rotation
   const playerCssDeg = -(yaw * 180) / Math.PI
-  const showExitPortal = cathedralExplored || hasComputer
+  const showExitPortal = exitExplored || hasComputer
+  const showFalseExit = falseExit !== null && (falseExitExplored || hasComputer)
 
   const coneWrap = expanded ? 56 : 36
   const coneHalfW = expanded ? 12 : 8
   const coneLen = expanded ? 26 : 16
   const dotSize = expanded ? 8 : 5
-  const markerSize = expanded ? 14 : 10
+  const markerSize = expanded ? 16 : 11
   const exitSize = expanded ? 20 : 13
   const exitCoreSize = expanded ? 7 : 5
+  const falseSize = expanded ? 16 : 11
 
   return (
     <View
@@ -206,11 +231,46 @@ function MapSurface({
           />
         ))}
 
-      {/* Far skylight water exit portal marker: highlighted when explored or via dive computer */}
+      {/* Blocked false exit marker (amber dashed 封) */}
+      {showFalseExit && falseExit ? (
+        <>
+          <View
+            className="absolute flex items-center justify-center rounded-full border border-dashed border-[#f5c451] bg-[#3a240c]/85"
+            style={{
+              left: `${falseExit.x - falseSize / 2}px`,
+              top: `${falseExit.y - falseSize / 2}px`,
+              width: `${falseSize}px`,
+              height: `${falseSize}px`,
+            }}
+          >
+            <Text
+              className="block font-bold text-[#f5c451]"
+              style={{ fontSize: expanded ? '9px' : '7px', lineHeight: 1 }}
+            >
+              封
+            </Text>
+          </View>
+          {expanded ? (
+            <Text
+              className="block absolute whitespace-nowrap font-semibold text-[#f5c451]"
+              style={{
+                left: `${Math.min(width - 42, Math.max(4, falseExit.x + 10))}px`,
+                top: `${Math.max(2, falseExit.y - 7)}px`,
+                fontSize: '10px',
+                lineHeight: 1.1,
+              }}
+            >
+              假口
+            </Text>
+          ) : null}
+        </>
+      ) : null}
+
+      {/* Far skylight water exit portal marker */}
       {showExitPortal ? (
         <View
           className={`absolute flex items-center justify-center rounded-full ${
-            cathedralExplored
+            exitExplored
               ? 'border border-[#e0fbff] bg-[#38bdf8]/45'
               : showThirdsWarn
                 ? 'cave-pulse border border-[#f5c451] bg-[#f5c451]/20'
@@ -221,7 +281,7 @@ function MapSurface({
             top: `${exitPortal.y - exitSize / 2}px`,
             width: `${exitSize}px`,
             height: `${exitSize}px`,
-            boxShadow: cathedralExplored
+            boxShadow: exitExplored
               ? '0 0 10px rgba(186,246,255,0.92)'
               : showThirdsWarn
                 ? '0 0 8px rgba(245,196,81,0.65)'
@@ -233,7 +293,7 @@ function MapSurface({
             style={{
               width: `${exitCoreSize}px`,
               height: `${exitCoreSize}px`,
-              backgroundColor: cathedralExplored
+              backgroundColor: exitExplored
                 ? '#f0fdff'
                 : showThirdsWarn
                   ? '#f5c451'
@@ -255,14 +315,14 @@ function MapSurface({
               : `${Math.max(1, exitPortal.y - 6)}px`,
             fontSize: expanded ? '11px' : '8px',
             lineHeight: 1.1,
-            color: showThirdsWarn && !cathedralExplored ? '#f5c451' : '#e0fbff',
+            color: showThirdsWarn && !exitExplored ? '#f5c451' : '#e0fbff',
           }}
         >
           出口
         </Text>
       ) : null}
 
-      {/* Entrance marker (S) */}
+      {/* Entrance marker (入) */}
       <View
         className="absolute flex items-center justify-center rounded-full border border-[#34d399] bg-[#064e3b]/90"
         style={{
@@ -276,7 +336,7 @@ function MapSurface({
           className="block font-bold text-[#6ee7b7]"
           style={{ fontSize: expanded ? '9px' : '7px', lineHeight: 1 }}
         >
-          S
+          入
         </Text>
       </View>
 
@@ -351,7 +411,7 @@ function MapSurface({
         }}
       />
 
-      {/* Orientation cue (N / -Z points up) */}
+      {/* Orientation cue (-Z points up) */}
       <Text
         className="block absolute left-1 top-0.5 text-cyan-200/45"
         style={{ fontSize: expanded ? '10px' : '8px', lineHeight: 1.1 }}
@@ -363,6 +423,7 @@ function MapSurface({
 }
 
 export function WristMinimap({
+  map,
   exploredKeys,
   pos,
   yaw,
@@ -376,16 +437,27 @@ export function WristMinimap({
 }: WristMinimapProps) {
   const [expanded, setExpanded] = useState(false)
 
+  const totalSegments = useMemo(
+    () => map.tunnels.reduce((sum, tunnel) => sum + Math.max(0, tunnel.nodes.length - 1), 0),
+    [map],
+  )
   const exploredSet = useMemo(() => new Set(exploredKeys), [exploredKeys])
-  const cathedralExplored = useMemo(
-    () => exploredKeys.some((key) => key.startsWith('cathedral:')),
-    [exploredKeys],
+  const exitExplored = useMemo(
+    () => isTargetExplored(map, exploredSet, map.exitPortalPos, 7.5),
+    [map, exploredSet],
+  )
+  const falseExitExplored = useMemo(
+    () =>
+      map.falseExitPos ? isTargetExplored(map, exploredSet, map.falseExitPos, 8.0) : false,
+    [map, exploredSet],
   )
   const exploredPct = Math.min(
     100,
-    Math.round((exploredSet.size / Math.max(1, TOTAL_SEGMENTS)) * 100),
+    Math.round((exploredSet.size / Math.max(1, totalSegments)) * 100),
   )
-  const distToEntranceM = Math.round(Math.hypot(pos.x, pos.z))
+  const distToEntranceM = Math.round(
+    Math.hypot(pos.x - map.startPos.x, pos.z - map.startPos.z),
+  )
   const showThirdsWarn = direction === 'outbound' && airPct <= 68
 
   const setOpen = (next: boolean) => {
@@ -415,11 +487,13 @@ export function WristMinimap({
         </View>
 
         <MapSurface
+          map={map}
           width={MINI_W}
           height={MINI_H}
           expanded={false}
           exploredSet={exploredSet}
-          cathedralExplored={cathedralExplored}
+          exitExplored={exitExplored}
+          falseExitExplored={falseExitExplored}
           pos={pos}
           yaw={yaw}
           placedArrows={placedArrows}
@@ -474,15 +548,17 @@ export function WristMinimap({
             className="cave-fade-up flex w-full max-w-[310px] flex-col gap-2.5 rounded-xl border border-[#2ee6d6]/45 bg-[#08161c]/95 p-3.5"
             onClick={stopTouch}
           >
-            <View className="flex flex-row items-center justify-between">
-              <View className="flex flex-col gap-0.5">
-                <Text className="block text-sm font-bold text-[#f2fbfc]">迷雾战术腕图</Text>
-                <Text className="block text-xs text-cyan-100/75">
+            <View className="flex flex-row items-center justify-between gap-2">
+              <View className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <Text className="block truncate text-sm font-bold text-[#f2fbfc]">
+                  {map.name}
+                </Text>
+                <Text className="block truncate text-xs text-cyan-100/75">
                   {`${zoneName} · 水深 ${depthM.toFixed(1)}m`}
                 </Text>
               </View>
               <View
-                className="rounded-md border border-cyan-100/20 bg-cyan-100/10 px-2.5 py-1"
+                className="shrink-0 rounded-md border border-cyan-100/20 bg-cyan-100/10 px-2.5 py-1"
                 onClick={(e) => {
                   stopTouch(e)
                   setOpen(false)
@@ -494,11 +570,13 @@ export function WristMinimap({
 
             <View className="flex items-center justify-center">
               <MapSurface
+                map={map}
                 width={FULL_W}
                 height={FULL_H}
                 expanded
                 exploredSet={exploredSet}
-                cathedralExplored={cathedralExplored}
+                exitExplored={exitExplored}
+                falseExitExplored={falseExitExplored}
                 pos={pos}
                 yaw={yaw}
                 placedArrows={placedArrows}
@@ -549,12 +627,18 @@ export function WristMinimap({
             <View className="flex flex-row flex-wrap items-center justify-between gap-x-2 gap-y-1 px-0.5">
               <View className="flex flex-row items-center gap-1">
                 <View className="h-2.5 w-2.5 rounded-full border border-[#34d399] bg-[#064e3b]" />
-                <Text className="block text-xs text-cyan-100/75">S 入口</Text>
+                <Text className="block text-xs text-cyan-100/75">入 入口</Text>
               </View>
               <View className="flex flex-row items-center gap-1">
                 <View className="h-2.5 w-2.5 rounded-full border border-[#e0fbff] bg-[#38bdf8]/45" />
                 <Text className="block text-xs text-cyan-100/75">出口</Text>
               </View>
+              {map.falseExitPos ? (
+                <View className="flex flex-row items-center gap-1">
+                  <View className="h-2.5 w-2.5 rounded-full border border-dashed border-[#f5c451] bg-[#3a240c]" />
+                  <Text className="block text-xs text-cyan-100/75">封 假口</Text>
+                </View>
+              ) : null}
               <View className="flex flex-row items-center gap-1">
                 <View className="h-2 w-2 rounded-xs bg-[#2ee6d6]" />
                 <Text className="block text-xs text-cyan-100/75">{`箭标 ${placedArrows.length}`}</Text>
