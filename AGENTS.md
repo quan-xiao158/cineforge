@@ -80,6 +80,11 @@
 - `render` 结束后自动生成绑定 `SHA-256` 的单镜抽帧拼图（`stories/<story_id>/review/<shot_id>_contact.png`）、相邻接缝对比图（`review/seam_*.png`）和 `review/review_report.json`（也可单独运行 `uv run cineforge inspect stories/<story_id>/storyboard.json`）。
 - 当需要审片质检时，**必须用 `read_file` 目视检查每一张拼图与接缝图**，结合四级“重拍经济学”（`Keep` / `Fix in post` / `Re-roll` 最多 2 次 / `Rewrite` 每次仅改一个变量），仅使用 `--shots shot_XX` 局部重拍问题镜头，不要盲目整片重跑。
 - **成片与前置高能冷开场（Cold-Open Hook）交付**：按约定导出尾部带 `0.8s` 音画同步温暖淡出的纯净同期声母带；若剧本设计了片头黄金高能冷开场，直接通过本地 FFmpeg 从已渲染正片高潮片段无损截取（零额外 GPU 消耗），同时交付**独立高能 Hook 切片**与**“高能 Hook 前置 + 短黑场回溯 + 正片”完整母带**，供用户直接发布或拖入《剪映》铺设整曲 BGM。
+- **抖音发布配套四件套同步交付铁律（发片前必出，不漏项）**：凡面向抖音平台交付成片时，在交片/发布前必须**同步生成并落盘**以下 4 项发布配套资产（保存在成片同目录的 `publish_package.md` 与对应封面文件，**严禁只给视频不给封面或标题简介**）：
+  1. **作品标题**：提炼 1–2 个高点击标题（严格控制在 **20 字以内**，兼容抖音创作者中心与 `douyin_pipeline/publisher.py` 标题栏长度上限）。
+  2. **作品简介**：给出可直接粘贴的正文简介 + 3–5 个精准 `#话题标签`，并提醒按平台规范勾选“内容由 AI 生成”标识。
+  3. **竖屏封面（`3:4`，推荐 `1080×1440`）**：输出为 `cover_vertical_3x4.png`，主体居中清晰、避开底部字幕/头像遮挡区；优先基于成片高光帧合成或用 Flow 免费 2K（`aspect_ratio: "3:4"`）/ `gemini-media` 生成，产出后必须用 `read_file` 肉眼质检。
+  4. **横屏封面（`4:3`，推荐 `1440×1080`；横屏作品可按需出 `16:9`）**：输出为 `cover_horizontal_4x3.png`，保证横版构图主视觉完整无裁切，产出后同样必须用 `read_file` 肉眼质检。
 
 ### 8. 第八步：Python 环境与工程约定
 - 所有命令统一通过 `uv run ...` 执行（`pyproject.toml` 锁定 Python `>=3.12`），**禁止**使用系统自带的 `/usr/bin/python3`（3.9.6）。
