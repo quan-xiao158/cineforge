@@ -15,6 +15,7 @@ export class ShopAudioManager {
   private muted = false
   private destroyed = false
   private crankCtx: AudioCtxLike | null = null
+  private coalCtx: AudioCtxLike | null = null
   private voiceCtx: AudioCtxLike | null = null
   private voiceKey: AudioAssetKey | null = null
 
@@ -28,6 +29,11 @@ export class ShopAudioManager {
   public stopAll(): void {
     try {
       this.crankCtx?.stop?.()
+    } catch {
+      // ignore unstarted stop
+    }
+    try {
+      this.coalCtx?.stop?.()
     } catch {
       // ignore unstarted stop
     }
@@ -61,8 +67,7 @@ export class ShopAudioManager {
   }
 
   public playCrank(): void {
-    if (this.muted || this.destroyed) return
-    if (!AUDIO_ASSETS.sfx_crank) return
+    if (this.muted || this.destroyed || !AUDIO_ASSETS.sfx_crank) return
     if (!this.crankCtx) {
       this.crankCtx = this.createCtx('sfx_crank')
     }
@@ -77,9 +82,29 @@ export class ShopAudioManager {
     }
   }
 
+  public playCoal(): void {
+    if (this.muted || this.destroyed || !AUDIO_ASSETS.sfx_coal) return
+    if (!this.coalCtx) {
+      this.coalCtx = this.createCtx('sfx_coal')
+    }
+    try {
+      if (this.coalCtx) {
+        this.coalCtx.obeyMuteSwitch = false
+        this.coalCtx.stop?.()
+        this.coalCtx.play?.()
+      }
+    } catch {
+      // ignore race
+    }
+  }
+
   public playClip(key: AudioAssetKey): void {
     if (key === 'sfx_crank') {
       this.playCrank()
+      return
+    }
+    if (key === 'sfx_coal') {
+      this.playCoal()
       return
     }
     if (this.muted || this.destroyed || !AUDIO_ASSETS[key]) return
@@ -128,19 +153,16 @@ export class ShopAudioManager {
 
   public destroy(): void {
     this.destroyed = true
-    try {
-      this.crankCtx?.stop?.()
-      this.crankCtx?.destroy?.()
-    } catch {
-      // ignore
-    }
-    try {
-      this.voiceCtx?.stop?.()
-      this.voiceCtx?.destroy?.()
-    } catch {
-      // ignore
+    for (const ctx of [this.crankCtx, this.coalCtx, this.voiceCtx]) {
+      try {
+        ctx?.stop?.()
+        ctx?.destroy?.()
+      } catch {
+        // ignore
+      }
     }
     this.crankCtx = null
+    this.coalCtx = null
     this.voiceCtx = null
     this.voiceKey = null
   }

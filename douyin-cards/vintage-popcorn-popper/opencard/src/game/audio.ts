@@ -16,6 +16,7 @@ export class PopcornAudioManager {
   private muted = false;
   private destroyed = false;
   private crankCtx: AudioInstanceLike | null = null;
+  private coalCtx: AudioInstanceLike | null = null;
   private voiceCtx: AudioInstanceLike | null = null;
   private voiceKey: AudioAssetKey | null = null;
 
@@ -34,6 +35,11 @@ export class PopcornAudioManager {
   public stopAll(): void {
     try {
       this.crankCtx?.stop?.();
+    } catch {
+      // ignore stop errors on unstarted instance
+    }
+    try {
+      this.coalCtx?.stop?.();
     } catch {
       // ignore stop errors on unstarted instance
     }
@@ -75,18 +81,32 @@ export class PopcornAudioManager {
   }
 
   public playCrank(): void {
-    if (this.muted || this.destroyed) return;
-    const src = AUDIO_ASSETS.sfx_crank;
-    if (!src) return;
+    if (this.muted || this.destroyed || !AUDIO_ASSETS.sfx_crank) return;
     if (!this.crankCtx) {
       this.crankCtx = this.createCtx("sfx_crank");
     }
-    const ctx = this.crankCtx;
-    if (!ctx) return;
     try {
-      ctx.obeyMuteSwitch = false;
-      ctx.stop?.();
-      ctx.play?.();
+      if (this.crankCtx) {
+        this.crankCtx.obeyMuteSwitch = false;
+        this.crankCtx.stop?.();
+        this.crankCtx.play?.();
+      }
+    } catch {
+      // ignore audio race errors
+    }
+  }
+
+  public playCoal(): void {
+    if (this.muted || this.destroyed || !AUDIO_ASSETS.sfx_coal) return;
+    if (!this.coalCtx) {
+      this.coalCtx = this.createCtx("sfx_coal");
+    }
+    try {
+      if (this.coalCtx) {
+        this.coalCtx.obeyMuteSwitch = false;
+        this.coalCtx.stop?.();
+        this.coalCtx.play?.();
+      }
     } catch {
       // ignore audio race errors
     }
@@ -97,9 +117,11 @@ export class PopcornAudioManager {
       this.playCrank();
       return;
     }
-    if (this.muted || this.destroyed) return;
-    const src = AUDIO_ASSETS[key];
-    if (!src) return;
+    if (key === "sfx_coal") {
+      this.playCoal();
+      return;
+    }
+    if (this.muted || this.destroyed || !AUDIO_ASSETS[key]) return;
 
     if (this.voiceCtx && this.voiceKey !== key) {
       try {
@@ -115,12 +137,12 @@ export class PopcornAudioManager {
       this.voiceCtx = this.createCtx(key);
       this.voiceKey = key;
     }
-    const ctx = this.voiceCtx;
-    if (!ctx) return;
     try {
-      ctx.obeyMuteSwitch = false;
-      ctx.stop?.();
-      ctx.play?.();
+      if (this.voiceCtx) {
+        this.voiceCtx.obeyMuteSwitch = false;
+        this.voiceCtx.stop?.();
+        this.voiceCtx.play?.();
+      }
     } catch {
       // ignore playback race errors
     }
@@ -152,19 +174,16 @@ export class PopcornAudioManager {
 
   public destroy(): void {
     this.destroyed = true;
-    try {
-      this.crankCtx?.stop?.();
-      this.crankCtx?.destroy?.();
-    } catch {
-      // ignore destroy errors
-    }
-    try {
-      this.voiceCtx?.stop?.();
-      this.voiceCtx?.destroy?.();
-    } catch {
-      // ignore destroy errors
+    for (const ctx of [this.crankCtx, this.coalCtx, this.voiceCtx]) {
+      try {
+        ctx?.stop?.();
+        ctx?.destroy?.();
+      } catch {
+        // ignore destroy errors
+      }
     }
     this.crankCtx = null;
+    this.coalCtx = null;
     this.voiceCtx = null;
     this.voiceKey = null;
   }

@@ -3,6 +3,7 @@ import { useDidHide, useDidShow, useUnload } from '@tarojs/taro'
 import { Button } from '@open-dy/vibecoding-sdk-taro/ui/button'
 import { Check, Flame, Volume2, VolumeX } from '@open-dy/lucide-taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ASSETS } from '@/assets/manifest'
 import { SafeImage } from '@/components/safe-image'
 import type { ShiftSummary } from '@/components/settlement-view'
 import {
@@ -117,12 +118,12 @@ export function PlayStage({
     maltsugar: 0,
   })
 
-  // Station 1: Popcorn Popper
+  // Station 1: Popcorn Popper (3D 16-frame rotating stove + fire boost)
   const [ingredientId, setIngredientId] = useState<IngredientId>('corn')
   const [pressure, setPressure] = useState(0)
   const [crankCount, setCrankCount] = useState(0)
-  const [sugarUsed, setSugarUsed] = useState(false)
-  const [crankAnimSeq, setCrankAnimSeq] = useState(0)
+  const [coalBoost, setCoalBoost] = useState(0)
+  const [spinFrame, setSpinFrame] = useState(0)
 
   // Station 2: Roller Sausage Machine (0..100, ready at 68..96)
   const [sausageRunning, setSausageRunning] = useState(false)
@@ -136,7 +137,10 @@ export function PlayStage({
   const ingredientRef = useRef(ingredientId)
   const pressureRef = useRef(0)
   const crankCountRef = useRef(0)
-  const sugarUsedRef = useRef(false)
+  const coalBoostRef = useRef(0)
+  const spinAngleRef = useRef(0)
+  const spinVelRef = useRef(0)
+  const spinFrameRef = useRef(0)
   const sausageRunningRef = useRef(false)
   const sausageHeatRef = useRef(0)
   const feverLeftRef = useRef(0)
@@ -250,11 +254,11 @@ export function PlayStage({
       // Reset popper (keep Fever lock at 99!)
       warnPlayedRef.current = false
       crankCountRef.current = 0
-      sugarUsedRef.current = false
+      coalBoostRef.current = 0
       const resetP = feverLeftRef.current > 0 ? 99.0 : 0
       pressureRef.current = resetP
       setCrankCount(0)
-      setSugarUsed(false)
+      setCoalBoost(0)
       setPressure(resetP)
 
       if (ev.quality === 'bad') {
@@ -317,7 +321,25 @@ export function PlayStage({
         setFeverLeft(nf)
       }
 
-      // Station 1: Pressure
+      // Station 1: Smooth 3D crank inertia spin
+      if (spinVelRef.current > 4) {
+        spinAngleRef.current = (spinAngleRef.current + spinVelRef.current * TICK_SEC) % 360
+        spinVelRef.current *= Math.exp(-1.5 * TICK_SEC)
+        if (spinVelRef.current < 8) spinVelRef.current = 0
+        const nf = ((Math.round(spinAngleRef.current / 22.5) % 16) + 16) % 16
+        if (nf !== spinFrameRef.current) {
+          spinFrameRef.current = nf
+          setSpinFrame(nf)
+        }
+      }
+
+      // Station 1: Pressure (accelerated by coal boost)
+      if (coalBoostRef.current > 0) {
+        const nextCoal = Math.max(0, coalBoostRef.current - 12 * TICK_SEC)
+        coalBoostRef.current = nextCoal
+        setCoalBoost(Math.round(nextCoal))
+      }
+
       if (feverLeftRef.current > 0) {
         if (pressureRef.current !== 99.0) {
           pressureRef.current = 99.0
@@ -325,10 +347,11 @@ export function PlayStage({
         }
       } else {
         const ing = POPCORN_MAP[ingredientRef.current]
+        const coalMult = 1 + (coalBoostRef.current / 100) * 0.75
         const rate =
-          pressureRef.current >= ing.surgeAt
+          (pressureRef.current >= ing.surgeAt
             ? ing.rateFast * steelSurgeMult
-            : ing.rateSlow
+            : ing.rateSlow) * coalMult
         const nextP = pressureRef.current + rate * TICK_SEC
         if (!warnPlayedRef.current && nextP >= 88 && nextP < 100) {
           warnPlayedRef.current = true
@@ -340,7 +363,7 @@ export function PlayStage({
             ingredientRef.current,
             round1(Math.max(100.2, nextP)),
             crankCountRef.current,
-            sugarUsedRef.current,
+            coalBoostRef.current >= 25,
           )
         } else {
           pressureRef.current = nextP
@@ -412,20 +435,29 @@ export function PlayStage({
   }, [audio, finishShift, recordPop, showBanner, spawnOrder, steelSurgeMult])
 
   // Actions
+  const triggerSpin = () => {
+    spinVelRef.current = Math.min(1200, spinVelRef.current + 520)
+    spinAngleRef.current = (spinAngleRef.current + 22.5) % 360
+    const nf = ((Math.round(spinAngleRef.current / 22.5) % 16) + 16) % 16
+    if (nf !== spinFrameRef.current) {
+      spinFrameRef.current = nf
+      setSpinFrame(nf)
+    }
+  }
+
   const handleCrank = () => {
+    triggerSpin()
     if (feverLeftRef.current > 0) {
       crankCountRef.current += 1
-      setCrankAnimSeq((s) => s + 1)
       setCrankCount(crankCountRef.current)
       audio.playCrank()
       audio.vibrateShort()
       return
     }
-    const nextP = pressureRef.current + 6.5
+    const nextP = pressureRef.current + 5.5
     const nextCranks = crankCountRef.current + 1
     crankCountRef.current = nextCranks
     setCrankCount(nextCranks)
-    setCrankAnimSeq((s) => s + 1)
     audio.playCrank()
     audio.vibrateShort()
     if (!warnPlayedRef.current && nextP >= 88 && nextP < 100) {
@@ -434,29 +466,25 @@ export function PlayStage({
       showBanner('快捂耳！要响啦！', 'red')
     }
     if (nextP >= 100) {
-      recordPop(ingredientRef.current, round1(nextP), nextCranks, sugarUsedRef.current)
+      recordPop(ingredientRef.current, round1(nextP), nextCranks, coalBoostRef.current >= 25)
     } else {
       pressureRef.current = nextP
       setPressure(round1(nextP))
     }
   }
 
-  const handleSugar = () => {
-    if (sugarUsedRef.current) return
-    if (feverLeftRef.current <= 0 && (pressureRef.current < 50 || pressureRef.current > 88)) {
-      showBanner('老冰糖需在 50–88 间撒入', 'gold')
-      return
-    }
-    sugarUsedRef.current = true
-    setSugarUsed(true)
-    audio.playCrank()
+  const handleAddCoal = () => {
+    const nextCoal = Math.min(100, coalBoostRef.current + 35)
+    coalBoostRef.current = nextCoal
+    setCoalBoost(Math.round(nextCoal))
+    audio.playCoal()
     audio.vibrateShort()
-    showBanner('老冰糖入炉 · 售价加甜', 'gold')
+    showBanner(nextCoal >= 70 ? '添炭烈火！气压狂飙' : '添炭加火 · 升温加快', 'gold')
   }
 
   const handlePop = () => {
     const effCranks = feverLeftRef.current > 0 ? Math.max(3, crankCountRef.current) : crankCountRef.current
-    recordPop(ingredientRef.current, round1(pressureRef.current), effCranks, sugarUsedRef.current)
+    recordPop(ingredientRef.current, round1(pressureRef.current), effCranks, coalBoostRef.current >= 25)
   }
 
   const handleSwitchIngredient = (id: IngredientId) => {
@@ -466,10 +494,10 @@ export function PlayStage({
     if (feverLeftRef.current <= 0) {
       pressureRef.current = 0
       crankCountRef.current = 0
-      sugarUsedRef.current = false
+      coalBoostRef.current = 0
       setPressure(0)
       setCrankCount(0)
-      setSugarUsed(false)
+      setCoalBoost(0)
       warnPlayedRef.current = false
     }
   }
@@ -612,14 +640,7 @@ export function PlayStage({
   const isFever = feverLeft > 0
   const ing = POPCORN_MAP[ingredientId]
   const needleDeg = pressureToAngleDeg(pressure)
-  const inSugarWindow =
-    isFever || (!sugarUsed && pressure >= 50 && pressure <= 88)
-  const popperAnim =
-    crankAnimSeq === 0
-      ? ''
-      : crankAnimSeq % 2 === 1
-        ? 'pop-anim-crank-a'
-        : 'pop-anim-crank-b'
+  const spinSheetSrc = ASSETS['popper-spin-sheet']
   const coinAnim =
     coinBounceSeq === 0
       ? ''
@@ -861,15 +882,20 @@ export function PlayStage({
         </View>
 
         <View className="relative z-10 mt-2 flex items-center gap-3">
-          <View className="h-24 flex-1" onClick={handleCrank}>
-            <View className={`h-full w-full ${popperAnim}`}>
+          <View className="flex h-28 flex-1 items-center justify-center" onClick={handleCrank}>
+            {spinSheetSrc ? (
+              <View
+                className={`shop-popper-sprite h-28 w-28 spin-f${spinFrame}`}
+                style={{ backgroundImage: `url(${spinSheetSrc})` }}
+              />
+            ) : (
               <SafeImage
                 assetId="popper-stage"
                 mode="aspectFit"
                 className="h-full w-full"
                 fallbackLabel="葫芦炉"
               />
-            </View>
+            )}
           </View>
 
           <View className="flex flex-col items-center">
@@ -901,25 +927,21 @@ export function PlayStage({
 
         <View className="relative z-10 mt-2 grid grid-cols-3 gap-2">
           <Button
+            className={`flex h-9 items-center justify-center rounded-lg px-1 py-0 ${
+              coalBoost >= 50 ? 'pop-iron-btn-active' : 'pop-iron-btn'
+            }`}
+            onClick={handleAddCoal}
+          >
+            <Text className="pop-font-brand block text-xs font-bold text-[#FFE08E]">
+              {coalBoost >= 60 ? '添炭·烈火' : '添炭加火'}
+            </Text>
+          </Button>
+          <Button
             className="pop-iron-btn flex h-9 items-center justify-center rounded-lg px-1 py-0"
             onClick={handleCrank}
           >
             <Text className="pop-font-brand block text-xs font-bold text-[#FFF4E0]">
-              猛摇 ({crankCount})
-            </Text>
-          </Button>
-          <Button
-            className={`flex h-9 items-center justify-center rounded-lg px-1 py-0 ${
-              sugarUsed
-                ? 'pop-iron-btn opacity-45'
-                : inSugarWindow
-                  ? 'pop-iron-btn-active'
-                  : 'pop-iron-btn'
-            }`}
-            onClick={handleSugar}
-          >
-            <Text className="pop-font-brand block text-xs font-bold text-[#FFE08E]">
-              {sugarUsed ? '已加糖' : '加冰糖'}
+              猛摇转炉 ({crankCount})
             </Text>
           </Button>
           <Button
@@ -1032,13 +1054,15 @@ export function PlayStage({
       </View>
 
       {/* 底部放学小卖部备餐贴士，自然承接 812px 视口底部 */}
-      <View className="mt-3 flex items-center justify-between border-t border-[#FFC65C]/15 pt-2.5 px-1">
-        <Text className="block text-xs leading-4 text-[#FFE8C6]/65">
-          黄金区开炮稳进盘 · 5连出餐触发放学狂欢锁死 99 双倍铝币
-        </Text>
-        <Text className="pop-font-num shrink-0 block text-xs font-bold text-[#FFC65C]">
-          升级防爆炉更稳
-        </Text>
+      <View className="mt-3 flex flex-col gap-1 border-t border-[#FFC65C]/15 px-1 pt-2.5">
+        <View className="flex items-center justify-between gap-3">
+          <Text className="block text-xs leading-4 text-[#FFE8C6]/70">
+            黄金区开炮稳进盘 · 5连出餐触发 Fever 锁死 99
+          </Text>
+          <Text className="pop-font-num shrink-0 block text-xs font-bold text-[#FFC65C]">
+            升级防爆炉更稳
+          </Text>
+        </View>
       </View>
     </View>
   )

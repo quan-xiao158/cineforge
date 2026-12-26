@@ -12,18 +12,29 @@ import { navigateToMiniProgram } from "@open-dy/vibecoding-sdk-opencard/interest
 import { IMAGE_ASSETS } from "@/assets/manifest";
 import { PopcornAudioManager } from "@/game/audio";
 import {
-  CRANK_PRESSURE_STEP,
+  COAL_ADD_STEP,
+  CRANK_PRESSURE_NUDGE,
   CRANK_UNIFORMITY_STEP,
   DEFAULT_CARD_SAVE,
+  FIRE_DECAY_PER_SEC,
   INGREDIENT_LIST,
   INGREDIENT_MAP,
-  SUGAR_BONUS_SCORE,
-  SUGAR_MAX_PRESSURE,
-  SUGAR_MIN_PRESSURE,
-  TICK_MS,
+  INITIAL_FIRE_LEVEL,
+  LOOP_TICK_MS,
+  ROUND_DURATION_MS,
+  SCORCH_FIRE_THRESHOLD,
+  SCORCH_IDLE_MS,
+  SPIN_DAMPING_K,
+  SPIN_IMPULSE_DEG_PER_SEC,
+  SPIN_MAX_DEG_PER_SEC,
   WARN_PRESSURE,
+  WARN_TIME_MS,
+  angleToFrameIndex,
   calcPopResult,
+  getFireLabel,
+  getFireTier,
   getPressureRate,
+  getUniformityDecayPerSec,
   loadCardSave,
   pickRandomIngredient,
   pressureToAngleDeg,
@@ -59,7 +70,7 @@ type PageWithSetData = {
 };
 
 const POP_PARTICLES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-const SUGAR_SPARKS = [1, 2, 3, 4, 5, 6, 7, 8];
+const COAL_SPARKS = [1, 2, 3, 4, 5, 6];
 const SMOKE_PUFFS = [1, 2, 3, 4];
 
 export default function IndexPage() {
@@ -80,14 +91,16 @@ export default function IndexPage() {
   const [ingredientId, setIngredientId] = useState<IngredientId>(() =>
     pickRandomIngredient(),
   );
+  const [timeLeftMs, setTimeLeftMs] = useState(ROUND_DURATION_MS);
   const [pressure, setPressure] = useState(0);
-  const [uniformity, setUniformity] = useState(22);
+  const [fireLevel, setFireLevel] = useState(INITIAL_FIRE_LEVEL);
+  const [uniformity, setUniformity] = useState(50);
   const [crankCount, setCrankCount] = useState(0);
-  const [sugarUsed, setSugarUsed] = useState(false);
-  const [crankSeq, setCrankSeq] = useState(0);
-  const [sugarSeq, setSugarSeq] = useState(0);
+  const [spinFrame, setSpinFrame] = useState(0);
+  const [isScorching, setIsScorching] = useState(false);
+  const [coalFlareSeq, setCoalFlareSeq] = useState(0);
   const [floatText, setFloatText] = useState("");
-  const [floatKind, setFloatKind] = useState<"crank" | "sugar" | "warn" | "boom" | "">("");
+  const [floatKind, setFloatKind] = useState<"crank" | "coal" | "warn" | "boom" | "">("");
   const [floatSeq, setFloatSeq] = useState(0);
   const [burstKind, setBurstKind] = useState<"none" | "gold" | "smoke">("none");
   const [burstSeq, setBurstSeq] = useState(0);
@@ -96,10 +109,18 @@ export default function IndexPage() {
 
   const phaseRef = useRef<Phase>("idle");
   const ingredientRef = useRef<IngredientId>(ingredientId);
+  const timeLeftMsRef = useRef(ROUND_DURATION_MS);
   const pressureRef = useRef(0);
-  const uniformityRef = useRef(22);
+  const fireLevelRef = useRef(INITIAL_FIRE_LEVEL);
+  const uniformityRef = useRef(50);
   const crankCountRef = useRef(0);
-  const sugarUsedRef = useRef(false);
+  const coalCountRef = useRef(0);
+  const sinceCrankMsRef = useRef(0);
+  const scorchingRef = useRef(false);
+  const spinAngleRef = useRef(0);
+  const spinVelocityRef = useRef(0);
+  const spinFrameRef = useRef(0);
+  const hudSyncTickRef = useRef(0);
   const warnPlayedRef = useRef(false);
   const cardSaveRef = useRef<CardSave>(DEFAULT_CARD_SAVE);
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -135,7 +156,7 @@ export default function IndexPage() {
   }, []);
 
   const showFloat = useCallback(
-    (text: string, kind: "crank" | "sugar" | "warn" | "boom") => {
+    (text: string, kind: "crank" | "coal" | "warn" | "boom") => {
       setFloatText(text);
       setFloatKind(kind);
       setFloatSeq((s) => s + 1);
@@ -206,7 +227,7 @@ export default function IndexPage() {
         pressure: finalPressure,
         uniformity: uniformityRef.current,
         crankCount: crankCountRef.current,
-        sugarUsed: sugarUsedRef.current,
+        coalCount: coalCountRef.current,
       });
 
       const nextSave = saveCardResult(
@@ -217,7 +238,11 @@ export default function IndexPage() {
       setCardSave(nextSave);
       setPressure(roundResult.pressure);
       pressureRef.current = roundResult.pressure;
-      setBurstKind(roundResult.exploded || roundResult.titleId === "uneven" ? "smoke" : "gold");
+      scorchingRef.current = false;
+      setIsScorching(false);
+      setBurstKind(
+        roundResult.exploded || roundResult.titleId === "uneven" ? "smoke" : "gold",
+      );
       setBurstSeq((s) => s + 1);
       setResult(roundResult);
       setPhase("result");
@@ -240,50 +265,160 @@ export default function IndexPage() {
         stopLoop();
         return;
       }
-      const dtSec = TICK_MS / 1000;
+      const dtSec = LOOP_TICK_MS / 1000;
+
+      // 1. Smooth 3D crank rotation physics (~30fps)
+      if (spinVelocityRef.current > 2) {
+        spinAngleRef.current = (spinAngleRef.current + spinVelocityRef.current * dtSec) % 360;
+        spinVelocityRef.current *= Math.exp(-SPIN_DAMPING_K * dtSec);
+        if (spinVelocityRef.current < 4) {
+          spinVelocityRef.current = 0;
+        }
+        const nextFrame = angleToFrameIndex(spinAngleRef.current);
+        if (nextFrame !== spinFrameRef.current) {
+          spinFrameRef.current = nextFrame;
+          setSpinFrame(nextFrame);
+        }
+      }
+
+      // 2. Countdown, natural coal decay, pressure climb & uniformity decay
+      const nextTime = Math.max(0, timeLeftMsRef.current - LOOP_TICK_MS);
+      timeLeftMsRef.current = nextTime;
+
+      const nextFire = Math.max(0, fireLevelRef.current - FIRE_DECAY_PER_SEC * dtSec);
+      fireLevelRef.current = nextFire;
+
       const ing = INGREDIENT_MAP[ingredientRef.current];
-      const nextP = pressureRef.current + getPressureRate(ing, pressureRef.current) * dtSec;
-      const nextU = Math.max(15, uniformityRef.current - 2.5 * dtSec);
-
+      const rate = getPressureRate(ing, nextFire, pressureRef.current);
+      const nextP = pressureRef.current + rate * dtSec;
       pressureRef.current = nextP;
-      uniformityRef.current = nextU;
-      setPressure(round1(nextP));
-      setUniformity(Math.round(nextU));
 
-      if (!warnPlayedRef.current && nextP >= WARN_PRESSURE && nextP < 100) {
+      const uDecay = getUniformityDecayPerSec(nextFire);
+      const nextU = Math.max(0, uniformityRef.current - uDecay * dtSec);
+      uniformityRef.current = nextU;
+
+      sinceCrankMsRef.current += LOOP_TICK_MS;
+      const nowScorching =
+        nextFire >= SCORCH_FIRE_THRESHOLD && sinceCrankMsRef.current > SCORCH_IDLE_MS;
+      if (nowScorching !== scorchingRef.current) {
+        scorchingRef.current = nowScorching;
+        setIsScorching(nowScorching);
+      }
+
+      // 3. Urgent voice warning once when <= 2.8s or >= 88 pressure
+      if (
+        !warnPlayedRef.current &&
+        nextP < 100 &&
+        (nextTime <= WARN_TIME_MS || nextP >= WARN_PRESSURE)
+      ) {
         warnPlayedRef.current = true;
-        showFloat("快捂耳！要响啦", "warn");
+        showFloat("快捂耳！要响啦！", "warn");
         audioRef.current.playClip("sfx_warn_voice");
       }
 
+      // 4. Mid-round explosion >= 100.0
       if (nextP >= 100) {
         const overshoot = round1(Math.max(100.1, nextP));
-        showFloat("轰隆！炸炉啦", "boom");
+        showFloat("轰隆！提前崩飞！", "boom");
         finishRound(overshoot);
+        return;
       }
-    }, TICK_MS);
+
+      // 5. Countdown hits 0.0s -> automatic 「嘭！」 settlement
+      if (nextTime <= 0) {
+        setTimeLeftMs(0);
+        showFloat("嘭！到点开炉！", "crank");
+        finishRound(round1(nextP));
+        return;
+      }
+
+      // Sync numeric HUD every 2 ticks (~66ms) to stay lean & smooth
+      hudSyncTickRef.current += 1;
+      if (hudSyncTickRef.current % 2 === 0) {
+        setTimeLeftMs(nextTime);
+        setFireLevel(Math.round(nextFire));
+        setPressure(round1(nextP));
+        setUniformity(Math.round(nextU));
+      }
+    }, LOOP_TICK_MS);
   }, [finishRound, showFloat, stopLoop]);
 
+  const applyCrankImpulse = useCallback(() => {
+    const nextP = pressureRef.current + CRANK_PRESSURE_NUDGE;
+    const nextU = Math.min(100, uniformityRef.current + CRANK_UNIFORMITY_STEP);
+    const nextCranks = crankCountRef.current + 1;
+
+    pressureRef.current = nextP;
+    uniformityRef.current = nextU;
+    crankCountRef.current = nextCranks;
+    sinceCrankMsRef.current = 0;
+    if (scorchingRef.current) {
+      scorchingRef.current = false;
+      setIsScorching(false);
+    }
+
+    spinVelocityRef.current = Math.min(
+      SPIN_MAX_DEG_PER_SEC,
+      spinVelocityRef.current + SPIN_IMPULSE_DEG_PER_SEC,
+    );
+    // Advance immediately by 1 step on tap so even an instant snapshot sees crank angle shift!
+    spinAngleRef.current = (spinAngleRef.current + 22.5) % 360;
+    const immediateFrame = angleToFrameIndex(spinAngleRef.current);
+    if (immediateFrame !== spinFrameRef.current) {
+      spinFrameRef.current = immediateFrame;
+      setSpinFrame(immediateFrame);
+    }
+
+    setPressure(round1(nextP));
+    setUniformity(Math.round(nextU));
+    setCrankCount(nextCranks);
+    audioRef.current.playCrank();
+    audioRef.current.vibrateShort();
+
+    if (!warnPlayedRef.current && nextP >= WARN_PRESSURE && nextP < 100) {
+      warnPlayedRef.current = true;
+      showFloat("快捂耳！要响啦！", "warn");
+      audioRef.current.playClip("sfx_warn_voice");
+    } else if (nextP < 100) {
+      showFloat(`猛摇 360° · 均匀+${CRANK_UNIFORMITY_STEP}%`, "crank");
+    }
+
+    if (nextP >= 100) {
+      showFloat("轰隆！提前崩飞！", "boom");
+      finishRound(round1(nextP));
+    }
+  }, [finishRound, showFloat]);
+
   const startRound = useCallback(
-    (forcedIngredient?: IngredientId) => {
+    (forcedIngredient?: IngredientId, withOpeningSpin = false) => {
       stopLoop();
       clearScheduled();
       const targetIng = forcedIngredient ?? ingredientRef.current;
       ingredientRef.current = targetIng;
+      timeLeftMsRef.current = ROUND_DURATION_MS;
       pressureRef.current = 0;
-      uniformityRef.current = 22;
+      fireLevelRef.current = INITIAL_FIRE_LEVEL;
+      uniformityRef.current = 50;
       crankCountRef.current = 0;
-      sugarUsedRef.current = false;
+      coalCountRef.current = 0;
+      sinceCrankMsRef.current = 0;
+      scorchingRef.current = false;
+      spinAngleRef.current = 0;
+      spinVelocityRef.current = withOpeningSpin ? SPIN_IMPULSE_DEG_PER_SEC : 180;
+      spinFrameRef.current = withOpeningSpin ? 1 : 0;
+      hudSyncTickRef.current = 0;
       warnPlayedRef.current = false;
       phaseRef.current = "playing";
 
       setIngredientId(targetIng);
+      setTimeLeftMs(ROUND_DURATION_MS);
       setPressure(0);
-      setUniformity(22);
+      setFireLevel(INITIAL_FIRE_LEVEL);
+      setUniformity(50);
       setCrankCount(0);
-      setSugarUsed(false);
-      setCrankSeq(0);
-      setSugarSeq(0);
+      setSpinFrame(spinFrameRef.current);
+      setIsScorching(false);
+      setCoalFlareSeq(0);
       setFloatText("");
       setFloatKind("");
       setBurstKind("none");
@@ -293,14 +428,20 @@ export default function IndexPage() {
       audioRef.current.playCrank();
       audioRef.current.vibrateShort();
 
+      if (withOpeningSpin) {
+        crankCountRef.current = 1;
+        setCrankCount(1);
+        showFloat("开摇！盯紧10秒倒计时", "crank");
+      }
+
       startLoop();
     },
-    [clearScheduled, startLoop, stopLoop],
+    [clearScheduled, showFloat, startLoop, stopLoop],
   );
 
   const handleReplayRandom = useCallback(() => {
     const nextIng = pickRandomIngredient(ingredientRef.current);
-    startRound(nextIng);
+    startRound(nextIng, false);
   }, [startRound]);
 
   const handleSelectIngredient = useCallback((id: IngredientId) => {
@@ -318,59 +459,25 @@ export default function IndexPage() {
   }, []);
 
   const handleCrank = useCallback(() => {
-    if (phaseRef.current !== "playing") return;
-    const nextP = pressureRef.current + CRANK_PRESSURE_STEP;
-    const nextU = Math.min(100, uniformityRef.current + CRANK_UNIFORMITY_STEP);
-    const nextCranks = crankCountRef.current + 1;
-
-    pressureRef.current = nextP;
-    uniformityRef.current = nextU;
-    crankCountRef.current = nextCranks;
-
-    setPressure(round1(nextP));
-    setUniformity(Math.round(nextU));
-    setCrankCount(nextCranks);
-    setCrankSeq((s) => s + 1);
-    audioRef.current.playCrank();
-    audioRef.current.vibrateShort();
-
-    if (!warnPlayedRef.current && nextP >= WARN_PRESSURE && nextP < 100) {
-      warnPlayedRef.current = true;
-      showFloat("快捂耳！要响啦", "warn");
-      audioRef.current.playClip("sfx_warn_voice");
-    } else if (nextP < 100) {
-      showFloat(`猛摇 +${CRANK_PRESSURE_STEP}`, "crank");
-    }
-
-    if (nextP >= 100) {
-      showFloat("轰隆！炸炉啦", "boom");
-      finishRound(round1(nextP));
-    }
-  }, [finishRound, showFloat]);
-
-  const handleAddSugar = useCallback(() => {
-    if (phaseRef.current !== "playing") return;
-    if (sugarUsedRef.current) {
-      showFloat("本炉已撒过冰糖", "crank");
+    if (phaseRef.current === "idle") {
+      startRound(undefined, true);
       return;
     }
-    const p = pressureRef.current;
-    if (p < SUGAR_MIN_PRESSURE || p > SUGAR_MAX_PRESSURE) {
-      showFloat(`需气压 ${SUGAR_MIN_PRESSURE}–${SUGAR_MAX_PRESSURE}`, "warn");
-      return;
-    }
-    sugarUsedRef.current = true;
-    setSugarUsed(true);
-    setSugarSeq((s) => s + 1);
-    showFloat(`老冰糖 +${SUGAR_BONUS_SCORE}分`, "sugar");
-    audioRef.current.playCrank();
+    if (phaseRef.current !== "playing") return;
+    applyCrankImpulse();
+  }, [applyCrankImpulse, startRound]);
+
+  const handleAddCoal = useCallback(() => {
+    if (phaseRef.current !== "playing") return;
+    const nextFire = Math.min(100, fireLevelRef.current + COAL_ADD_STEP);
+    fireLevelRef.current = nextFire;
+    coalCountRef.current += 1;
+    setFireLevel(Math.round(nextFire));
+    setCoalFlareSeq((s) => s + 1);
+    audioRef.current.playCoal();
     audioRef.current.vibrateShort();
+    showFloat(`添炭 +${COAL_ADD_STEP} · ${getFireLabel(nextFire)}`, "coal");
   }, [showFloat]);
-
-  const handleFirePop = useCallback(() => {
-    if (phaseRef.current !== "playing") return;
-    finishRound(round1(pressureRef.current));
-  }, [finishRound]);
 
   const handleToggleMute = useCallback(() => {
     setMuted((prev) => {
@@ -468,70 +575,47 @@ export default function IndexPage() {
   const isCompact = !isLargeLayout;
   const ing = INGREDIENT_MAP[ingredientId];
   const needleDeg = pressureToAngleDeg(pressure);
-  const inSugarWindow =
-    phase === "playing" &&
-    !sugarUsed &&
-    pressure >= SUGAR_MIN_PRESSURE &&
-    pressure <= SUGAR_MAX_PRESSURE;
-  const isDanger = phase === "playing" && pressure >= WARN_PRESSURE;
+  const fireTier = getFireTier(fireLevel);
+  const fireLabel = getFireLabel(fireLevel);
+  const isFinalCountdown = phase === "playing" && timeLeftMs <= 3000;
+  const isDanger = phase === "playing" && (pressure >= WARN_PRESSURE || isFinalCountdown);
   const isGodZone = phase === "playing" && pressure >= ing.godMin && pressure < 100;
   const isGoldenZone =
     phase === "playing" && pressure >= ing.goldenMin && pressure < ing.godMin;
 
-  const pressureZoneClass = isDanger
-    ? "is-danger"
-    : isGodZone
-      ? "is-god"
-      : isGoldenZone
-        ? "is-golden"
-        : "";
-
-  const statusText =
-    phase === "result"
-      ? "本炉出锅结算"
-      : isDanger
-        ? "快捂耳！要响啦"
+  const pressureZoneClass =
+    pressure >= WARN_PRESSURE
+      ? "is-danger"
+      : isGodZone
+        ? "is-god"
         : isGoldenZone
-          ? "黄金区！可冲99"
-          : phase === "playing"
-            ? `${ing.hint}`
-            : cardSave.bestScore > 0
-              ? `最佳 ${cardSave.bestScore}分 · ${cardSave.bestPressure.toFixed(1)}`
-              : "99极限气压挑战";
+          ? "is-golden"
+          : "";
 
-  const popperSrc = IMAGE_ASSETS["popper-stage"];
+  const timerText = `${(timeLeftMs / 1000).toFixed(1)}s`;
+  const spinSheetSrc = IMAGE_ASSETS["popper-spin-sheet"];
+  const fallbackStoveSrc = IMAGE_ASSETS["popper-stage"];
   const dialSrc = IMAGE_ASSETS["gauge-dial"];
   const crankIcon = IMAGE_ASSETS["icon-crank"];
-  const sugarIcon = IMAGE_ASSETS["icon-sugar"];
   const basketSrc = result ? IMAGE_ASSETS[result.basketAsset] : IMAGE_ASSETS[ing.basketAsset];
   const charSrc = result ? IMAGE_ASSETS[result.neighborAsset] : "";
 
   const needleWrapStyle = {
     transform: `rotate(${needleDeg.toFixed(1)}deg)`,
   };
+  const fireFillStyle = {
+    width: `${Math.min(100, Math.max(0, fireLevel))}%`,
+  };
   const uniformityFillStyle = {
     width: `${Math.min(100, Math.max(0, uniformity))}%`,
   };
-  const popperShakeClass =
-    crankSeq > 0
-      ? crankSeq % 2 === 1
-        ? "popper-shake-a"
-        : "popper-shake-b"
-      : isDanger
-        ? "popper-tremor-hard"
-        : phase === "playing"
-          ? "popper-tremor-soft"
-          : "popper-idle-bob";
-
-  const pressureHeadline = result
-    ? result.exploded
-      ? `本局定格气压：${result.pressure.toFixed(1)}（已爆炉超压 +${result.deltaFromBoom.toFixed(1)}）`
-      : `本局定格气压：${result.pressure.toFixed(1)}（距炸炉仅差 ${result.deltaFromBoom.toFixed(1)}）`
-    : "";
+  const spriteBgStyle = spinSheetSrc
+    ? { backgroundImage: `url(${spinSheetSrc})` }
+    : undefined;
 
   return (
     <View className="widget-root">
-      {/* Header HUD (no duplicated host title) */}
+      {/* Header HUD: Ingredient | 10.0s Countdown | Mute + Single Landing Entry */}
       <View className="widget-header">
         <View
           className={phase === "playing" ? "hud-ing-pill is-locked" : "hud-ing-pill"}
@@ -549,13 +633,24 @@ export default function IndexPage() {
         </View>
 
         <View className="hud-center">
-          <Text
-            className={
-              isDanger ? "hud-status-text is-danger" : "hud-status-text"
-            }
-          >
-            {statusText}
-          </Text>
+          {phase === "result" ? (
+            <Text className="hud-status-text">本炉出锅结算</Text>
+          ) : (
+            <View className="hud-timer-box">
+              <Text
+                className={
+                  isFinalCountdown ? "hud-timer-num is-urgent" : "hud-timer-num"
+                }
+              >
+                {timerText}
+              </Text>
+              {isFinalCountdown ? (
+                <Text className="hud-warn-tag">快捂耳！</Text>
+              ) : phase === "idle" && cardSave.bestScore > 0 ? (
+                <Text className="hud-sub-best">{`最佳${cardSave.bestScore}分`}</Text>
+              ) : null}
+            </View>
+          )}
         </View>
 
         <View className="hud-right-group">
@@ -597,20 +692,45 @@ export default function IndexPage() {
         {phase !== "result" ? (
           <View className="stage-body-wrap">
             <View className={isCompact ? "popper-stage-compact" : "popper-stage"}>
-              {/* Left: Cast-Iron Popper Over Glowing Coal Stove */}
+              {/* Left: Interactive 16-Frame 3D Rotating Stove + Dynamic Coal Aura + Live Scorch */}
               <View className="stove-col">
                 <View
                   className={[
                     "coal-aura",
-                    phase === "playing" ? "is-playing" : "",
-                    isDanger ? "is-danger" : "",
+                    `is-fire-${fireTier}`,
+                    isScorching ? "is-scorch" : "",
                     isCompact ? "is-compact" : "",
                   ]
                     .filter(Boolean)
                     .join(" ")}
                 />
 
-                {floatSeq > 0 && floatText ? (
+                {coalFlareSeq > 0 ? (
+                  <View key={`cf-${coalFlareSeq}`} className="coal-sparks-layer">
+                    {COAL_SPARKS.map((num) => (
+                      <View
+                        key={num}
+                        className={`coal-spark coal-sp-${num}`}
+                      />
+                    ))}
+                  </View>
+                ) : null}
+
+                {isScorching ? (
+                  <View className="scorch-smoke-layer">
+                    <View className="scorch-wisp scorch-w-1" />
+                    <View className="scorch-wisp scorch-w-2" />
+                    <View className="scorch-wisp scorch-w-3" />
+                  </View>
+                ) : null}
+
+                {isScorching ? (
+                  <View className="scorch-warn-wrap">
+                    <View className="scorch-warn-pill">
+                      <Text className="scorch-warn-text">锅底要焦！快摇炉！</Text>
+                    </View>
+                  </View>
+                ) : floatSeq > 0 && floatText ? (
                   <View key={`fl-${floatSeq}`} className="stage-float-wrap">
                     <Text
                       className={`stage-float-text is-${floatKind || "crank"}`}
@@ -620,42 +740,33 @@ export default function IndexPage() {
                   </View>
                 ) : null}
 
-                {sugarSeq > 0 ? (
-                  <View key={`sg-${sugarSeq}`} className="sugar-burst-layer">
-                    {SUGAR_SPARKS.map((num) => (
-                      <View
-                        key={num}
-                        className={`sugar-spark sugar-sp-${num}`}
-                      />
-                    ))}
-                  </View>
-                ) : null}
-
                 <View
-                  className="popper-img-wrap"
-                  ariaLabel="点击摇炉受热"
-                  onClick={() => {
-                    if (phase === "idle") {
-                      startRound();
-                    } else {
-                      handleCrank();
-                    }
-                  }}
+                  className="popper-tap-zone"
+                  ariaLabel="点击炉子猛摇转圈"
+                  onClick={handleCrank}
                 >
-                  <View
-                    className={`popper-motion-box ${popperShakeClass}`}
-                  >
-                    {popperSrc ? (
-                      <Image
-                        className="popper-img"
-                        src={popperSrc}
-                        mode="aspectFit"
-                      />
-                    ) : (
-                      <View className="popper-fallback" />
-                    )}
-                  </View>
+                  {spinSheetSrc ? (
+                    <View
+                      className={[
+                        isCompact ? "popper-sprite-compact" : "popper-sprite",
+                        `spin-f${spinFrame}`,
+                      ].join(" ")}
+                      style={spriteBgStyle}
+                    />
+                  ) : fallbackStoveSrc ? (
+                    <Image
+                      className="popper-img"
+                      src={fallbackStoveSrc}
+                      mode="aspectFit"
+                    />
+                  ) : (
+                    <View className="popper-fallback" />
+                  )}
                 </View>
+
+                {phase === "idle" && isLargeLayout ? (
+                  <Text className="stove-idle-hint">点炉子或按钮开摇 · 10秒自动开炮</Text>
+                ) : null}
               </View>
 
               {/* Right: Clean Brass Pressure Dial + Pure-CSS Rotating Red Needle */}
@@ -668,7 +779,13 @@ export default function IndexPage() {
                   <View
                     className={[
                       "gauge-glow-ring",
-                      isDanger ? "is-danger" : isGodZone ? "is-god" : isGoldenZone ? "is-golden" : "",
+                      isDanger
+                        ? "is-danger"
+                        : isGodZone
+                          ? "is-god"
+                          : isGoldenZone
+                            ? "is-golden"
+                            : "",
                     ]
                       .filter(Boolean)
                       .join(" ")}
@@ -691,9 +808,7 @@ export default function IndexPage() {
                 </View>
 
                 <View className="gauge-readout-block">
-                  <Text
-                    className={`gauge-pressure-num ${pressureZoneClass}`}
-                  >
+                  <Text className={`gauge-pressure-num ${pressureZoneClass}`}>
                     {pressure.toFixed(1)}
                   </Text>
                   <Text className="gauge-pressure-unit">气压</Text>
@@ -703,16 +818,10 @@ export default function IndexPage() {
                   <Text className="gauge-zone-gold">{`黄${ing.goldenMin.toFixed(0)}-${Math.floor(ing.goldenMax)}`}</Text>
                   <Text className="gauge-zone-god">{`神${ing.godMin.toFixed(0)}-99.9`}</Text>
                 </View>
-
-                {phase === "playing" && !sugarUsed && inSugarWindow ? (
-                  <View className="sugar-ready-tag">
-                    <Text className="sugar-ready-text">冰糖窗口已开</Text>
-                  </View>
-                ) : null}
               </View>
             </View>
 
-            {/* Full-width Bottom Strip: Ingredient Picker (idle) or Uniformity Meter (playing) */}
+            {/* Full-width Bottom Strip: Ingredient Picker (idle) or Dual Fire + Uniformity Meters (playing) */}
             {phase === "idle" ? (
               <View className={isCompact ? "ing-picker-compact" : "ing-picker"}>
                 {INGREDIENT_LIST.map((item) => {
@@ -736,20 +845,41 @@ export default function IndexPage() {
                 })}
               </View>
             ) : (
-              <View className="uniformity-wrap">
-                <View className="uniformity-label-row">
-                  <Text className="uniformity-label">{`受热均匀 ${uniformity}%`}</Text>
-                  <Text className="uniformity-cranks">{`摇炉 ${crankCount}次 · 满3次免黑锅`}</Text>
+              <View className="meters-row">
+                <View className="meter-half">
+                  <View className="meter-label-row">
+                    <Text className={`meter-label is-fire-${fireTier}`}>{`炭火 · ${fireLabel}`}</Text>
+                    <Text className="meter-val">{`${fireLevel}%`}</Text>
+                  </View>
+                  <View className="meter-track">
+                    <View
+                      className={`meter-fill-fire is-fire-${fireTier}`}
+                      style={fireFillStyle}
+                    />
+                  </View>
                 </View>
-                <View className="uniformity-track">
-                  <View
-                    className={
-                      uniformity < 45
-                        ? "uniformity-fill is-low"
-                        : "uniformity-fill"
-                    }
-                    style={uniformityFillStyle}
-                  />
+
+                <View className="meter-half">
+                  <View className="meter-label-row">
+                    <Text
+                      className={
+                        uniformity < 55 ? "meter-label is-low" : "meter-label"
+                      }
+                    >
+                      {`受热均匀 ${uniformity}%`}
+                    </Text>
+                    <Text className="meter-val">{`摇${crankCount}次`}</Text>
+                  </View>
+                  <View className="meter-track">
+                    <View
+                      className={
+                        uniformity < 55
+                          ? "meter-fill-uni is-low"
+                          : "meter-fill-uni"
+                      }
+                      style={uniformityFillStyle}
+                    />
+                  </View>
                 </View>
               </View>
             )}
@@ -760,7 +890,6 @@ export default function IndexPage() {
               isCompact ? "result-stage is-compact" : "result-stage is-large"
             }
           >
-            {/* Particle burst (gold popcorn or charcoal smoke) */}
             {burstSeq > 0 && burstKind === "gold" ? (
               <View key={`bg-${burstSeq}`} className="result-burst-layer">
                 {POP_PARTICLES.map((num) => (
@@ -820,12 +949,12 @@ export default function IndexPage() {
 
                 <View
                   className={
-                    result.exploded
+                    result.exploded || result.titleId === "uneven"
                       ? "result-pressure-banner is-boom"
                       : "result-pressure-banner"
                   }
                 >
-                  <Text className="result-pressure-text">{pressureHeadline}</Text>
+                  <Text className="result-pressure-text">{result.headline}</Text>
                 </View>
 
                 <View className="result-title-banner">
@@ -836,10 +965,7 @@ export default function IndexPage() {
 
                 <View className="result-meta-row">
                   <Text className="result-score-pill">{`${result.score}分`}</Text>
-                  <Text className="result-meta-text">{`${result.ingredientName} · 摇${result.crankCount}次 · 均匀${result.uniformity}%`}</Text>
-                  {result.sugarUsed ? (
-                    <Text className="result-sugar-pill">冰糖+8</Text>
-                  ) : null}
+                  <Text className="result-meta-text">{`${result.ingredientName} · 添炭${result.coalCount}次 · 摇炉${result.crankCount}次`}</Text>
                 </View>
 
                 <Text className="result-quote">{result.quote}</Text>
@@ -856,7 +982,13 @@ export default function IndexPage() {
                   ) : (
                     <View className="result-fallback-box" />
                   )}
-                  <View className="result-char-badge is-compact">
+                  <View
+                    className={
+                      result.exploded || result.mood === "shocked"
+                        ? "result-char-badge is-compact is-boom"
+                        : "result-char-badge is-compact"
+                    }
+                  >
                     {charSrc ? (
                       <Image
                         className="result-char-img"
@@ -866,6 +998,7 @@ export default function IndexPage() {
                     ) : (
                       <View className="result-char-fallback" />
                     )}
+                    <View className="result-char-fade" />
                   </View>
                 </View>
 
@@ -878,13 +1011,13 @@ export default function IndexPage() {
                   </View>
                   <View
                     className={
-                      result.exploded
+                      result.exploded || result.titleId === "uneven"
                         ? "result-pressure-banner-compact is-boom"
                         : "result-pressure-banner-compact"
                     }
                   >
                     <Text className="result-pressure-text is-compact">
-                      {pressureHeadline}
+                      {result.headline}
                     </Text>
                   </View>
                   <Text className="result-quote is-compact">{result.quote}</Text>
@@ -895,14 +1028,14 @@ export default function IndexPage() {
         ) : null}
       </View>
 
-      {/* Footer 3-button Action Bar */}
+      {/* Footer Clean 2-Button Action Bar */}
       <View className="widget-footer">
         {phase === "idle" ? (
           <View className="footer-row">
             <View
               className={isCompact ? "btn-pop-cta is-compact" : "btn-pop-cta"}
-              ariaLabel="点火开摇开始爆米花挑战"
-              onClick={() => startRound()}
+              ariaLabel="点火开摇开始十秒挑战"
+              onClick={() => startRound(undefined, true)}
             >
               <Text className="btn-pop-cta-text">{`点火开摇 · ${ing.name}`}</Text>
             </View>
@@ -910,8 +1043,30 @@ export default function IndexPage() {
         ) : phase === "playing" ? (
           <View className="footer-row">
             <View
-              className={isCompact ? "btn-iron is-compact" : "btn-iron"}
-              ariaLabel="猛摇受热提升气压和均匀度"
+              className={[
+                "btn-coal",
+                isCompact ? "is-compact" : "",
+                fireTier === "high" ? "is-blazing" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              ariaLabel="添炭加火"
+              onClick={handleAddCoal}
+            >
+              <View className="coal-dot-icon" />
+              <Text className="btn-coal-text">添炭加火</Text>
+              <Text className="btn-coal-sub">{fireLabel}</Text>
+            </View>
+
+            <View
+              className={[
+                "btn-crank-cta",
+                isCompact ? "is-compact" : "",
+                isScorching ? "is-urgent" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              ariaLabel="猛摇转炉"
               onClick={handleCrank}
             >
               {crankIcon ? (
@@ -921,51 +1076,8 @@ export default function IndexPage() {
                   mode="aspectFit"
                 />
               ) : null}
-              <Text className="btn-iron-text">猛摇受热</Text>
-            </View>
-
-            <View
-              className={[
-                "btn-iron",
-                isCompact ? "is-compact" : "",
-                inSugarWindow ? "is-sugar-ready" : "",
-                sugarUsed ? "is-used" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              ariaLabel="撒老冰糖"
-              onClick={handleAddSugar}
-            >
-              {sugarIcon ? (
-                <Image
-                  className={isCompact ? "btn-icon is-compact" : "btn-icon"}
-                  src={sugarIcon}
-                  mode="aspectFit"
-                />
-              ) : null}
-              <Text
-                className={
-                  inSugarWindow
-                    ? "btn-iron-text is-gold"
-                    : "btn-iron-text"
-                }
-              >
-                {sugarUsed ? "已撒冰糖" : "撒老冰糖"}
-              </Text>
-            </View>
-
-            <View
-              className={[
-                "btn-pop-cta",
-                isCompact ? "is-compact" : "",
-                isDanger ? "is-urgent" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              ariaLabel="捂耳开炮"
-              onClick={handleFirePop}
-            >
-              <Text className="btn-pop-cta-text is-sm">捂耳开炮！</Text>
+              <Text className="btn-crank-text">猛摇转炉</Text>
+              <Text className="btn-crank-badge">{`×${crankCount}`}</Text>
             </View>
           </View>
         ) : (
