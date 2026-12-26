@@ -1,5 +1,5 @@
 import Taro from '@tarojs/taro'
-import { POPCORN_MAP, TITLE_MAP, type IngredientId, type TitleId } from '@/data/game-config'
+import { POPCORN_MAP, SNACK_MAP, TITLE_MAP, type IngredientId, type TitleId } from '@/data/game-config'
 
 export const SHOP_STORAGE_KEY = 'popcorn_shop_v1'
 
@@ -35,6 +35,7 @@ export interface EntryParams {
 
 const VALID_TITLES = new Set<string>(Object.keys(TITLE_MAP))
 const VALID_INGREDIENTS = new Set<string>(Object.keys(POPCORN_MAP))
+const VALID_SNACKS = new Set<string>(Object.keys(SNACK_MAP))
 
 export function createDefaultSave(): ShopSave {
   return {
@@ -43,7 +44,7 @@ export function createDefaultSave(): ShopSave {
     totalRevenue: 0,
     bestRevenue: 0,
     upgrades: { megaphone: 0, steel_popper: 0, candy_tin: 0 },
-    codex: { snacks: ['corn', 'sausage', 'maltsugar'], neighbors: [] },
+    codex: { snacks: ['corn'], neighbors: [] },
     titles: [],
     cardUnlocked: false,
     cardBestScore: 0,
@@ -76,6 +77,8 @@ export function loadShopSave(): ShopSave {
       ? obj.codex
       : {}) as Record<string, unknown>
 
+    const filteredSnacks = normStrList(codex.snacks).filter((id) => VALID_SNACKS.has(id))
+
     return {
       schemaVersion: 1,
       coins: Math.max(0, Math.floor(Number(obj.coins) || 0)),
@@ -87,9 +90,7 @@ export function loadShopSave(): ShopSave {
         candy_tin: clampUpgrade(up.candy_tin),
       },
       codex: {
-        snacks: Array.from(
-          new Set(['corn', 'sausage', 'maltsugar', ...normStrList(codex.snacks)]),
-        ),
+        snacks: Array.from(new Set(['corn', ...filteredSnacks])),
         neighbors: normStrList(codex.neighbors),
       },
       titles: normStrList(obj.titles).filter((t) => VALID_TITLES.has(t)),

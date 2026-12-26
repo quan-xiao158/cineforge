@@ -177,15 +177,15 @@ export function HomeView({
         </Button>
         <View className="mt-1.5 flex items-center justify-between px-0.5">
           <Text className="block text-xs leading-4 text-[#FFE8C6]/70">
-            三工位放学忙 · 爆米花炉 + 烤肠机 + 麦芽糖罐
+            5炉连续开炮 · 添炭控火 + 猛摇防焦 + 10秒自动开盖
           </Text>
-          <Text className="block text-xs font-medium leading-4 text-[#FFC65C]">
-            5连击Fever锁99
+          <Text className="block shrink-0 text-xs font-medium leading-4 text-[#FFC65C]">
+            连3炉翻倍
           </Text>
         </View>
       </View>
 
-      {/* 四个 Hub 入口：升级 / 零食图鉴 / 街坊图鉴 / 称号墙 */}
+      {/* 四个 Hub 入口：升级 / 口味图鉴 / 街坊图鉴 / 称号墙 */}
       <View className="mt-3.5 border-t border-[#FFC65C]/15 pt-3">
         <View className="grid grid-cols-4 gap-2">
           <View
@@ -211,10 +211,10 @@ export function HomeView({
             onClick={() => onOpenHub('snacks')}
           >
             <View className="h-12 w-12 shrink-0">
-              <SafeImage assetId="basket-corn" mode="aspectFit" className="h-full w-full" fallbackLabel="食" />
+              <SafeImage assetId="basket-corn" mode="aspectFit" className="h-full w-full" fallbackLabel="味" />
             </View>
             <Text className="pop-font-brand mt-1 block text-sm font-medium leading-5 text-[#FFF4E0]">
-              零食图鉴
+              口味图鉴
             </Text>
             <Text className="pop-font-num mt-0.5 block text-xs leading-4 text-[#FFE8C6]/70">
               {save.codex.snacks.length}/{SNACKS.length}
@@ -264,7 +264,7 @@ export function HomeView({
           </Text>
         </View>
         <Text className="mt-1 block text-xs leading-5 text-[#FFE8C6]/75">
-          下午四点半放学铃一响，左盯 1 号黑铁葫芦炉气压表，右兼顾滚轮烤肠与麦芽糖罐。连出 5 单完美触发「放学狂欢 Fever」，气压锁定 99.0、全场铝币翻倍！
+          每场 5 炉连续开炮，与外卡手感 100% 同步：盯紧黄铜气压表添炭控火、猛摇转炉防焦锅，10 秒到点自动开盖。连出 3 炉黄金或神级，下一炉激活「满巷飘香 Fever」赏钱翻倍！
         </Text>
       </View>
     </View>

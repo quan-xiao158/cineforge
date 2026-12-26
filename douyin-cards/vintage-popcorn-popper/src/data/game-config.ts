@@ -5,21 +5,18 @@ export type SnackId =
   | 'corn'
   | 'rice'
   | 'ricecake'
-  | 'sausage'
-  | 'maltsugar'
   | 'cream_honey_corn'
   | 'caramel_ricecake'
 
 export type NeighborId = 'grandpa' | 'boy' | 'girl' | 'student' | 'auntie'
 export type TitleId = 'god' | 'master' | 'shy' | 'uneven' | 'early' | 'explode'
 export type UpgradeId = 'megaphone' | 'steel_popper' | 'candy_tin'
+export type FireTier = 'low' | 'mid' | 'high'
 
 export interface IngredientDef {
   id: IngredientId
   name: string
   shortName: string
-  rateSlow: number
-  rateFast: number
   surgeAt: number
   goldenMin: number
   goldenMax: number
@@ -47,9 +44,9 @@ export interface NeighborDef {
   id: NeighborId
   name: string
   role: string
-  patience: number
   tipBonus: number
   bio: string
+  requestQuotes: string[]
   praiseQuotes: string[]
   angryQuotes: string[]
   happyAsset: AssetId
@@ -61,7 +58,12 @@ export interface TitleDef {
   name: string
   subtitle: string
   condition: string
+  neighborId: NeighborId
   mood: 'happy' | 'shocked'
+  basketOverride: AssetId | null
+  sfx: AudioAssetKey
+  quote: string
+  isLongVibrate: boolean
 }
 
 export interface UpgradeDef {
@@ -79,20 +81,74 @@ export interface OwnerRankDef {
   tagline: string
 }
 
+export interface PotBlueprint {
+  potNumber: number
+  neighborId: NeighborId
+  ingredientId: IngredientId
+  codexSnackId: SnackId
+  displayName: string
+  isCardSpecial: boolean
+  requestQuote: string
+  bonusCoins: number
+}
+
+export interface PopResult {
+  ingredientId: IngredientId
+  ingredientName: string
+  pressure: number
+  exploded: boolean
+  deltaFromBoom: number
+  uniformity: number
+  crankCount: number
+  coalCount: number
+  score: number
+  ingredientBonus: number
+  titleId: TitleId
+  titleName: string
+  neighborAsset: AssetId
+  basketAsset: AssetId
+  mood: 'happy' | 'shocked'
+  sfx: AudioAssetKey
+  isLongVibrate: boolean
+  quote: string
+  headline: string
+  isGoodPot: boolean
+}
+
+// ===== Unified V1.2 Physics Constants (100% synced with opencard) =====
+export const ROUND_DURATION_MS = 10000
+export const LOOP_TICK_MS = 33
+export const INITIAL_FIRE_LEVEL = 44
+export const FIRE_DECAY_PER_SEC = 12
+export const COAL_ADD_STEP = 25
+export const CRANK_PRESSURE_NUDGE = 2.0
+export const CRANK_UNIFORMITY_STEP = 18
+export const SPIN_IMPULSE_DEG_PER_SEC = 520
+export const SPIN_MAX_DEG_PER_SEC = 1320
+export const SPIN_DAMPING_K = 1.44
+export const SCORCH_FIRE_THRESHOLD = 45
+export const SCORCH_IDLE_MS = 1400
+export const UNEVEN_UNIFORMITY_THRESHOLD = 55
+export const MIN_CRANKS_FOR_EVEN = 3
+export const EARLY_THRESHOLD = 65
+export const WARN_PRESSURE = 88
+export const WARN_TIME_MS = 2800
+
+export const POTS_PER_SHIFT = 5
+export const FEVER_STREAK_TARGET = 3
+
 export const POPCORN_INGREDIENTS: IngredientDef[] = [
   {
     id: 'corn',
     name: '甜玉米',
     shortName: '玉米',
-    rateSlow: 5.2,
-    rateFast: 10.5,
     surgeAt: 75,
     goldenMin: 86,
     goldenMax: 94.9,
     godMin: 95.0,
     bonusScore: 0,
-    baseCoins: 18,
-    hint: '稳步升温 · 95神区',
+    baseCoins: 24,
+    hint: '稳火控温 · 95神区',
     accentColor: '#FFC65C',
     basketAsset: 'basket-corn',
     iconAsset: 'icon-corn',
@@ -101,15 +157,13 @@ export const POPCORN_INGREDIENTS: IngredientDef[] = [
     id: 'rice',
     name: '大米花',
     shortName: '米花',
-    rateSlow: 4.8,
-    rateFast: 14.0,
     surgeAt: 72,
     goldenMin: 85,
     goldenMax: 94.9,
     godMin: 95.0,
     bonusScore: 5,
-    baseCoins: 24,
-    hint: '后段狂飙 · 奖+5',
+    baseCoins: 30,
+    hint: '后段飙压 · 奖+5',
     accentColor: '#FFE8B8',
     basketAsset: 'basket-rice',
     iconAsset: 'basket-rice',
@@ -118,14 +172,12 @@ export const POPCORN_INGREDIENTS: IngredientDef[] = [
     id: 'ricecake',
     name: '年糕片',
     shortName: '年糕',
-    rateSlow: 5.8,
-    rateFast: 12.5,
     surgeAt: 78,
     goldenMin: 86,
     goldenMax: 95.9,
     godMin: 96.0,
     bonusScore: 8,
-    baseCoins: 28,
+    baseCoins: 36,
     hint: '窄区高压 · 奖+8',
     accentColor: '#FF9F5A',
     basketAsset: 'basket-ricecake',
@@ -144,8 +196,8 @@ export const SNACKS: SnackDef[] = [
     id: 'corn',
     name: '老式甜玉米花',
     shortName: '甜玉米花',
-    station: '1号爆米花转炉',
-    price: 18,
+    station: '1号黑铁葫芦炉',
+    price: 24,
     asset: 'basket-corn',
     lore: '村口黑铁葫芦炉现崩，黄油甜香顺着红砖巷子飘出三条街。',
   },
@@ -153,8 +205,8 @@ export const SNACKS: SnackDef[] = [
     id: 'rice',
     name: '酥脆大米花',
     shortName: '大米花',
-    station: '1号爆米花转炉',
-    price: 24,
+    station: '1号黑铁葫芦炉',
+    price: 30,
     asset: 'basket-rice',
     lore: '雪白蓬松的大米花，后段气压飙升最考验摇炉师傅的胆量。',
   },
@@ -162,45 +214,27 @@ export const SNACKS: SnackDef[] = [
     id: 'ricecake',
     name: '焦香膨化年糕片',
     shortName: '年糕片',
-    station: '1号爆米花转炉',
-    price: 28,
+    station: '1号黑铁葫芦炉',
+    price: 36,
     asset: 'basket-ricecake',
     lore: '薄切糯米年糕片经96红区爆开，入口咔嚓焦脆带着米甜。',
   },
   {
-    id: 'sausage',
-    name: '滚轮滋滋烤肠',
-    shortName: '烤肠',
-    station: '2号滚轮烤肠机',
-    price: 16,
-    asset: 'icon-sausage',
-    lore: '放学门口两块钱一根的淀粉肠，脆皮爆油花是小学生最爱。',
-  },
-  {
-    id: 'maltsugar',
-    name: '竹签琥珀麦芽糖',
-    shortName: '麦芽糖',
-    station: '3号搅麦芽糖罐',
-    price: 14,
-    asset: 'icon-maltsugar',
-    lore: '缠三圈拉出金亮糖丝，一边舔一边等爆米花响炮的童年标配。',
-  },
-  {
     id: 'cream_honey_corn',
     name: '奶油蜂蜜黄金玉米花',
-    shortName: '蜂蜜玉米',
+    shortName: '奶油蜂蜜玉米',
     station: '卡面隐藏限定',
-    price: 26,
+    price: 36,
     cardUnlock: true,
     asset: 'basket-corn',
-    lore: '兴趣卡挑战联动限定！99极限气压出锅裹上温热蜂蜜黄油，售价翻档。',
+    lore: '兴趣卡挑战联动限定！极限气压出锅裹上温热蜂蜜黄油，售价翻档。',
   },
   {
     id: 'caramel_ricecake',
     name: '焦糖膨化年糕片',
     shortName: '焦糖年糕',
     station: '卡面隐藏限定',
-    price: 34,
+    price: 48,
     cardUnlock: true,
     asset: 'basket-ricecake',
     lore: '兴趣卡挑战联动限定！老冰糖融成琥珀焦糖衣，嘎嘣脆香透放学路。',
@@ -217,26 +251,14 @@ export const SNACK_MAP: Record<SnackId, SnackDef> = SNACKS.reduce(
 
 export const NEIGHBORS: NeighborDef[] = [
   {
-    id: 'grandpa',
-    name: '白胡子爷爷',
-    role: '巷口老摇炉匠',
-    patience: 28,
-    tipBonus: 0.25,
-    bio: '摇了三十年黑铁葫芦炉，耳朵最灵，一听气压哨音就知道熟没熟。',
-    praiseQuotes: ['这火候拿捏得死死的，满巷子都飘香！', '好家伙，比我年轻时候摇得还匀！'],
-    angryQuotes: ['太急啦，生豆子差点硌掉牙！', '哎呀，三条胡同的大鹅都震飞了！'],
-    happyAsset: 'char-grandpa-happy',
-    shockedAsset: 'char-grandpa-shocked',
-  },
-  {
     id: 'boy',
     name: '小明',
     role: '红领巾小学生',
-    patience: 20,
     tipBonus: 0.2,
     bio: '每天下午四点半准时冲出校门，攥着五毛铝币蹲在炭炉旁捂耳朵。',
-    praiseQuotes: ['哇！好脆好甜，分我同桌一半！', '明天放学我还第一个来排队！'],
-    angryQuotes: ['等得上课铃都要响啦！', '全糊黑啦，回家妈妈要说我！'],
+    requestQuotes: ['来一炉金黄甜玉米，我先捂好耳朵！'],
+    praiseQuotes: ['哇！好脆好甜，分我同桌一半！', '99极限开炮太爽啦！'],
+    angryQuotes: ['怎么糊成炭啦，回家妈妈要说我！'],
     happyAsset: 'char-boy-happy',
     shockedAsset: 'char-boy-shocked',
   },
@@ -244,23 +266,35 @@ export const NEIGHBORS: NeighborDef[] = [
     id: 'girl',
     name: '小雨',
     role: '羊角辫小姑娘',
-    patience: 22,
     tipBonus: 0.3,
-    bio: '既害怕「嘭」那一响，又最爱闻麦芽糖和爆米花混在一起的香味。',
-    praiseQuotes: ['太香啦！麦芽糖缠得像小太阳！', '这筐爆米花圆滚滚的好可爱！'],
-    angryQuotes: ['吓我一跳，耳朵嗡嗡响呢！', '烤肠怎么还没好呀？'],
+    bio: '既害怕「嘭」那一响，又最爱闻刚出炉爆米花满巷子的香味。',
+    requestQuotes: ['大米花要蓬松雪白，记得勤摇炉呀！'],
+    praiseQuotes: ['太香啦！雪白圆滚滚的好好看！', '香飘半条胡同，我最喜欢你这一炉！'],
+    angryQuotes: ['吓我一跳，耳朵嗡嗡响呢！'],
     happyAsset: 'char-girl-happy',
     shockedAsset: 'char-girl-shocked',
+  },
+  {
+    id: 'grandpa',
+    name: '白胡子爷爷',
+    role: '巷口老摇炉匠',
+    tipBonus: 0.25,
+    bio: '摇了三十年黑铁葫芦炉，耳朵最灵，一听气压哨音就知道熟没熟。',
+    requestQuotes: ['老朽瞧瞧你这炉摇得匀不匀称！'],
+    praiseQuotes: ['这火候拿捏得死死的，满巷子都飘香！', '好家伙，比我年轻时候摇得还匀！'],
+    angryQuotes: ['太急啦，生豆子差点硌掉牙！'],
+    happyAsset: 'char-grandpa-happy',
+    shockedAsset: 'char-grandpa-shocked',
   },
   {
     id: 'student',
     name: '阿强',
     role: '运动服中学生',
-    patience: 18,
     tipBonus: 0.35,
-    bio: '刚打完篮球满头大汗，胃口最大，喜欢烤肠配大米花一次吃个爽。',
-    praiseQuotes: ['过瘾！打球回来整这一套太顶了！', '老板手速够快，下把球赛还来！'],
-    angryQuotes: ['哥，再慢我晚自习要迟到啦！', '这年糕焦得像炭块儿！'],
+    bio: '刚打完篮球满头大汗，胃口最大，就爱咔嚓脆的焦香年糕片。',
+    requestQuotes: ['老板来炉高压年糕片，冲96神区！'],
+    praiseQuotes: ['过瘾！打球回来整这一筐太顶了！', '手稳火准，下把球赛还来！'],
+    angryQuotes: ['一面夹生一面黑，光烧火不摇炉啊！'],
     happyAsset: 'char-student-happy',
     shockedAsset: 'char-student-shocked',
   },
@@ -268,11 +302,11 @@ export const NEIGHBORS: NeighborDef[] = [
     id: 'auntie',
     name: '张阿姨',
     role: '红星小卖部邻居',
-    patience: 26,
     tipBonus: 0.4,
     bio: '在红砖胡同开了二十年小卖部，嘴最挑但给赏最敞亮。',
+    requestQuotes: ['收官最后一炉，可别震飞胡同大鹅！'],
     praiseQuotes: ['金黄酥脆满当当一柳筐，生意肯定红火！', '小老板这手艺，十里八乡数第一！'],
-    angryQuotes: ['火太猛啦，留神别炸坏我玻璃糖罐！', '忙糊涂啦？客人都在等呢！'],
+    angryQuotes: ['轰隆一声响，三条胡同的大鹅都飞啦！'],
     happyAsset: 'char-auntie-happy',
     shockedAsset: 'char-auntie-shocked',
   },
@@ -291,43 +325,73 @@ export const TITLES: TitleDef[] = [
     id: 'god',
     name: '童年爆米花之神',
     subtitle: '95–99.9极限红区稳准开炮',
-    condition: '摇炉≥3次且停在神级红区（玉米/米花95+，年糕96+）',
+    condition: '10秒到点未炸且均匀度达标，停在神级红区（玉米/米花95+，年糕96+）',
+    neighborId: 'boy',
     mood: 'happy',
+    basketOverride: null,
+    sfx: 'sfx_pop_god',
+    quote: '小明眼睛放光：99极限卡点开炮，满巷子小孩都馋哭啦！',
+    isLongVibrate: true,
   },
   {
     id: 'master',
     name: '十里飘香老师傅',
     subtitle: '满当当一柳筐金黄酥脆',
-    condition: '摇炉≥3次且气压落在黄金区（85/86–94.9/95.9）',
+    condition: '10秒到点未炸且均匀度达标，气压落在黄金区',
+    neighborId: 'grandpa',
     mood: 'happy',
+    basketOverride: null,
+    sfx: 'sfx_pop_good',
+    quote: '爷爷直竖大拇指：金黄酥脆满当当一柳筐，火候摇得真匀！',
+    isLongVibrate: false,
   },
   {
     id: 'shy',
     name: '捂耳小怂包',
-    subtitle: '安全提前开炮也挺香',
-    condition: '摇炉≥3次且气压在 65.0 至黄金区之前',
+    subtitle: '安全偏稳开炮也挺香',
+    condition: '10秒到点未炸且均匀度达标，气压在 65.0 至黄金区之前',
+    neighborId: 'girl',
     mood: 'happy',
+    basketOverride: null,
+    sfx: 'sfx_pop_good',
+    quote: '小雨捂耳朵：挺香挺安全，下回敢不敢多添一勺炭冲95？',
+    isLongVibrate: false,
   },
   {
     id: 'uneven',
     name: '半边黑锅侠',
     subtitle: '光烧火不摇把，半生半焦',
-    condition: '65.0–99.9 开炮但摇炉不足 3 次',
+    condition: '65.0–99.9 开炮但摇炉不足3次或均匀度<55%',
+    neighborId: 'student',
     mood: 'shocked',
+    basketOverride: 'basket-halfburnt',
+    sfx: 'sfx_pop_uneven',
+    quote: '阿强挠头乐：一面夹生一面黑成炭！光烧火不摇炉可不行！',
+    isLongVibrate: false,
   },
   {
     id: 'early',
     name: '硌牙铁齿王',
-    subtitle: '心急开炉全是硬生豆',
-    condition: '气压低于 65.0 提前开炮',
+    subtitle: '火力不够没熟全是硬生豆',
+    condition: '10秒到点自动开炮但气压低于 65.0',
+    neighborId: 'grandpa',
     mood: 'shocked',
+    basketOverride: 'basket-raw',
+    sfx: 'sfx_pop_early',
+    quote: '爷爷捂腮帮：火力不够没熟！生玉米豆差点崩掉大爷假牙！',
+    isLongVibrate: false,
   },
   {
     id: 'explode',
     name: '村口拆迁队长',
     subtitle: '超压炸炉震飞三条胡同大鹅',
-    condition: '气压达到或超过 100.0 自动炸炉',
+    condition: '倒计时结束前气压达到或超过 100.0 自动炸炉',
+    neighborId: 'auntie',
     mood: 'shocked',
+    basketOverride: 'basket-burnt',
+    sfx: 'sfx_pop_explode',
+    quote: '张阿姨黑着脸：轰隆一声响，三条胡同的大鹅都被你震飞啦！',
+    isLongVibrate: true,
   },
 ]
 
@@ -345,12 +409,12 @@ export const UPGRADES: UpgradeDef[] = [
     name: '村口高音大喇叭',
     iconAsset: 'icon-megaphone',
     prices: [100, 240, 480],
-    effectSummary: '街坊耐心每级 +12%',
+    effectSummary: '炭火衰减-10%/级 · 基础赏钱+12%/级',
     levelDetails: [
-      '老式手喊 · 耐心 +0%',
-      '红漆铁皮喇叭 · 耐心 +12%',
-      '电线杆高音喇叭 · 耐心 +24%',
-      '全村广播金嗓子 · 耐心 +36%',
+      '老式手喊 · 炭火衰减 -0% · 赏钱 +0%',
+      '红漆铁皮喇叭 · 炭火衰减 -10% · 赏钱 +12%',
+      '电线杆高音喇叭 · 炭火衰减 -20% · 赏钱 +24%',
+      '全村广播金嗓子 · 炭火衰减 -30% · 赏钱 +36%',
     ],
   },
   {
@@ -358,12 +422,12 @@ export const UPGRADES: UpgradeDef[] = [
     name: '厚壁精钢防爆炉',
     iconAsset: 'icon-crank',
     prices: [120, 280, 560],
-    effectSummary: '后段飙压放缓，黄金区更宽',
+    effectSummary: '烈火飙压-8% · 黄金区-1.0 · 焦衰减-15%/级',
     levelDetails: [
-      '生铁葫芦炉 · 标准升压',
-      '加厚锻铁炉 · 飙压 -10%',
-      '双层精钢炉 · 飙压 -20% · 黄金区-1.5',
-      '特种防爆金炉 · 飙压 -30% · 黄金区-3.0',
+      '生铁葫芦炉 · 标准烈火与黄金区',
+      '加厚锻铁炉 · 飙压-8% · 黄金区-1.0 · 焦-15%',
+      '双层精钢炉 · 飙压-16% · 黄金区-2.0 · 焦-30%',
+      '特种防爆金炉 · 飙压-24% · 黄金区-3.0 · 焦-45%',
     ],
   },
   {
@@ -371,12 +435,12 @@ export const UPGRADES: UpgradeDef[] = [
     name: '搪瓷百宝箱糖罐',
     iconAsset: 'icon-mug',
     prices: [90, 220, 450],
-    effectSummary: '所有出餐与小费每级 +15%',
+    effectSummary: '黄金/神区额外赏钱每级 +15%',
     levelDetails: [
-      '粗纸三角袋 · 收益 +0%',
-      '花纹铁糖盒 · 收益 +15%',
-      '牡丹红搪瓷罐 · 收益 +30%',
-      '百宝箱镇店罐 · 收益 +45%',
+      '粗纸三角袋 · 黄金/神区加赏 +0%',
+      '花纹铁糖盒 · 黄金/神区加赏 +15%',
+      '牡丹红搪瓷罐 · 黄金/神区加赏 +30%',
+      '百宝箱镇店罐 · 黄金/神区加赏 +45%',
     ],
   },
 ]
@@ -394,7 +458,7 @@ export function getNextUpgradePrice(
 export const OWNER_RANKS: OwnerRankDef[] = [
   { name: '胡同摇炉工', minRevenue: 0, tagline: '支起红泥炉，放学铃声初响' },
   { name: '校门口孩子王', minRevenue: 600, tagline: '一条胡同都抢着捂耳朵排队' },
-  { name: '什锦零食大亨', minRevenue: 2200, tagline: '爆米花烤肠麦芽糖样样红火' },
+  { name: '什锦零食大亨', minRevenue: 2200, tagline: '五炉接力香飘十里巷子' },
   { name: '90年代童年传说', minRevenue: 6000, tagline: '放学小卖部的金色记忆地标' },
 ]
 
@@ -419,109 +483,245 @@ export function round1(val: number): number {
   return Math.round(val * 10) / 10
 }
 
+export function getFireTier(fireLevel: number): FireTier {
+  if (fireLevel > 68) return 'high'
+  if (fireLevel >= 28) return 'mid'
+  return 'low'
+}
+
+export function getFireLabel(fireLevel: number): string {
+  const tier = getFireTier(fireLevel)
+  if (tier === 'high') return '烈火'
+  if (tier === 'mid') return '旺火'
+  return '微火'
+}
+
+export function getPressureRate(
+  ingredient: IngredientDef,
+  fireLevel: number,
+  pressure: number,
+  steelLevel = 0,
+): number {
+  let ingScale = 1.0
+  if (ingredient.id === 'rice') {
+    ingScale = pressure >= ingredient.surgeAt ? 1.18 : 0.94
+  } else if (ingredient.id === 'ricecake') {
+    ingScale = pressure >= ingredient.surgeAt ? 1.12 : 1.04
+  }
+
+  let base: number
+  if (fireLevel < 28) {
+    base = 1.4 + (fireLevel / 28) * 1.1
+  } else if (fireLevel <= 68) {
+    const t = (fireLevel - 28) / 40
+    base = 6.0 + t * 5.6
+  } else {
+    const t = (fireLevel - 68) / 32
+    const highSurgeMult = Math.max(0.76, 1 - steelLevel * 0.08)
+    base = (13.0 + t * 9.0) * highSurgeMult
+  }
+  return base * ingScale
+}
+
+export function getUniformityDecayPerSec(fireLevel: number, steelLevel = 0): number {
+  const base = fireLevel >= 68 ? 14 : fireLevel >= 45 ? 9.5 : 4.5
+  return base * Math.max(0.55, 1 - steelLevel * 0.15)
+}
+
 export function pressureToAngleDeg(pressure: number): number {
   const clamped = Math.max(0, Math.min(103.5, pressure))
   return -120 + (clamped / 100) * 240
 }
 
-export function evalPopInShop(params: {
+export function angleToFrameIndex(angleDeg: number): number {
+  const raw = Math.round(angleDeg / 22.5)
+  return ((raw % 16) + 16) % 16
+}
+
+export function getEffectiveGoldenMin(ingredient: IngredientDef, steelLevel = 0): number {
+  return round1(ingredient.goldenMin - steelLevel * 1.0)
+}
+
+export function calcPopResult(params: {
   ingredientId: IngredientId
   pressure: number
+  uniformity: number
   crankCount: number
-  sugarUsed: boolean
-  steelLevel: number
-}): {
-  titleId: TitleId
-  sfx: AudioAssetKey
-  quality: 'god' | 'good' | 'bad'
-  label: string
-  longVibrate: boolean
-} {
+  coalCount: number
+  steelLevel?: number
+}): PopResult {
   const ing = POPCORN_MAP[params.ingredientId]
-  const goldenShift = params.steelLevel >= 3 ? 3.0 : params.steelLevel >= 2 ? 1.5 : 0
-  const effGoldenMin = ing.goldenMin - goldenShift
-  if (params.pressure >= 100) {
-    return {
-      titleId: 'explode',
-      sfx: 'sfx_pop_explode',
-      quality: 'bad',
-      label: '炸炉超压！',
-      longVibrate: true,
-    }
+  const steelLevel = params.steelLevel ?? 0
+  const effGoldenMin = getEffectiveGoldenMin(ing, steelLevel)
+  const pressure = round1(Math.max(0, params.pressure))
+  const uniformity = Math.round(Math.max(0, Math.min(100, params.uniformity)))
+  const exploded = pressure >= 100
+  const ingredientBonus = ing.bonusScore
+  const deltaFromBoom = exploded
+    ? round1(pressure - 100)
+    : round1(100 - pressure)
+
+  let titleId: TitleId = 'shy'
+  let rawScore = 70
+  let headline = ''
+
+  if (exploded) {
+    titleId = 'explode'
+    rawScore = Math.max(12, Math.round(24 - (pressure - 100) * 2))
+    headline = `本炉定格气压：${pressure.toFixed(1)}（已爆炉超压 +${deltaFromBoom.toFixed(1)} · 提前崩飞！）`
+  } else if (pressure < EARLY_THRESHOLD) {
+    titleId = 'early'
+    rawScore = Math.min(54, Math.max(15, Math.round(pressure * 0.72)))
+    headline = `本炉定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)} · 火力不够没熟！）`
+  } else if (params.crankCount < MIN_CRANKS_FOR_EVEN || uniformity < UNEVEN_UNIFORMITY_THRESHOLD) {
+    titleId = 'uneven'
+    rawScore = Math.min(62, Math.max(38, Math.round(pressure * 0.48 + uniformity * 0.22)))
+    headline = `本炉定格气压：${pressure.toFixed(1)}（一面夹生一面黑成炭 · 均匀度${uniformity}%）`
+  } else if (pressure >= ing.godMin) {
+    titleId = 'god'
+    const span = Math.max(0.1, 99.9 - ing.godMin)
+    const ratio = Math.min(1, (pressure - ing.godMin) / span)
+    const precisionBonus = pressure >= 99.0 ? 2 : 0
+    rawScore = Math.min(
+      100,
+      Math.round(94 + ratio * 4 + precisionBonus + ingredientBonus * 0.25),
+    )
+    headline = `本炉定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)}）`
+  } else if (pressure >= effGoldenMin) {
+    titleId = 'master'
+    const span = Math.max(0.1, ing.godMin - effGoldenMin)
+    const ratio = Math.min(1, (pressure - effGoldenMin) / span)
+    rawScore = Math.min(
+      94,
+      Math.round(82 + ratio * 7 + Math.round(uniformity / 34) + Math.round(ingredientBonus * 0.35)),
+    )
+    headline = `本炉定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)}）`
+  } else {
+    titleId = 'shy'
+    const span = Math.max(0.1, effGoldenMin - EARLY_THRESHOLD)
+    const ratio = Math.min(1, (pressure - EARLY_THRESHOLD) / span)
+    rawScore = Math.min(
+      84,
+      Math.round(64 + ratio * 12 + Math.round(ingredientBonus * 0.35)),
+    )
+    headline = `本炉定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)}）`
   }
-  if (params.pressure < 65) {
-    return {
-      titleId: 'early',
-      sfx: 'sfx_pop_early',
-      quality: 'bad',
-      label: '开早生豆',
-      longVibrate: false,
-    }
-  }
-  if (params.crankCount < 2) {
-    return {
-      titleId: 'uneven',
-      sfx: 'sfx_pop_uneven',
-      quality: 'bad',
-      label: '摇炉太少',
-      longVibrate: false,
-    }
-  }
-  if (params.pressure >= ing.godMin) {
-    return {
-      titleId: 'god',
-      sfx: 'sfx_pop_god',
-      quality: 'god',
-      label: `${ing.name}·神级99`,
-      longVibrate: true,
-    }
-  }
-  if (params.pressure >= effGoldenMin) {
-    return {
-      titleId: 'master',
-      sfx: 'sfx_pop_good',
-      quality: 'good',
-      label: `${ing.name}·金黄`,
-      longVibrate: false,
-    }
-  }
+
+  const spec = TITLE_MAP[titleId]
+  const basketAsset = spec.basketOverride ?? ing.basketAsset
+  const neighborAsset = (
+    spec.mood === 'happy'
+      ? NEIGHBOR_MAP[spec.neighborId].happyAsset
+      : NEIGHBOR_MAP[spec.neighborId].shockedAsset
+  ) as AssetId
+
   return {
-    titleId: 'shy',
-    sfx: 'sfx_pop_good',
-    quality: 'good',
-    label: `${ing.name}·清香`,
-    longVibrate: false,
+    ingredientId: params.ingredientId,
+    ingredientName: ing.name,
+    pressure,
+    exploded,
+    deltaFromBoom,
+    uniformity,
+    crankCount: params.crankCount,
+    coalCount: params.coalCount,
+    score: Math.max(0, Math.min(100, rawScore)),
+    ingredientBonus,
+    titleId: spec.id,
+    titleName: spec.name,
+    neighborAsset,
+    basketAsset,
+    mood: spec.mood,
+    sfx: spec.sfx,
+    isLongVibrate: spec.isLongVibrate,
+    quote: spec.quote,
+    headline,
+    isGoodPot: titleId === 'god' || titleId === 'master',
   }
 }
 
-export type OrderItemKey = 'corn' | 'rice' | 'ricecake' | 'sausage' | 'maltsugar'
-
-export const ORDER_ITEM_LABEL: Record<OrderItemKey, string> = {
-  corn: '甜玉米',
-  rice: '大米花',
-  ricecake: '年糕片',
-  sausage: '烤肠',
-  maltsugar: '麦芽糖',
-}
-
-export interface ShopOrderBlueprint {
-  neighborId: NeighborId
-  needs: OrderItemKey[]
-}
-
-export const SHIFT_DURATION_SEC = 55
-
-export function createOrderPool(): ShopOrderBlueprint[] {
-  return [
-    { neighborId: 'boy', needs: ['corn', 'maltsugar'] },
-    { neighborId: 'girl', needs: ['corn', 'sausage'] },
-    { neighborId: 'grandpa', needs: ['rice'] },
-    { neighborId: 'student', needs: ['sausage', 'rice'] },
-    { neighborId: 'auntie', needs: ['ricecake', 'maltsugar'] },
-    { neighborId: 'boy', needs: ['sausage', 'maltsugar'] },
-    { neighborId: 'girl', needs: ['ricecake'] },
-    { neighborId: 'student', needs: ['corn', 'sausage'] },
-    { neighborId: 'grandpa', needs: ['ricecake', 'maltsugar'] },
-    { neighborId: 'auntie', needs: ['rice', 'sausage'] },
+export function createPotQueue(cardUnlocked: boolean): PotBlueprint[] {
+  const slots: Array<{ neighborId: NeighborId; ingredientId: IngredientId }> = [
+    { neighborId: 'boy', ingredientId: 'corn' },
+    { neighborId: 'girl', ingredientId: 'rice' },
+    { neighborId: 'grandpa', ingredientId: 'corn' },
+    { neighborId: 'student', ingredientId: 'ricecake' },
+    { neighborId: 'auntie', ingredientId: 'ricecake' },
   ]
+
+  return slots.map((slot, idx) => {
+    const nb = NEIGHBOR_MAP[slot.neighborId]
+    const ing = POPCORN_MAP[slot.ingredientId]
+    const useCreamCorn = cardUnlocked && slot.ingredientId === 'corn'
+    const useCaramelCake = cardUnlocked && slot.ingredientId === 'ricecake'
+    const isCardSpecial = useCreamCorn || useCaramelCake
+    const codexSnackId: SnackId = useCreamCorn
+      ? 'cream_honey_corn'
+      : useCaramelCake
+        ? 'caramel_ricecake'
+        : slot.ingredientId
+    const displayName = useCreamCorn
+      ? '奶油蜂蜜玉米'
+      : useCaramelCake
+        ? '焦糖年糕'
+        : ing.name
+    const bonusCoins = useCreamCorn ? 12 : useCaramelCake ? 14 : 0
+
+    return {
+      potNumber: idx + 1,
+      neighborId: slot.neighborId,
+      ingredientId: slot.ingredientId,
+      codexSnackId,
+      displayName,
+      isCardSpecial,
+      requestQuote: nb.requestQuotes[0],
+      bonusCoins,
+    }
+  })
+}
+
+export function calcPotCoins(params: {
+  result: PopResult
+  pot: PotBlueprint
+  megaphoneLevel: number
+  candyLevel: number
+  feverActive: boolean
+}): number {
+  if (params.result.exploded) return 0
+
+  const ing = POPCORN_MAP[params.pot.ingredientId]
+  const nb = NEIGHBOR_MAP[params.pot.neighborId]
+  const megaphoneMult = 1 + params.megaphoneLevel * 0.12
+  const baseWithSpecial = ing.baseCoins + params.pot.bonusCoins
+
+  let qualityMult = 0.25
+  let candyMult = 1
+  if (params.result.titleId === 'god') {
+    qualityMult = 1.65
+    candyMult = 1 + params.candyLevel * 0.15
+  } else if (params.result.titleId === 'master') {
+    qualityMult = 1.25
+    candyMult = 1 + params.candyLevel * 0.15
+  } else if (params.result.titleId === 'shy') {
+    qualityMult = 0.85
+  } else if (params.result.titleId === 'uneven') {
+    qualityMult = 0.35
+  } else if (params.result.titleId === 'early') {
+    qualityMult = 0.2
+  }
+
+  const feverMult = params.feverActive ? 2 : 1
+  const payout = baseWithSpecial * qualityMult * (1 + nb.tipBonus) * megaphoneMult * candyMult * feverMult
+  return Math.max(4, Math.round(payout))
+}
+
+export function rankTitlePriority(id: TitleId): number {
+  const order: Record<TitleId, number> = {
+    god: 6,
+    master: 5,
+    shy: 4,
+    uneven: 3,
+    early: 2,
+    explode: 1,
+  }
+  return order[id]
 }

@@ -23,7 +23,7 @@ interface HubViewsProps {
 
 const HUB_TABS: Array<{ id: HubTab; label: string }> = [
   { id: 'upgrades', label: '装备升级' },
-  { id: 'snacks', label: '零食图鉴' },
+  { id: 'snacks', label: '口味图鉴' },
   { id: 'neighbors', label: '街坊图鉴' },
   { id: 'titles', label: '称号墙' },
 ]
@@ -88,7 +88,7 @@ export function HubViews({
         {activeTab === 'upgrades' ? (
           <View className="flex flex-col">
             <Text className="block py-2 text-xs leading-5 text-[#FFE8C6]/70">
-              用放学营收的铝币升级三件童年神器：大喇叭留人、精钢炉防爆、百宝罐加赏。
+              用放学营收的铝币升级三件童年神器：大喇叭减衰减加赏、精钢炉防爆稳均匀、百宝罐黄金加赏。
             </Text>
 
             {UPGRADES.map((u) => {
@@ -174,7 +174,7 @@ export function HubViews({
         {activeTab === 'snacks' ? (
           <View className="flex flex-col">
             <Text className="block py-2 text-xs leading-5 text-[#FFE8C6]/70">
-              共 {SNACKS.length} 款90年代经典放学零食，其中两款联动限定需从兴趣卡挑战进入解锁。
+              共 {SNACKS.length} 款老式爆米花风味，其中两款联动限定需从兴趣卡挑战进入解锁。
             </Text>
 
             {SNACKS.map((sn) => {
@@ -261,7 +261,7 @@ export function HubViews({
                         </Text>
                       </View>
                       <Text className="pop-font-num block text-xs font-semibold leading-4 text-[#FFC65C]">
-                        耐心 {nb.patience}s
+                        小费 +{Math.round(nb.tipBonus * 100)}%
                       </Text>
                     </View>
                     <Text className="mt-1 block text-xs leading-4 text-[#FFE8C6]/75">
