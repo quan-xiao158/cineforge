@@ -1,0 +1,17 @@
+{
+  "job_id": "gugugaga_plaza_vace_shot2",
+  "created_at": "2026-12-25T19:37:22.610559+00:00",
+  "vace_stats": {
+    "output_video": "/content/vace_outputs/gugugaga_plaza_vace_shot2_raw.mp4",
+    "mask_preview_png": "/content/vace_outputs/gugugaga_plaza_vace_shot2_head_mask_preview.png",
+    "tracked_frames": 128,
+    "total_frames": 128,
+    "chunks": 2,
+    "elapsed_s": 959.1
+  },
+  "final_mp4": "/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_vace_shot2/final/gugugaga_plaza_vace_shot2.mp4",
+  "raw_mp4": "/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_vace_shot2/renders/gugugaga_plaza_vace_shot2_raw.mp4",
+  "head_mask_preview_png": "/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_vace_shot2/review/gugugaga_plaza_vace_shot2_head_mask_preview.png",
+  "compare_mp4": "/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_vace_shot2/review/gugugaga_plaza_vace_shot2_compare.mp4",
+  "contact_png": "/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_vace_shot2/review/gugugaga_plaza_vace_shot2_contact.png"
+}

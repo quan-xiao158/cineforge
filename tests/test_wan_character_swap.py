@@ -12,13 +12,18 @@ from PIL import Image
 from typer.testing import CliRunner
 
 from h3studio.character_swap import (
+    build_mask_preview_artifacts,
+    build_point_preview_image,
     build_swap_review_artifacts,
     init_character_swap_job,
     load_character_swap_job,
     mux_original_audio,
+    normalize_character_image,
     normalize_voice_reference,
     parse_point_option,
     prepare_source_video,
+    preview_character_swap_mask,
+    refine_character_swap_face,
     run_character_swap,
 )
 from h3studio.cli import app
@@ -28,12 +33,14 @@ from h3studio.wan_animate import (
     CharacterSwapJob,
     align_wan_length,
     build_wan_animate_comfy_prompt,
+    build_wan_mask_preview_comfy_prompt,
     plan_wan_chunks,
     required_wan_weights,
     resolve_wan_dimensions,
 )
 from h3studio.wan_remote_payloads import (
     generate_wan_bootstrap_script,
+    generate_wan_face_refine_script,
     generate_wan_render_script,
     generate_wan_voice_swap_script,
 )
@@ -600,3 +607,484 @@ def test_colab_voice_swap_script_dry_run_and_mocked_e2e(tmp_path: Path) -> None:
     dry_silent = run_character_swap(job_silent, dir_silent, dry_run=True)
     assert dry_silent["voice_swap_enabled"] is False
     assert dry_silent["voice_swap_script"] is None
+
+
+def _make_mask_video(path: Path, masks: list[bytes], *, width: int = 320, height: int = 176, fps: int = 16) -> Path:
+    """Encode raw grayscale frames (H*W bytes each) into an MP4 mask video."""
+    raw = b"".join(masks)
+    cmd = [
+        ffmpeg_bin(),
+        "-y",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "-s",
+        f"{width}x{height}",
+        "-r",
+        str(fps),
+        "-i",
+        "-",
+        "-c:v",
+        "libx264",
+        "-crf",
+        "0",
+        "-pix_fmt",
+        "yuv420p",
+        str(path),
+    ]
+    subprocess.run(cmd, input=raw, capture_output=True, check=True)
+    return path
+
+
+def test_mask_preview_graph_and_bootstrap_mask_only() -> None:
+    job_rep = CharacterSwapJob(
+        job_id="mask_prev_ok",
+        video="src.mp4",
+        character="char.png",
+        mode="replace",
+        target_point=(0.4, 0.6),
+        negative_points=[(0.8, 0.5)],
+    )
+    graph = build_wan_mask_preview_comfy_prompt(
+        job_rep,
+        remote_video="wan_mask_prev_ok_source.mp4",
+        width=640,
+        height=352,
+        total_frames=80,
+    )
+    classes = [n["class_type"] for n in graph.values()]
+    for expected in (
+        "LoadVideo",
+        "GetVideoComponents",
+        "ImageScale",
+        "DownloadAndLoadSAM2Model",
+        "Sam2Segmentation",
+        "GrowMask",
+        "BlockifyMask",
+        "MaskToImage",
+        "CreateVideo",
+        "SaveVideo",
+    ):
+        assert expected in classes
+    for forbidden in ("WanAnimateToVideo", "DWPreprocessor", "KSampler", "UNETLoader", "DrawMaskOnImage"):
+        assert forbidden not in classes
+
+    job_mov = CharacterSwapJob(job_id="mask_prev_move", video="src.mp4", character="char.png", mode="move")
+    with pytest.raises(ValueError, match="replace mode"):
+        build_wan_mask_preview_comfy_prompt(
+            job_mov,
+            remote_video="src.mp4",
+            width=640,
+            height=352,
+            total_frames=40,
+        )
+
+    boot_mask = generate_wan_bootstrap_script(
+        "auto",
+        {"fp8": [], "bf16": [], "int8": []},
+        need_sam2=True,
+        mask_only=True,
+    )
+    compile(boot_mask, "wan_mask_bootstrap.py", "exec")
+    assert "comfyui_controlnet_aux" not in boot_mask
+    assert "ComfyUI-segment-anything-2" in boot_mask
+    assert "MaskToImage" in boot_mask
+    assert "No diffusion weights requested" in boot_mask
+
+
+def test_point_preview_mask_artifacts_and_cli_prechecks(tmp_path: Path) -> None:
+    src_video = _make_sample_video(tmp_path / "scene.mp4", width=320, height=176, duration=1.0, with_audio=True)
+    src_char = _make_sample_image(tmp_path / "actor.png")
+    swaps_root = tmp_path / "swaps"
+    runner = CliRunner()
+
+    # 1. Direct build_point_preview_image (explicit points & auto-detect mode)
+    pts_explicit = build_point_preview_image(
+        src_video,
+        tmp_path / "pts_explicit.png",
+        width=320,
+        height=176,
+        target_point=(0.43, 0.65),
+        negative_points=[(0.8, 0.5)],
+    )
+    with Image.open(pts_explicit) as im:
+        assert im.size == (320, 176 + 26)
+
+    pts_auto = build_point_preview_image(
+        src_video,
+        tmp_path / "pts_auto.png",
+        width=320,
+        height=176,
+        target_point=None,
+    )
+    with Image.open(pts_auto) as im:
+        assert im.size == (320, 176 + 26)
+
+    # 2. Healthy mask vs broken (empty + oversized) mask artifacts
+    import numpy as np
+
+    prep = prepare_source_video(src_video, tmp_path / "prep.mp4", width=320, height=176, fps=16)
+    n_frames = prep["total_frames"]
+
+    good_frame = np.zeros((176, 320), dtype=np.uint8)
+    good_frame[40:140, 110:210] = 255  # ~17.8% coverage
+    good_mask_mp4 = _make_mask_video(tmp_path / "good_mask.mp4", [good_frame.tobytes()] * n_frames)
+    rep_ok = build_mask_preview_artifacts(
+        prep["path"],
+        good_mask_mp4,
+        tmp_path / "rev_ok",
+        "ok_job",
+        width=320,
+        height=176,
+        target_point=(0.5, 0.5),
+    )
+    assert rep_ok["status"] == "OK"
+    assert rep_ok["empty_frames"] == 0
+    assert rep_ok["oversized_frames"] == 0
+    assert rep_ok["warnings"] == []
+    assert Path(rep_ok["mask_preview_png"]).is_file()
+    assert Path(rep_ok["report_json"]).is_file()
+
+    empty_frame = np.zeros((176, 320), dtype=np.uint8)
+    huge_frame = np.full((176, 320), 255, dtype=np.uint8)
+    bad_masks = [empty_frame.tobytes()] * 4 + [huge_frame.tobytes()] * max(1, n_frames - 4)
+    bad_mask_mp4 = _make_mask_video(tmp_path / "bad_mask.mp4", bad_masks)
+    rep_warn = build_mask_preview_artifacts(
+        prep["path"],
+        bad_mask_mp4,
+        tmp_path / "rev_warn",
+        "warn_job",
+        width=320,
+        height=176,
+        target_point=(0.1, 0.1),
+    )
+    assert rep_warn["status"] == "WARN"
+    assert rep_warn["empty_frames"] == 4
+    assert rep_warn["oversized_frames"] >= 1
+    assert any("Frame 0 mask is empty" in w for w in rep_warn["warnings"])
+    assert any("empty mask" in w for w in rep_warn["warnings"])
+    assert any("oversized mask" in w for w in rep_warn["warnings"])
+
+    # 3. CLI --preview-points, --dry-run auto-points, --preview-mask --dry-run, mutual exclusion, move rejection
+    job, job_dir = init_character_swap_job(
+        swaps_root,
+        video_path=src_video,
+        character_path=src_char,
+        job_id="cli_precheck",
+        mode="replace",
+        max_side=320,
+        target_point=(0.5, 0.5),
+    )
+    res_pts = runner.invoke(app, ["char-swap", "--job", str(job_dir / "swap_job.json"), "--preview-points"])
+    assert res_pts.exit_code == 0, res_pts.output
+    assert (job_dir / "review" / "cli_precheck_points_preview.png").is_file()
+
+    (job_dir / "review" / "cli_precheck_points_preview.png").unlink()
+    res_dry = runner.invoke(app, ["char-swap", "--job", str(job_dir / "swap_job.json"), "--dry-run"])
+    assert res_dry.exit_code == 0, res_dry.output
+    assert (job_dir / "review" / "cli_precheck_points_preview.png").is_file()
+
+    res_mask_dry = runner.invoke(
+        app,
+        ["char-swap", "--job", str(job_dir / "swap_job.json"), "--preview-mask", "--dry-run"],
+    )
+    assert res_mask_dry.exit_code == 0, res_mask_dry.output
+    assert (job_dir / ".build" / "wan_mask_bootstrap.py").is_file()
+    assert (job_dir / ".build" / "wan_mask_graph.json").is_file()
+    assert (job_dir / ".build" / "wan_mask_render.py").is_file()
+
+    res_both = runner.invoke(
+        app,
+        ["char-swap", "--job", str(job_dir / "swap_job.json"), "--preview-points", "--preview-mask"],
+    )
+    assert res_both.exit_code != 0
+
+    res_move_pts = runner.invoke(
+        app,
+        ["char-swap", "--job", str(job_dir / "swap_job.json"), "--mode", "move", "--preview-points"],
+    )
+    assert res_move_pts.exit_code == 2
+
+    res_move_mask = runner.invoke(
+        app,
+        ["char-swap", "--job", str(job_dir / "swap_job.json"), "--mode", "move", "--preview-mask", "--dry-run"],
+    )
+    assert res_move_mask.exit_code == 2
+
+    # 4. Mocked Colab E2E for preview_character_swap_mask (distinct remote job_id, auto-detect redraw)
+    auto_job, auto_dir = init_character_swap_job(
+        swaps_root,
+        video_path=src_video,
+        character_path=src_char,
+        job_id="mask_e2e_mock",
+        mode="replace",
+        max_side=320,
+        target_point=None,
+    )
+
+    class _FakeCompleted:
+        def __init__(self, stdout: str) -> None:
+            self.returncode = 0
+            self.stdout = stdout
+            self.stderr = ""
+
+    exec_calls: list[str] = []
+
+    def _fake_exec(session_name: str, script_path: Path, timeout: int = 3600) -> _FakeCompleted:
+        exec_calls.append(script_path.name)
+        if script_path.name == "wan_mask_bootstrap.py":
+            return _FakeCompleted(
+                "WAN_BOOTSTRAP_STATE="
+                + json.dumps({"effective_quant": "fp8", "gpu_name": "G4", "vram_gb": 96.0, "save_video_info": {}})
+                + "\n"
+            )
+        assert "JOB_ID = 'mask_e2e_mock_mask_preview'" in script_path.read_text(encoding="utf-8")
+        return _FakeCompleted(
+            'WAN_TARGET_POINT={"x": 160, "y": 88, "source": "fasterrcnn_person"}\n'
+            "WAN_RENDER_DONE=/content/wan_outputs/mask_e2e_mock_mask_preview.mp4\n"
+        )
+
+    def _fake_download(session_name: str, remote_path: str, local_path: Path) -> Path:
+        local_path.parent.mkdir(parents=True, exist_ok=True)
+        local_path.write_bytes(good_mask_mp4.read_bytes())
+        return local_path
+
+    with (
+        patch("h3studio.character_swap.check_auth_nonblocking", return_value={"authenticated": True, "reason": "ok"}),
+        patch("h3studio.colab_bridge.ensure_session", return_value="G4"),
+        patch("h3studio.colab_bridge.stop_session") as mock_stop,
+        patch("h3studio.character_swap.exec_python_file", side_effect=_fake_exec),
+        patch("h3studio.character_swap.upload_file"),
+        patch("h3studio.character_swap.download_file", side_effect=_fake_download),
+    ):
+        mask_res = preview_character_swap_mask(auto_job, auto_dir, gpu="G4", auto_stop=True, session_name="wan-mask-test")
+
+    assert mock_stop.called
+    assert exec_calls == ["wan_mask_bootstrap.py", "wan_mask_render.py"]
+    assert mask_res["status"] == "OK"
+    assert mask_res["detected_target_point"]["source"] == "fasterrcnn_person"
+    assert Path(mask_res["mask_preview_png"]).is_file()
+    assert Path(mask_res["report_json"]).is_file()
+    assert Path(mask_res["points_preview_png"]).is_file()
+
+
+def test_multi_positive_points_schema_graph_cli_and_preview(tmp_path: Path) -> None:
+    # 1. Deduplicated ordered positive points & bounds validation
+    job = CharacterSwapJob(
+        job_id="multi_pts",
+        video="v.mp4",
+        character="c.png",
+        mode="replace",
+        target_point=(0.43, 0.66),
+        positive_points=[(0.435, 0.56), (0.43, 0.66), (0.43, 0.83)],
+    )
+    assert job.effective_positive_points() == [(0.43, 0.66), (0.435, 0.56), (0.43, 0.83)]
+
+    with pytest.raises(ValueError, match="positive_points"):
+        CharacterSwapJob(job_id="bad_pos", video="v.mp4", character="c.png", positive_points=[(1.2, 0.5)])
+
+    # 2. Both full and mask-preview graphs serialize all positive points
+    g_full = build_wan_animate_comfy_prompt(
+        job,
+        quant="fp8",
+        remote_video="v.mp4",
+        remote_character="c.png",
+        width=832,
+        height=448,
+        total_frames=40,
+    )
+    g_mask = build_wan_mask_preview_comfy_prompt(
+        job,
+        remote_video="v.mp4",
+        width=832,
+        height=448,
+        total_frames=40,
+    )
+    for g in (g_full, g_mask):
+        sam = next(n["inputs"] for n in g.values() if n["class_type"] == "Sam2Segmentation")
+        pos_id = sam["coordinates_positive"][0]
+        coords = json.loads(g[pos_id]["inputs"]["value"])
+        assert len(coords) == 3
+        assert coords[0] == {"x": 357, "y": 295}
+        assert coords[1] == {"x": 361, "y": 250}
+        assert coords[2] == {"x": 357, "y": 371}
+
+    # 3. Repeatable --target-point in CLI init, --job override clears old positive_points, & multi-point preview PNG
+    src_video = _make_sample_video(tmp_path / "mp.mp4", width=320, height=176, duration=1.0, with_audio=False)
+    src_char = _make_sample_image(tmp_path / "actor.png")
+    swaps_root = tmp_path / "swaps"
+    runner = CliRunner()
+
+    res_init = runner.invoke(
+        app,
+        [
+            "char-swap-init",
+            "--video",
+            str(src_video),
+            "--character",
+            str(src_char),
+            "--job-id",
+            "mp_cli",
+            "--target-point",
+            "0.43,0.66",
+            "--target-point",
+            "0.435,0.56",
+            "--target-point",
+            "0.43,0.83",
+            "--swaps-dir",
+            str(swaps_root),
+        ],
+    )
+    assert res_init.exit_code == 0, res_init.output
+    loaded, loaded_dir = load_character_swap_job(swaps_root / "mp_cli" / "swap_job.json")
+    assert loaded.target_point == (0.43, 0.66)
+    assert loaded.positive_points == [(0.435, 0.56), (0.43, 0.83)]
+
+    # Overriding --job with a single --target-point clears previous positive_points
+    res_ovr = runner.invoke(
+        app,
+        [
+            "char-swap",
+            "--job",
+            str(loaded_dir / "swap_job.json"),
+            "--target-point",
+            "0.5,0.5",
+            "--preview-mask",
+            "--dry-run",
+        ],
+    )
+    assert res_ovr.exit_code == 0, res_ovr.output
+    mask_graph = json.loads((loaded_dir / ".build" / "wan_mask_graph.json").read_text(encoding="utf-8"))
+    sam = next(n["inputs"] for n in mask_graph.values() if n["class_type"] == "Sam2Segmentation")
+    ovr_coords = json.loads(mask_graph[sam["coordinates_positive"][0]]["inputs"]["value"])
+    assert len(ovr_coords) == 1
+
+    pts_multi = build_point_preview_image(
+        src_video,
+        tmp_path / "pts_multi.png",
+        width=320,
+        height=176,
+        target_point=(0.43, 0.66),
+        positive_points=[(0.435, 0.56), (0.43, 0.83)],
+    )
+    with Image.open(pts_multi) as im:
+        assert im.size == (320, 176 + 26)
+
+
+def test_normalize_character_image_pads_portrait_for_landscape_and_clip_crop(tmp_path: Path) -> None:
+    import numpy as np
+
+    # Portrait 300x400 with neutral beige backdrop and bright red band at top (hat/head)
+    arr = np.full((400, 300, 3), (200, 195, 185), dtype=np.uint8)
+    arr[20:80, 100:200] = (230, 30, 30)  # top 5%..20% (would be sliced off by center-crop!)
+    src = tmp_path / "portrait_char.png"
+    Image.fromarray(arr).save(src)
+
+    out = tmp_path / "padded_char.png"
+    normalize_character_image(src, out, target_width=1024, target_height=560)
+    with Image.open(out) as im:
+        assert im.size == (1024, 560)
+        out_arr = np.asarray(im)
+        # Side margins seamlessly match outer border median color
+        assert tuple(out_arr[280, 10]) == (200, 195, 185)
+        assert tuple(out_arr[280, 1010]) == (200, 195, 185)
+        # Top red hat/head band is preserved intact (not cropped off)
+        assert (out_arr[:, :, 0] > 200).any() and (out_arr[:120, 512, 0] > 200).any()
+
+    job = CharacterSwapJob(job_id="clip_crop_chk", video="v.mp4", character="c.png", mode="replace")
+    g = build_wan_animate_comfy_prompt(
+        job,
+        quant="bf16",
+        remote_video="v.mp4",
+        remote_character="c.png",
+        width=1024,
+        height=560,
+        total_frames=40,
+        clip_vision_crop="center",
+    )
+    clip_enc = next(n["inputs"] for n in g.values() if n["class_type"] == "CLIPVisionEncode")
+    assert clip_enc["crop"] == "center"
+
+
+def test_face_refine_script_dry_run_and_mocked_e2e(tmp_path: Path) -> None:
+    # 1. Script compiles cleanly & references public facefusion ONNX weights + done marker
+    src = generate_wan_face_refine_script(
+        "fr_01",
+        remote_video_path="/content/wan_face_refine/fr_01_in.mp4",
+        remote_face_ref_path="/content/wan_face_refine/fr_01_face_ref.png",
+        remote_mask_path="/content/wan_face_refine/fr_01_mask.mp4",
+        enhance_weight=0.65,
+    )
+    compile(src, "wan_face_refine.py", "exec")
+    assert "inswapper_128.onnx" in src
+    assert "gfpgan_1.4.onnx" in src
+    assert "WAN_FACE_REFINE_DONE=" in src
+    assert "WAN_FACE_REFINE_STATS=" in src
+
+    # 2. Setup rendered swap job with audio + prepared source + mask
+    src_video = _make_sample_video(tmp_path / "src.mp4", width=320, height=176, duration=1.0, with_audio=True)
+    src_char = _make_sample_image(tmp_path / "char.png")
+    face_ref = _make_sample_image(tmp_path / "face_closeup.png", size=(256, 256))
+    swaps_root = tmp_path / "swaps"
+    job, job_dir = init_character_swap_job(swaps_root, video_path=src_video, character_path=src_char, job_id="fr_job", max_side=320)
+    prep = prepare_source_video(src_video, job_dir / "inputs" / "fr_job_prepared.mp4", width=320, height=176, fps=16)
+    shutil_target = job_dir / "final" / "fr_job.mp4"
+    shutil_target.write_bytes(prep["path"].read_bytes())
+    mask_mp4 = _make_mask_video(job_dir / "review" / "fr_job_mask.mp4", [b"\xff" * (320 * 176)] * prep["total_frames"])
+    assert mask_mp4.is_file()
+
+    # 3. CLI --refine-face --dry-run
+    runner = CliRunner()
+    res_dry = runner.invoke(
+        app,
+        [
+            "char-swap",
+            "--job",
+            str(job_dir / "swap_job.json"),
+            "--refine-face",
+            "--face-ref",
+            str(face_ref),
+            "--dry-run",
+        ],
+    )
+    assert res_dry.exit_code == 0, res_dry.output
+    assert (job_dir / ".build" / "wan_face_refine.py").is_file()
+    assert (job_dir / "inputs" / "fr_job_face_ref.png").is_file()
+
+    # 4. Mocked Colab E2E preserves audio, backs up pre-refine video, updates review & manifest
+    fake_silent_out = _make_sample_video(tmp_path / "refined_silent.mp4", width=320, height=176, duration=1.0, with_audio=False)
+
+    class _FakeCompleted:
+        def __init__(self, stdout: str) -> None:
+            self.returncode = 0
+            self.stdout = stdout
+            self.stderr = ""
+
+    uploaded: list[str] = []
+
+    with (
+        patch("h3studio.character_swap.check_auth_nonblocking", return_value={"authenticated": True, "reason": "ok"}),
+        patch("h3studio.colab_bridge.ensure_session", return_value="G4"),
+        patch("h3studio.character_swap.upload_file", side_effect=lambda s, l, r: uploaded.append(r)),
+        patch(
+            "h3studio.character_swap.exec_python_file",
+            return_value=_FakeCompleted(
+                'WAN_FACE_REFINE_STATS={"total_frames": 16, "swapped_frames": 16, "skipped_frames": 0}\n'
+                "WAN_FACE_REFINE_DONE=/content/wan_outputs/fr_job_face_refined.mp4\n"
+            ),
+        ),
+        patch(
+            "h3studio.character_swap.download_file",
+            side_effect=lambda s, r, l: l.write_bytes(fake_silent_out.read_bytes()),
+        ),
+    ):
+        manifest = refine_character_swap_face(job, job_dir, face_ref=face_ref, gpu="G4", auto_stop=False)
+
+    assert len(uploaded) == 3
+    assert any(p.endswith("_mask.mp4") for p in uploaded)
+    assert manifest["face_refined"] is True
+    assert manifest["face_refine_stats"]["swapped_frames"] == 16
+    assert (job_dir / "renders" / "fr_job_pre_face_refine.mp4").is_file()
+    assert probe_media(job_dir / "final" / "fr_job.mp4")["has_audio"] is True
+    assert (job_dir / "review" / "fr_job_contact.png").is_file()

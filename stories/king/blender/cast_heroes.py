@@ -300,8 +300,8 @@ def _build_napoleon(mats) -> None:
     # Articulated raised arms with wrists & palms firmly clasping the lower golden crown band
     # Zero air gap in both shaded and depth silhouettes (crown rim outer radius = 0.112 at z=1.74).
     for side, sy in (("L", -1.0), ("R", 1.0)):
-        shoulder = (-0.07, sy * 0.205, 1.35)
-        elbow = (-0.37, sy * 0.195, 1.59)
+        shoulder = (-0.07, sy * 0.185, 1.35)
+        elbow = (-0.35, sy * 0.145, 1.49)
         wrist = (-0.648, sy * 0.108, 1.732)
         sk.add_sphere(f"Nap_Shoulder_{side}", 0.056, shoulder, ermine, parent=root, segments=12, ring_count=8)
         sk.add_limb(f"Nap_UpperArm_{side}", shoulder, elbow, 0.052, 0.044, ivory, parent=root)
@@ -601,7 +601,7 @@ def _build_processional_cross(mats) -> None:
     Shifted deeper-left from (-0.16, 1.38) so the vertical shaft never aligns directly behind
     Napoleon's crown during the mid-arc orbit.
     """
-    root = sk.new_root("ProcessionalCross", location=(-0.68, 1.44, 0.0), yaw_deg=0.0)
+    root = sk.new_root("ProcessionalCross", location=(-1.15, 1.44, 0.0), yaw_deg=0.0)
     gold = mats["gold_metal"]
     crown_gold = mats["crown_gold"]
 
@@ -642,10 +642,10 @@ def _build_sanctuary_clergy(mats) -> int:
     count += 1
 
     # Deacon standing solidly on floor z=0.0 (r=3.091 > 3.05), clear of Archbishop (0.53m) & Kellermann (0.59m).
-    # Rotated 95 deg so clasped hands grip the shifted ProcessionalCross shaft at (-0.68, 1.44).
+    # Rotated 95 deg so clasped hands grip the shifted ProcessionalCross shaft at (-1.15, 1.44).
     sk.add_figure(
         "CrossBearerDeacon",
-        (-0.44, 1.46, 0.0),
+        (-0.91, 1.46, 0.0),
         95.0,
         mats,
         mats["velvet_crimson_dark"],
@@ -676,7 +676,7 @@ def _build_sanctuary_clergy(mats) -> int:
 
     # 6 Mitred Bishops staggered behind Pope Pius VII (Step 3 z=0.54, clear of Altar Mensa x=3.37..5.53)
     bishop_specs = [
-        ("Bishop_1", (1.46, 1.88, 0.54), 138.0, 1.80, "crozier", "holding_staff", -6.0, "hair_silver"),
+        ("Bishop_1", (1.62, 1.98, 0.54), 138.0, 1.80, None, "hands_clasped", -6.0, "hair_silver"),
         ("Bishop_2", (1.88, 2.22, 0.54), 152.0, 1.76, None, "hands_clasped", 5.0, "hair_brown"),
         ("Bishop_3", (2.38, 2.02, 0.54), 146.0, 1.79, "crozier", "holding_staff", -8.0, "hair_silver"),
         ("Bishop_4", (2.82, 1.85, 0.54), 135.0, 1.75, None, "rest", 10.0, "hair_dark"),

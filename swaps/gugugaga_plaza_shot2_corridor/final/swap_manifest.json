@@ -1,0 +1,31 @@
+{
+  "job_id": "gugugaga_plaza_shot2_corridor",
+  "engine": "wan2.2-animate-14b",
+  "mode": "replace",
+  "gpu_requested": "G4",
+  "gpu_allocated": "G4",
+  "effective_quant": "bf16",
+  "width": 1024,
+  "height": 560,
+  "fps": 16,
+  "turbo": false,
+  "relight": true,
+  "voice_swapped": false,
+  "voice_swap_note": "Skipped after Seed-VC BigVGAN._from_pretrained kwargs mismatch; original audio preserved.",
+  "final_mp4": "/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_shot2_corridor/final/gugugaga_plaza_shot2_corridor.mp4",
+  "final_sha256": "e862d29c76b41da7777863dd950c45e9cf43326afcbc2a25dcfcd37b24223569",
+  "compare_mp4": "/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_shot2_corridor/review/gugugaga_plaza_shot2_corridor_compare.mp4",
+  "contact_png": "/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_shot2_corridor/review/gugugaga_plaza_shot2_corridor_contact.png",
+  "face_refined": true,
+  "face_ref": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/assets/characters/source/gugugaga_ref_01_finger.png",
+  "face_enhance_weight": 0.65,
+  "face_refine_stats": {
+    "total_frames": 126,
+    "swapped_frames": 126,
+    "skipped_frames": 0,
+    "enhance_weight": 0.65,
+    "mask_locked": true,
+    "elapsed_sec": 71.05
+  },
+  "pre_face_refine_mp4": "/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_shot2_corridor/renders/gugugaga_plaza_shot2_corridor_pre_face_refine.mp4"
+}

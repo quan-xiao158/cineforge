@@ -23,9 +23,14 @@ from h3studio.character_swap import (
     init_character_swap_job,
     load_character_swap_job,
     parse_point_option,
+    preview_character_swap_mask,
+    preview_character_swap_points,
+    refine_character_swap_face,
     run_character_swap,
 )
 from h3studio.wan_animate import CharacterSwapJob
+from h3studio.wan_lora_train import WanLoraTrainConfig, run_wan_lora_training
+from h3studio.wan_vace_swap import WanVaceFaceSwapConfig, run_wan_vace_face_swap
 from h3studio.colab_bridge import (
     ColabAuthRequiredError,
     check_auth_nonblocking,
@@ -1109,10 +1114,10 @@ def char_swap_init_cmd(
     relight: Optional[bool] = typer.Option(None, "--relight/--no-relight", help="Enable/disable Relighting LoRA (defaults on for replace, off for move)."),
     relight_strength: float = typer.Option(0.8, "--relight-strength", help="Relighting LoRA weight (default 0.8)."),
     seed: int = typer.Option(42, "--seed", help="Base random seed."),
-    target_point: Optional[str] = typer.Option(
-        None,
+    target_point: list[str] = typer.Option(
+        [],
         "--target-point",
-        help="Optional normalized 'x,y' (0..1) point on frame 0 to lock SAM2 onto a specific person (default: auto-detect protagonist).",
+        help="Optional normalized 'x,y' (0..1) positive point(s) on frame 0 to lock SAM2 onto the full subject (repeatable, e.g. head + torso + legs).",
     ),
     negative_point: list[str] = typer.Option(
         [],
@@ -1142,7 +1147,7 @@ def char_swap_init_cmd(
 ) -> None:
     """Initialize a standalone Wan2.2-Animate character replacement workspace (swap_job.json)."""
     try:
-        pt = parse_point_option(target_point) if target_point else None
+        pos_pts = [parse_point_option(p) for p in target_point]
         neg_pts = [parse_point_option(p) for p in negative_point]
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc
@@ -1162,7 +1167,8 @@ def char_swap_init_cmd(
         relight=relight,
         relight_strength=relight_strength,
         seed=seed,
-        target_point=pt,
+        target_point=pos_pts[0] if pos_pts else None,
+        positive_points=pos_pts[1:],
         negative_points=neg_pts,
         keep_audio=keep_audio,
         voice_ref=voice_ref,
@@ -1199,10 +1205,10 @@ def char_swap_cmd(
     relight: Optional[bool] = typer.Option(None, "--relight/--no-relight", help="Enable/disable Relighting LoRA."),
     relight_strength: Optional[float] = typer.Option(None, "--relight-strength", help="Relighting LoRA weight (default: 0.8)."),
     seed: Optional[int] = typer.Option(None, "--seed", help="Base random seed (default: 42)."),
-    target_point: Optional[str] = typer.Option(
-        None,
+    target_point: list[str] = typer.Option(
+        [],
         "--target-point",
-        help="Optional normalized 'x,y' (0..1) coordinate on frame 0 to lock SAM2 onto a specific person.",
+        help="Optional normalized 'x,y' (0..1) positive point(s) on frame 0 to lock SAM2 onto the full subject (repeatable, e.g. head + torso + legs).",
     ),
     negative_point: list[str] = typer.Option(
         [],
@@ -1230,12 +1236,41 @@ def char_swap_cmd(
     side_by_side: Optional[bool] = typer.Option(None, "--compare/--no-compare", help="Generate side-by-side comparison MP4 & contact sheet (default: compare)."),
     session: str = typer.Option("wan-animate", "--session", "-s", help="Colab session name."),
     auto_stop: bool = typer.Option(True, "--auto-stop/--keep-alive", help="Automatically stop Colab GPU session when finished."),
+    preview_points: bool = typer.Option(
+        False,
+        "--preview-points",
+        help="Extract scaled frame 0 with normalized coordinate grid & SAM2 point markers locally (zero GPU) and exit.",
+    ),
+    preview_mask: bool = typer.Option(
+        False,
+        "--preview-mask",
+        help="Run SAM2 segmentation only on Colab GPU (no 14B weights) to generate a multi-frame mask contact sheet & coverage report.",
+    ),
+    refine_face: bool = typer.Option(
+        False,
+        "--refine-face",
+        help="Run SAM2-masked InsightFace (inswapper_128 + GFPGAN) face-ID refinement on an existing rendered swap video on Colab GPU.",
+    ),
+    face_ref: Optional[Path] = typer.Option(
+        None,
+        "--face-ref",
+        help="Optional close-up reference face image for --refine-face (defaults to job character image).",
+    ),
+    face_enhance_weight: float = typer.Option(
+        0.65,
+        "--face-enhance-weight",
+        min=0.0,
+        max=1.0,
+        help="GFPGAN 512px restoration blend weight for --refine-face (0=off, default 0.65).",
+    ),
     dry_run: bool = typer.Option(False, "--dry-run", help="Validate inputs and emit ComfyUI graph + Colab scripts locally without allocating GPU."),
     swaps_dir: Optional[Path] = typer.Option(None, "--swaps-dir", help="Root directory for character swap workspaces (default ./swaps)."),
 ) -> None:
     """Run standalone Wan2.2-Animate-14B video character replacement on Colab GPU (G4 / A100 / H100)."""
+    if sum((bool(preview_points), bool(preview_mask), bool(refine_face))) > 1:
+        raise typer.BadParameter("Cannot combine --preview-points, --preview-mask, and --refine-face.")
     try:
-        pt = parse_point_option(target_point) if target_point else None
+        pos_pts = [parse_point_option(p) for p in target_point]
         neg_pts = [parse_point_option(p) for p in negative_point]
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc
@@ -1255,7 +1290,6 @@ def char_swap_cmd(
             ("relight", relight),
             ("relight_strength", relight_strength),
             ("seed", seed),
-            ("target_point", pt),
             ("keep_audio", keep_audio),
             ("voice_ref", str(voice_ref.resolve()) if voice_ref is not None else None),
             ("voice_keep_bg", voice_keep_bg),
@@ -1266,6 +1300,9 @@ def char_swap_cmd(
         ):
             if val is not None:
                 overrides[field_name] = val
+        if pos_pts:
+            overrides["target_point"] = pos_pts[0]
+            overrides["positive_points"] = pos_pts[1:]
         if neg_pts:
             overrides["negative_points"] = neg_pts
         if overrides:
@@ -1290,7 +1327,8 @@ def char_swap_cmd(
             relight=relight,
             relight_strength=relight_strength if relight_strength is not None else 0.8,
             seed=seed if seed is not None else 42,
-            target_point=pt,
+            target_point=pos_pts[0] if pos_pts else None,
+            positive_points=pos_pts[1:],
             negative_points=neg_pts,
             keep_audio=True if keep_audio is None else keep_audio,
             voice_ref=voice_ref,
@@ -1300,6 +1338,80 @@ def char_swap_cmd(
             voice_f0_condition=False if voice_singing is None else voice_singing,
             side_by_side=True if side_by_side is None else side_by_side,
         )
+
+    if preview_points:
+        try:
+            pts_res = preview_character_swap_points(job, job_dir)
+        except ValueError as exc:
+            console.print(f"[red]ERROR:[/red] {exc}")
+            raise typer.Exit(code=2)
+        console.print(f"[green]Points preview:[/green] {pts_res['points_preview_png']}")
+        return
+
+    if preview_mask:
+        try:
+            mask_res = preview_character_swap_mask(
+                job,
+                job_dir,
+                gpu=gpu,
+                high_mem=high_mem,
+                auto_stop=auto_stop,
+                session_name=session,
+                dry_run=dry_run,
+            )
+        except ColabAuthRequiredError as exc:
+            console.print(f"[yellow]{exc}[/yellow]")
+            raise typer.Exit(code=2)
+        except ValueError as exc:
+            console.print(f"[red]ERROR:[/red] {exc}")
+            raise typer.Exit(code=2)
+        if dry_run:
+            console.print(
+                f"[green]Mask preview dry-run ready:[/green] graph={mask_res['graph_json']} | "
+                f"bootstrap={mask_res['bootstrap_script']}"
+            )
+            console.print(f"  Points preview: {mask_res['points_preview_png']}")
+            return
+        console.print(f"[bold green]SAM2 mask preview complete ({mask_res['status']}):[/bold green] {mask_res['mask_preview_png']}")
+        console.print(f"  Points preview: {mask_res['points_preview_png']}")
+        console.print(f"  Report JSON:    {mask_res['report_json']}")
+        return
+
+    if refine_face:
+        try:
+            ref_res = refine_character_swap_face(
+                job,
+                job_dir,
+                face_ref=face_ref,
+                enhance_weight=face_enhance_weight,
+                gpu=gpu,
+                high_mem=high_mem,
+                auto_stop=auto_stop,
+                session_name=session,
+                dry_run=dry_run,
+            )
+        except ColabAuthRequiredError as exc:
+            console.print(f"[yellow]{exc}[/yellow]")
+            raise typer.Exit(code=2)
+        except (FileNotFoundError, ValueError) as exc:
+            console.print(f"[red]ERROR:[/red] {exc}")
+            raise typer.Exit(code=2)
+        if dry_run:
+            console.print(
+                f"[green]Face refine dry-run ready:[/green] script={ref_res['refine_script']} | "
+                f"mask_locked={ref_res['mask_locked']} | enhance_weight={ref_res['enhance_weight']}"
+            )
+            return
+        stats = ref_res.get("face_refine_stats") or {}
+        console.print(
+            f"[bold green]Face refinement complete:[/bold green] {ref_res['final_mp4']} "
+            f"(swapped={stats.get('swapped_frames')}/{stats.get('total_frames')} frames)"
+        )
+        if ref_res.get("compare_mp4"):
+            console.print(f"  Side-by-side compare: {ref_res['compare_mp4']}")
+        if ref_res.get("contact_png"):
+            console.print(f"  QC contact sheet:     {ref_res['contact_png']}")
+        return
 
     try:
         result = run_character_swap(
@@ -1321,6 +1433,8 @@ def char_swap_cmd(
         console.print(
             f"[green]Dry-run ready:[/green] graph={result['graph_json']} | chunks={result['chunks']} | quant={result['preview_quant']}"
         )
+        if result.get("points_preview_png"):
+            console.print(f"  Points preview: {result['points_preview_png']}")
         return
 
     console.print(f"[bold green]Character swap complete:[/bold green] {result['final_mp4']}")
@@ -1330,3 +1444,181 @@ def char_swap_cmd(
         console.print(f"  Side-by-side compare: {result['compare_mp4']}")
     if result.get("contact_png"):
         console.print(f"  QC contact sheet:     {result['contact_png']}")
+
+
+@app.command("lora-train")
+def lora_train(
+    dataset: Path = typer.Option(..., "--dataset", help="Directory containing paired images and .txt captions."),
+    name: str = typer.Option(..., "--name", help="LoRA output slug (e.g. gugugaga_face)."),
+    model_version: Literal["wan2.1", "wan2.2"] = typer.Option(
+        "wan2.1",
+        "--model-version",
+        help="Base Wan architecture: wan2.1 (single 14B DiT) or wan2.2 (dual high/low-noise A14B experts).",
+    ),
+    trigger: Optional[str] = typer.Option(None, "--trigger", help="Trigger word in captions (defaults to --name)."),
+    output_dir: Optional[Path] = typer.Option(None, "--output-dir", help="Root directory for trained LoRA outputs (defaults to swaps/loras)."),
+    resolution: int = typer.Option(768, "--resolution", help="Training square resolution (multiple of 16, 256-1024)."),
+    steps: int = typer.Option(1200, "--steps", help="Total training steps."),
+    save_every: int = typer.Option(400, "--save-every", help="Save intermediate checkpoint every N steps."),
+    rank: int = typer.Option(32, "--rank", help="LoRA network_dim rank."),
+    alpha: int = typer.Option(16, "--alpha", help="LoRA network_alpha."),
+    lr: float = typer.Option(1e-4, "--lr", help="Learning rate for AdamW8bit."),
+    seed: int = typer.Option(42, "--seed", help="Random seed."),
+    precision: Literal["auto", "bf16", "fp8"] = typer.Option("auto", "--precision", help="Training precision: auto, bf16, or fp8."),
+    samples: bool = typer.Option(True, "--samples/--no-samples", help="Render 2 unseen-scene preview images after training."),
+    gpu: str = typer.Option("G4", "--gpu", help="Preferred Colab GPU type: G4, A100, H100, or L4."),
+    high_mem: bool = typer.Option(True, "--high-mem/--no-high-mem", help="Request high-RAM Colab runtime."),
+    auto_stop: bool = typer.Option(True, "--auto-stop/--keep-alive", help="Auto-stop Colab runtime after training finishes."),
+    session: str = typer.Option("h3-studio", "--session", help="Colab session name."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Validate dataset and emit remote scripts without starting Colab GPU."),
+) -> None:
+    """Train a Wan2.1/Wan2.2 14B character face LoRA on Colab via musubi-tuner."""
+    cfg = WanLoraTrainConfig(
+        name=name,
+        dataset_dir=str(dataset.resolve()),
+        model_version=model_version,
+        trigger_word=trigger or name,
+        resolution=resolution,
+        max_train_steps=steps,
+        save_every_n_steps=save_every,
+        network_dim=rank,
+        network_alpha=alpha,
+        learning_rate=lr,
+        seed=seed,
+        precision=precision,
+        generate_samples=samples,
+    )
+    root = output_dir or (_default_swaps_root() / "loras")
+    try:
+        res = run_wan_lora_training(
+            cfg,
+            root,
+            gpu=gpu,
+            high_mem=high_mem,
+            auto_stop=auto_stop,
+            session_name=session,
+            dry_run=dry_run,
+        )
+    except ColabAuthRequiredError as exc:
+        console.print(f"[yellow]{exc}[/yellow]")
+        raise typer.Exit(code=2)
+    except (FileNotFoundError, ValueError) as exc:
+        console.print(f"[red]ERROR:[/red] {exc}")
+        raise typer.Exit(code=2)
+
+    if dry_run:
+        hp = res["hyperparams"]
+        console.print(
+            f"[green]LoRA dry-run ready:[/green] name={res['name']} | model={cfg.model_version} | images={res['dataset_count']} | "
+            f"res={hp['resolution']} | steps={hp['max_train_steps']} | rank={hp['network_dim']}/{hp['network_alpha']}"
+        )
+        console.print(f"  Dataset tarball: {res['dataset_tar']}")
+        console.print(f"  Bootstrap:       {res['bootstrap_script']}")
+        if res.get("train_runner_scripts"):
+            for expert, path in res["train_runner_scripts"].items():
+                console.print(f"  Train ({expert}): {path}")
+        else:
+            console.print(f"  Train runner:    {res['train_runner_script']}")
+        console.print(f"  Sample script:   {res['sample_script']}")
+        return
+
+    if res.get("final_loras"):
+        console.print(f"[bold green]LoRA training complete ({cfg.model_version}):[/bold green]")
+        for expert, path in res["final_loras"].items():
+            console.print(f"  {expert:10s}: {path}")
+    else:
+        console.print(f"[bold green]LoRA training complete ({cfg.model_version}):[/bold green] {res['final_lora']}")
+    if res.get("checkpoints"):
+        console.print(f"  Checkpoints:     {len(res['checkpoints'])} saved")
+    if res.get("samples_preview_png"):
+        console.print(f"  Sample preview:  {res['samples_preview_png']}")
+    console.print(f"  Manifest JSON:   {res['manifest_json']}")
+
+
+@app.command("face-swap")
+def face_swap(
+    video: Path = typer.Option(..., "--video", help="Source video clip to face-swap."),
+    lora: Path = typer.Option(..., "--lora", help="Path to trained Wan2.1-T2V-14B character face LoRA (.safetensors)."),
+    face_ref: Path = typer.Option(..., "--face-ref", help="Close-up reference portrait image for VACE conditioning."),
+    job_id: str = typer.Option(..., "--job-id", help="Output job identifier under swaps/."),
+    trigger: str = typer.Option("gugugaga_face", "--trigger", help="LoRA trigger word."),
+    prompt: str = typer.Option("", "--prompt", help="Positive prompt (defaults to trigger + candid 35mm portrait)."),
+    target_point: Optional[str] = typer.Option(None, "--target-point", help="Normalized x,y anchor point on frame 0 (e.g. 0.365,0.43)."),
+    max_side: int = typer.Option(1024, "--max-side", help="Max output video side (multiple of 16)."),
+    fps: int = typer.Option(16, "--fps", help="Target output FPS."),
+    start: float = typer.Option(0.0, "--start", help="Trim start time in seconds."),
+    duration: Optional[float] = typer.Option(None, "--duration", help="Trim duration in seconds."),
+    steps: int = typer.Option(25, "--steps", help="KSampler inference steps."),
+    cfg: float = typer.Option(4.5, "--cfg", help="KSampler CFG scale."),
+    shift: float = typer.Option(8.0, "--shift", help="ModelSamplingSD3 shift."),
+    lora_strength: float = typer.Option(0.9, "--lora-strength", help="LoRA strength_model."),
+    head_expand_w: float = typer.Option(1.45, "--head-expand-w", help="Horizontal head mask expansion ratio."),
+    head_expand_h: float = typer.Option(1.55, "--head-expand-h", help="Vertical head mask expansion ratio."),
+    swaps_dir: Optional[Path] = typer.Option(None, "--swaps-dir", help="Root directory for swap jobs (defaults to swaps/)."),
+    gpu: str = typer.Option("A100", "--gpu", help="Preferred Colab GPU type: A100, G4, or H100."),
+    high_mem: bool = typer.Option(True, "--high-mem/--no-high-mem", help="Request high-RAM Colab runtime."),
+    auto_stop: bool = typer.Option(True, "--auto-stop/--keep-alive", help="Auto-stop Colab runtime when finished."),
+    session: str = typer.Option("h3-studio", "--session", help="Colab session name."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Prepare padded face ref and emit scripts without starting Colab GPU."),
+) -> None:
+    """Replace only the target character's head/face in a video via native ComfyUI Wan2.1 VACE 14B + LoRA."""
+    pt = parse_point_option(target_point) if target_point else None
+    swap_cfg = WanVaceFaceSwapConfig(
+        job_id=job_id,
+        video=str(video.resolve()),
+        lora_path=str(lora.resolve()),
+        face_ref=str(face_ref.resolve()),
+        trigger_word=trigger,
+        prompt=prompt,
+        max_side=max_side,
+        fps=fps,
+        start_sec=start,
+        duration_sec=duration,
+        steps=steps,
+        cfg=cfg,
+        shift=shift,
+        lora_strength=lora_strength,
+        target_point=pt,
+        head_expand_w=head_expand_w,
+        head_expand_h=head_expand_h,
+    )
+    root = swaps_dir or _default_swaps_root()
+    try:
+        res = run_wan_vace_face_swap(
+            swap_cfg,
+            root,
+            gpu=gpu,
+            high_mem=high_mem,
+            auto_stop=auto_stop,
+            session_name=session,
+            dry_run=dry_run,
+        )
+    except ColabAuthRequiredError as exc:
+        console.print(f"[yellow]{exc}[/yellow]")
+        raise typer.Exit(code=2)
+    except (FileNotFoundError, ValueError) as exc:
+        console.print(f"[red]ERROR:[/red] {exc}")
+        raise typer.Exit(code=2)
+
+    if dry_run:
+        console.print(
+            f"[green]VACE face-swap dry-run ready:[/green] {res['job_id']} | "
+            f"{res['width']}x{res['height']} (~{res['estimated_frames']} frames)"
+        )
+        console.print(f"  Padded face ref: {res['padded_ref_png']}")
+        console.print(f"  Graph JSON:      {res['graph_json']}")
+        console.print(f"  Bootstrap:       {res['bootstrap_script']}")
+        console.print(f"  Runner script:   {res['runner_script']}")
+        return
+
+    stats = res.get("vace_stats") or {}
+    console.print(
+        f"[bold green]VACE face-swap complete:[/bold green] {res['final_mp4']} "
+        f"(tracked={stats.get('tracked_frames')}/{stats.get('total_frames')} frames, chunks={stats.get('chunks')})"
+    )
+    if res.get("head_mask_preview_png"):
+        console.print(f"  Head mask preview:    {res['head_mask_preview_png']}")
+    if res.get("compare_mp4"):
+        console.print(f"  Side-by-side compare: {res['compare_mp4']}")
+    if res.get("contact_png"):
+        console.print(f"  QC contact sheet:     {res['contact_png']}")

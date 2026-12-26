@@ -107,7 +107,7 @@ def _build_right_foreground_marshals(mats: dict[str, bpy.types.Material]) -> int
     specs = [
         dict(
             name="Marshal_R1",
-            location=(1.18, -1.65, 0.0),
+            location=(1.02, -1.78, 0.0),
             yaw_deg=1.5,
             height=1.80,
             robe_mat="velvet_black",
@@ -118,8 +118,8 @@ def _build_right_foreground_marshals(mats: dict[str, bpy.types.Material]) -> int
             stocking_mat="ivory_silk",
             hat_kind="bicorne",
             plume=False,
-            prop="staff",
-            arm_pose="holding_staff",
+            prop=None,
+            arm_pose="arm_across_chest",
             head_pitch_deg=5.0,
             head_yaw_deg=18.0,
         ),

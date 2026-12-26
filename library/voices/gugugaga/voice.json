@@ -1,0 +1,26 @@
+{
+  "voice_id": "gugugaga",
+  "name": "咕咕嘎嘎",
+  "description": "咕咕嘎嘎暖萌童声播客/短剧专属音色库",
+  "default_emotion": "default",
+  "samples": {
+    "default": {
+      "audio": "samples/default.mp4",
+      "ref_text": "",
+      "language": "zh",
+      "notes": "默认温暖清晰童声"
+    },
+    "talk": {
+      "audio": "samples/talk.mp4",
+      "ref_text": "",
+      "language": "zh",
+      "notes": "自然口语聊天气口"
+    },
+    "whine": {
+      "audio": "samples/whine.mp4",
+      "ref_text": "",
+      "language": "zh",
+      "notes": "委屈撒娇吐槽语气"
+    }
+  }
+}

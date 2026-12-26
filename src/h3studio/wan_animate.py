@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Literal, Optional
+from typing import Any, Callable, Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -210,6 +210,7 @@ class CharacterSwapJob(BaseModel):
     mask_block_size: int = Field(default=32, ge=8, le=128)
     sam2_model: str = Field(default="sam2_hiera_base_plus.safetensors", min_length=1)
     target_point: Optional[tuple[float, float]] = None
+    positive_points: list[tuple[float, float]] = Field(default_factory=list)
     negative_points: list[tuple[float, float]] = Field(default_factory=list)
 
     keep_audio: bool = True
@@ -238,12 +239,23 @@ class CharacterSwapJob(BaseModel):
             nx, ny = self.target_point
             if not (0.0 <= nx <= 1.0 and 0.0 <= ny <= 1.0):
                 raise ValueError(f"target_point must be normalized in [0, 1], got {self.target_point}.")
+        for pt in self.positive_points:
+            if not (0.0 <= pt[0] <= 1.0 and 0.0 <= pt[1] <= 1.0):
+                raise ValueError(f"positive_points must be normalized in [0, 1], got {pt}.")
         for pt in self.negative_points:
             if not (0.0 <= pt[0] <= 1.0 and 0.0 <= pt[1] <= 1.0):
                 raise ValueError(f"negative_points must be normalized in [0, 1], got {pt}.")
         if self.voice_ref is not None and not self.keep_audio:
             raise ValueError("Cannot set voice_ref when keep_audio=False; enable keep_audio to keep swapped voice.")
         return self
+
+    def effective_positive_points(self) -> list[tuple[float, float]]:
+        """Return ordered deduplicated positive SAM2 anchor points (target_point + positive_points)."""
+        merged: list[tuple[float, float]] = []
+        for pt in ([self.target_point] if self.target_point is not None else []) + list(self.positive_points):
+            if pt not in merged:
+                merged.append(pt)
+        return merged
 
     def effective_relight(self) -> bool:
         """Use Relighting LoRA by default in replace mode, off by default in move mode."""
@@ -286,15 +298,93 @@ def required_wan_weights(job: CharacterSwapJob, quant: str) -> list[dict[str, st
     return [dict(s) for s in specs]
 
 
+def normalized_point_to_pixel(nx: float, ny: float, width: int, height: int) -> tuple[int, int]:
+    """Convert normalized [0, 1] coordinates into clamped pixel (x, y) coordinates."""
+    return (
+        max(0, min(width - 1, int(round(nx * (width - 1))))),
+        max(0, min(height - 1, int(round(ny * (height - 1))))),
+    )
+
+
 def _normalized_points_to_json(points: list[tuple[float, float]], width: int, height: int) -> str:
     coords = [
-        {
-            "x": max(0, min(width - 1, int(round(nx * (width - 1))))),
-            "y": max(0, min(height - 1, int(round(ny * (height - 1))))),
-        }
+        {"x": px, "y": py}
         for nx, ny in points
+        for px, py in (normalized_point_to_pixel(nx, ny, width, height),)
     ]
     return json.dumps(coords)
+
+
+def _add_sam2_mask_nodes(
+    alloc: Callable[[str, dict[str, Any]], str],
+    scaled_vid_id: str,
+    job: CharacterSwapJob,
+    width: int,
+    height: int,
+    *,
+    include_draw_bg: bool = True,
+) -> tuple[str, Optional[str]]:
+    """Attach SAM2 segmentation + GrowMask + BlockifyMask (+ optional DrawMaskOnImage) nodes."""
+    sam2_loader_id = alloc(
+        "DownloadAndLoadSAM2Model",
+        {
+            "model": job.sam2_model,
+            "segmentor": "video",
+            "device": "cuda",
+            "precision": "fp16",
+        },
+    )
+    pos_pts = job.effective_positive_points()
+    pos_pts_str = (
+        _normalized_points_to_json(pos_pts, width, height)
+        if pos_pts
+        else AUTO_POSITIVE_POINTS_TOKEN
+    )
+    pos_pts_id = alloc("PrimitiveString", {"value": pos_pts_str})
+
+    sam2_inputs: dict[str, Any] = {
+        "sam2_model": [sam2_loader_id, 0],
+        "image": [scaled_vid_id, 0],
+        "keep_model_loaded": False,
+        "coordinates_positive": [pos_pts_id, 0],
+        "individual_objects": False,
+    }
+    if job.negative_points:
+        neg_pts_id = alloc(
+            "PrimitiveString",
+            {"value": _normalized_points_to_json(job.negative_points, width, height)},
+        )
+        sam2_inputs["coordinates_negative"] = [neg_pts_id, 0]
+
+    sam2_seg_id = alloc("Sam2Segmentation", sam2_inputs)
+    grow_mask_id = alloc(
+        "GrowMask",
+        {
+            "mask": [sam2_seg_id, 0],
+            "expand": int(job.mask_grow),
+            "tapered_corners": True,
+        },
+    )
+    block_mask_id = alloc(
+        "BlockifyMask",
+        {
+            "masks": [grow_mask_id, 0],
+            "block_size": int(job.mask_block_size),
+            "device": "gpu",
+        },
+    )
+    draw_bg_id: Optional[str] = None
+    if include_draw_bg:
+        draw_bg_id = alloc(
+            "DrawMaskOnImage",
+            {
+                "image": [scaled_vid_id, 0],
+                "mask": [block_mask_id, 0],
+                "color": "0, 0, 0",
+                "device": "gpu",
+            },
+        )
+    return block_mask_id, draw_bg_id
 
 
 def build_wan_animate_comfy_prompt(
@@ -307,6 +397,7 @@ def build_wan_animate_comfy_prompt(
     height: int,
     total_frames: int,
     has_audio: bool = True,
+    clip_vision_crop: Literal["none", "center"] = "none",
     object_info: Optional[dict[str, Any]] = None,
 ) -> dict[str, dict[str, Any]]:
     """Compile a CharacterSwapJob into a ComfyUI /prompt API graph using native WanAnimateToVideo."""
@@ -404,7 +495,7 @@ def build_wan_animate_comfy_prompt(
         {
             "clip_vision": [clip_vision_id, 0],
             "image": [char_loader_id, 0],
-            "crop": "none",
+            "crop": clip_vision_crop,
         },
     )
 
@@ -453,62 +544,15 @@ def build_wan_animate_comfy_prompt(
     bg_video_ref: Optional[list[Any]] = None
     char_mask_ref: Optional[list[Any]] = None
     if job.mode == "replace":
-        sam2_loader_id = alloc(
-            "DownloadAndLoadSAM2Model",
-            {
-                "model": job.sam2_model,
-                "segmentor": "video",
-                "device": "cuda",
-                "precision": "fp16",
-            },
+        block_mask_id, draw_bg_id = _add_sam2_mask_nodes(
+            alloc,
+            scaled_vid_id,
+            job,
+            width,
+            height,
+            include_draw_bg=True,
         )
-        pos_pts_str = (
-            _normalized_points_to_json([job.target_point], width, height)
-            if job.target_point is not None
-            else AUTO_POSITIVE_POINTS_TOKEN
-        )
-        pos_pts_id = alloc("PrimitiveString", {"value": pos_pts_str})
-
-        sam2_inputs: dict[str, Any] = {
-            "sam2_model": [sam2_loader_id, 0],
-            "image": [scaled_vid_id, 0],
-            "keep_model_loaded": False,
-            "coordinates_positive": [pos_pts_id, 0],
-            "individual_objects": False,
-        }
-        if job.negative_points:
-            neg_pts_id = alloc(
-                "PrimitiveString",
-                {"value": _normalized_points_to_json(job.negative_points, width, height)},
-            )
-            sam2_inputs["coordinates_negative"] = [neg_pts_id, 0]
-
-        sam2_seg_id = alloc("Sam2Segmentation", sam2_inputs)
-        grow_mask_id = alloc(
-            "GrowMask",
-            {
-                "mask": [sam2_seg_id, 0],
-                "expand": int(job.mask_grow),
-                "tapered_corners": True,
-            },
-        )
-        block_mask_id = alloc(
-            "BlockifyMask",
-            {
-                "masks": [grow_mask_id, 0],
-                "block_size": int(job.mask_block_size),
-                "device": "cpu",
-            },
-        )
-        draw_bg_id = alloc(
-            "DrawMaskOnImage",
-            {
-                "image": [scaled_vid_id, 0],
-                "mask": [block_mask_id, 0],
-                "color": "0, 0, 0",
-                "device": "cpu",
-            },
-        )
+        assert draw_bg_id is not None
         char_mask_ref = [block_mask_id, 0]
         bg_video_ref = [draw_bg_id, 0]
 
@@ -621,4 +665,71 @@ def build_wan_animate_comfy_prompt(
         ),
     )
 
+    return graph
+
+
+def build_wan_mask_preview_comfy_prompt(
+    job: CharacterSwapJob,
+    *,
+    remote_video: str,
+    width: int,
+    height: int,
+    total_frames: int,
+    object_info: Optional[dict[str, Any]] = None,
+) -> dict[str, dict[str, Any]]:
+    """Compile a SAM2-only ComfyUI /prompt graph that exports the blockified mask video."""
+    if job.mode != "replace":
+        raise ValueError("Mask preview is only applicable to replace mode (move mode does not run SAM2).")
+    if total_frames <= 0 or total_frames > 4096:
+        raise ValueError(
+            f"total_frames must be in [1, 4096] for ComfyUI SAM2 mask preview (got {total_frames}); "
+            "trim the clip with --duration or lower --fps."
+        )
+
+    graph: dict[str, dict[str, Any]] = {}
+    next_id = 1
+
+    def alloc(class_type: str, inputs: dict[str, Any]) -> str:
+        nonlocal next_id
+        nid = str(next_id)
+        next_id += 1
+        graph[nid] = {"class_type": class_type, "inputs": inputs}
+        return nid
+
+    vid_loader_id = alloc("LoadVideo", {"file": remote_video})
+    vid_comp_id = alloc("GetVideoComponents", {"video": [vid_loader_id, 0]})
+    scaled_vid_id = alloc(
+        "ImageScale",
+        {
+            "image": [vid_comp_id, 0],
+            "upscale_method": "lanczos",
+            "width": int(width),
+            "height": int(height),
+            "crop": "center",
+        },
+    )
+    block_mask_id, _ = _add_sam2_mask_nodes(
+        alloc,
+        scaled_vid_id,
+        job,
+        width,
+        height,
+        include_draw_bg=False,
+    )
+    mask_img_id = alloc("MaskToImage", {"mask": [block_mask_id, 0]})
+    create_vid_id = alloc(
+        "CreateVideo",
+        {
+            "images": [mask_img_id, 0],
+            "fps": float(job.fps),
+        },
+    )
+    alloc(
+        "SaveVideo",
+        _save_video_inputs(
+            [create_vid_id, 0],
+            filename_prefix=f"wan_mask_preview/{job.job_id}",
+            object_info=object_info,
+        ),
+    )
     return graph

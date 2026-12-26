@@ -1,0 +1,68 @@
+{
+  "job_id": "gugugaga_plaza_shot2_corridor",
+  "video": "/Users/quanxingxiao/workspace/cineforge/swaps/raw/04_plaza_corridor_trump_src.mp4",
+  "character": "/Users/quanxingxiao/workspace/cineforge/swaps/assets/gugugaga_christmas_schoolbag.png",
+  "mode": "replace",
+  "prompt": "A cute chubby East Asian toddler boy wearing a red velvet Santa hat with white fluffy fur trim, a festive red winter coat with white sherpa fleece trim, matching red winter pants, brown suede boots, and a yellow dual-strap backpack walks naturally through the grand Plaza Hotel, admiring the interior and asking for directions, crisp details, natural warm chandelier lighting integration, stable identity.",
+  "negative_prompt": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走",
+  "width": null,
+  "height": null,
+  "max_side": 1024,
+  "fps": 16,
+  "start_sec": 0.0,
+  "duration_sec": null,
+  "chunk_frames": 77,
+  "overlap_frames": 5,
+  "quant": "bf16",
+  "turbo": false,
+  "steps": 20,
+  "cfg": 4.0,
+  "shift": 8.0,
+  "relight": true,
+  "relight_strength": 0.8,
+  "lightx2v_strength": 1.0,
+  "seed": 42,
+  "mask_grow": 26,
+  "mask_block_size": 32,
+  "sam2_model": "sam2_hiera_base_plus.safetensors",
+  "target_point": [
+    0.36,
+    0.65
+  ],
+  "positive_points": [
+    [
+      0.365,
+      0.35
+    ],
+    [
+      0.365,
+      0.43
+    ],
+    [
+      0.36,
+      0.85
+    ]
+  ],
+  "negative_points": [
+    [
+      0.06,
+      0.5
+    ],
+    [
+      0.53,
+      0.5
+    ],
+    [
+      0.88,
+      0.36
+    ]
+  ],
+  "keep_audio": true,
+  "voice_ref": "/Users/quanxingxiao/workspace/cineforge/stories/gugugaga_postgrad/assets/audio/gugugaga_voice_warm_ref.mp4",
+  "voice_keep_bg": true,
+  "voice_steps": 25,
+  "voice_cfg_rate": 0.7,
+  "voice_pitch_shift": 0,
+  "voice_f0_condition": false,
+  "side_by_side": true
+}
