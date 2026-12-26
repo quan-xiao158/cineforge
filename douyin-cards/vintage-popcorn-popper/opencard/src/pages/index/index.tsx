@@ -123,6 +123,7 @@ export default function IndexPage() {
   const hudSyncTickRef = useRef(0);
   const warnPlayedRef = useRef(false);
   const scorchVoicePlayedRef = useRef(false);
+  const resultOpenedAtRef = useRef(0);
   const cardSaveRef = useRef<CardSave>(DEFAULT_CARD_SAVE);
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timeoutsRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
@@ -246,6 +247,7 @@ export default function IndexPage() {
       );
       setBurstSeq((s) => s + 1);
       setResult(roundResult);
+      resultOpenedAtRef.current = Date.now();
       setPhase("result");
       phaseRef.current = "result";
 
@@ -436,10 +438,41 @@ export default function IndexPage() {
     [clearScheduled, showFloat, startLoop, stopLoop],
   );
 
-  const handleReplayRandom = useCallback(() => {
+  const handleCloseResult = useCallback(() => {
+    if (Date.now() - resultOpenedAtRef.current < 350) return;
+    audioRef.current.stopAll();
     const nextIng = pickRandomIngredient(ingredientRef.current);
-    startRound(nextIng, false);
-  }, [startRound]);
+    ingredientRef.current = nextIng;
+    timeLeftMsRef.current = ROUND_DURATION_MS;
+    pressureRef.current = 0;
+    fireLevelRef.current = INITIAL_FIRE_LEVEL;
+    uniformityRef.current = 50;
+    crankCountRef.current = 0;
+    coalCountRef.current = 0;
+    sinceCrankMsRef.current = 0;
+    scorchingRef.current = false;
+    spinAngleRef.current = 0;
+    spinVelocityRef.current = 0;
+    spinFrameRef.current = 0;
+    warnPlayedRef.current = false;
+    scorchVoicePlayedRef.current = false;
+    phaseRef.current = "idle";
+
+    setIngredientId(nextIng);
+    setTimeLeftMs(ROUND_DURATION_MS);
+    setPressure(0);
+    setFireLevel(INITIAL_FIRE_LEVEL);
+    setUniformity(50);
+    setCrankCount(0);
+    setSpinFrame(0);
+    setIsScorching(false);
+    setCoalFlareSeq(0);
+    setFloatText("");
+    setFloatKind("");
+    setBurstKind("none");
+    setResult(null);
+    setPhase("idle");
+  }, []);
 
   const handleSelectIngredient = useCallback((id: IngredientId) => {
     if (phaseRef.current === "playing") return;
@@ -649,7 +682,9 @@ export default function IndexPage() {
 
         <View className="hud-center">
           {phase === "result" ? (
-            <Text className="hud-status-text">本炉出锅结算</Text>
+            <Text className="hud-status-text">
+              {cardSave.bestScore > 0 ? `本炉结算 · 最佳${cardSave.bestScore}分` : "本炉出锅结算"}
+            </Text>
           ) : (
             <View className="hud-timer-box">
               <Text
@@ -685,17 +720,13 @@ export default function IndexPage() {
             </View>
           </View>
 
-          {phase !== "result" ? (
-            <View
-              className="hud-landing-btn"
-              ariaLabel="去小卖部经营"
-              onClick={handleOpenLanding}
-            >
-              <Text className="hud-landing-text">去小卖部 ›</Text>
-            </View>
-          ) : (
-            <Text className="hud-best-text">{`最佳 ${cardSave.bestScore}分`}</Text>
-          )}
+          <View
+            className="hud-landing-btn"
+            ariaLabel="去小卖部经营"
+            onClick={handleOpenLanding}
+          >
+            <Text className="hud-landing-text">去小卖部 ›</Text>
+          </View>
         </View>
       </View>
 
@@ -918,6 +949,17 @@ export default function IndexPage() {
               isCompact ? "result-stage is-compact" : "result-stage is-large"
             }
           >
+            <View
+              className={
+                isCompact ? "result-close-btn result-close-btn-compact" : "result-close-btn"
+              }
+              ariaLabel="关闭结果卡片"
+              onClick={handleCloseResult}
+            >
+              <View className="result-close-bar-a" />
+              <View className="result-close-bar-b" />
+            </View>
+
             {burstSeq > 0 && burstKind === "gold" ? (
               <View key={`bg-${burstSeq}`} className="result-burst-layer">
                 {POP_PARTICLES.map((num) => (
@@ -1111,22 +1153,10 @@ export default function IndexPage() {
             </View>
           </View>
         ) : (
-          <View className="footer-row">
-            <View
-              className={isCompact ? "btn-iron is-compact" : "btn-iron"}
-              ariaLabel="再来一炉"
-              onClick={handleReplayRandom}
-            >
-              <Text className="btn-iron-text">再来一炉</Text>
-            </View>
-
-            <View
-              className={isCompact ? "btn-pop-cta is-compact" : "btn-pop-cta"}
-              ariaLabel="去小卖部经营"
-              onClick={handleOpenLanding}
-            >
-              <Text className="btn-pop-cta-text is-sm">去小卖部经营</Text>
-            </View>
+          <View className="result-footer-hint">
+            <Text className="result-footer-hint-text">
+              点击右上角 × 关闭结果卡片，继续摇下一炉
+            </Text>
           </View>
         )}
       </View>
