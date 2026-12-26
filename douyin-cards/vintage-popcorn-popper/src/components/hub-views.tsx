@@ -287,12 +287,33 @@ export function HubViews({
 
             {TITLES.map((t) => {
               const earned = save.titles.includes(t.id)
+              const titleBasket =
+                t.id === 'explode'
+                  ? 'basket-burnt'
+                  : t.id === 'uneven'
+                    ? 'basket-halfburnt'
+                    : t.id === 'early'
+                      ? 'basket-raw'
+                      : t.id === 'god'
+                        ? 'basket-corn'
+                        : t.id === 'master'
+                          ? 'basket-rice'
+                          : 'basket-ricecake'
               return (
                 <View
                   key={t.id}
-                  className="flex items-center justify-between border-b border-[#FFC65C]/15 py-4"
+                  className="flex items-center justify-between gap-3 border-b border-[#FFC65C]/15 py-4"
                 >
-                  <View className="min-w-0 flex-1 pr-3">
+                  <View className="h-11 w-11 shrink-0">
+                    <SafeImage
+                      assetId={titleBasket}
+                      mode="aspectFit"
+                      className={`h-full w-full ${earned ? '' : 'opacity-30'}`}
+                      fallbackLabel={t.name.slice(0, 2)}
+                    />
+                  </View>
+
+                  <View className="min-w-0 flex-1 pr-2">
                     <View className="flex items-center gap-2">
                       <Text
                         className={`pop-font-brand block text-lg font-bold leading-6 ${

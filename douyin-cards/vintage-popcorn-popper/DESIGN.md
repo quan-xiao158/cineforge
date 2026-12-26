@@ -40,23 +40,26 @@ Surface: both（兴趣卡 OpenCard + 兴趣卡落地页 MicroApp，个人页作�
 | --- | --- | --- | --- | --- | --- |
 | `bg-hero` | 宿主 `CardBackgroundUrl`（经 `asset card-background` 合成 1440×2560） | 16:9 · 2720×1530 | 否 | 黄昏红砖胡同拐角小卖部、二八自行车、暖路灯、煤炉蒸气，底部 30% 低纹理深暖煤灰 `#1B1410`，无文字 | `feed/feed-card.json` |
 | `app-icon` | 项目方形图标（`publish config --icon`） | 1:1 · 1024×1024 → 512×512 | 否 | 黑铸铁葫芦炉喷出漫天金黄爆米花粒，暖褐微光底，缩至 200px 辨识极佳，无文字 | `publish config` |
-| `popper-stage` | 卡面左炉舞台 & 落地页 1 号转炉 | 3:2 · 2496×1664 → 裁边宽 960 | 是（绿幕 `#00B140`） | 3/4 视角锤纹黑铸铁葫芦炉 + 左侧木柄摇把 + 通红煤火盆 + 右侧系口粗麻袋，三底零绿边零阴影 | `opencard/src/assets/manifest.ts` / `src/assets/manifest.ts` |
+| `popper-stage` | 卡面左炉舞台 & 落地页 1 号转炉（静态参考母版） | 3:2 · 2496×1664 → 裁边宽 960 | 是（绿幕 `#00B140`） | 3/4 视角锤纹黑铸铁葫芦炉 + 左侧木柄摇把 + 通红煤火盆 + 右侧系口粗麻袋，三底零绿边零阴影 | `opencard/src/assets/manifest.ts` / `src/assets/manifest.ts` |
+| `popper-spin-sheet` | V1.1 摇炉 360° 旋转动画精灵表（卡面 & 落地页） | Blender 5.2.1 Cycles 离线渲染 · 4×4 网格（16 帧行主序 `0..15`，每帧 `320×320`）→ `1280×1280` PNG（`159 KB`） | 是（`film_transparent` 原生透明 RGBA，零边缘光晕） | 摇把朝向观众 3/4 仰俯约 20° 视角：黑铸铁葫芦炉、筋条、黄铜标识筋、前锁扣 T 柄与 L 型木柄摇把绕水平轴每帧 `22.5°` 顺时针 360° 旋转；A 字铆钉铁架、红亮炭盆与左后麻袋 100% 静止锁定 | 同上 |
 | `shop-front` | 落地页首屏门面主图 | 3:4 · 1752×2336 → 960×1280 JPEG | 否 | 90 年代放学小卖部，上方木招牌**完全空白**供代码叠「红星放学小卖部」，玻璃糖罐、铁皮机器人、爆米花小车齐全，底部 25% 渐暗至 `#16110E` | `src/assets/manifest.ts` |
 | `gauge-dial` | 卡面与落地页右侧黄铜气压表底图 | 3×2 格 · 360×360 正方居中 | 是（品红幕 `#FF00FF`） | 复古抛光黄铜圆表盘，内弧绿→琥珀→红三段色带，**零数字零指针零眩光**，圆心严格居中适配 CSS 红针旋转 | 同上 |
 | `basket-popcorn` | 甜玉米满筐结果图 | 3×2 格 · 420×420 | 是（品红幕 `#FF00FF`） | 冒尖金黄奶油玉米爆米花竹匾，三底零紫边 | 同上 |
 | `basket-rice` | 大米花满筐结果图 | 3×2 格 · 420×420 | 是（品红幕 `#FF00FF`） | 蓬松雪白大米花竹匾，颗粒分明，三底零紫边 | 同上 |
 | `basket-ricecake` | 年糕片满筐结果图 | 3×2 格 · 420×420 | 是（品红幕 `#FF00FF`） | 酥脆金黄膨化年糕片竹匾，焦香诱人，三底零紫边 | 同上 |
 | `basket-raw` | 早产夹生低分结果图 | 3×2 格 · 420×420 | 是（品红幕 `#FF00FF`） | 浅底竹匾内硬邦邦半生黄玉米粒，三底零紫边 | 同上 |
-| `basket-burnt` | 炸炉/受热不均焦炭结果图 | 3×2 格 · 420×420 | 是（品红幕 `#FF00FF`） | 乌黑焦炭玉米渣破筐，轮廓利落无飘烟残留 | 同上 |
+| `basket-burnt` | 炸炉焦炭结果图 | 3×2 格 · 420×420 | 是（品红幕 `#FF00FF`） | 乌黑焦炭玉米渣破筐，轮廓利落无飘烟残留 | 同上 |
+| `basket-halfburnt` | V1.1 受热不均「半边黑锅侠」结果图 | 1:1 · 420×420 | 是（品红幕 `#FF00FF`） | 圆形竹匾对半分明：左半乌黑焦炭爆米花团、右半浅黄生硬玉米粒，三底零紫边零孔洞 | 同上 |
 | `char-*-happy` | 5 位街坊满意胸像（`grandpa`/`boy`/`girl`/`student`/`auntie`） | 5 等分横排 · 340×340 贴底 | 是（绿幕 `#00B140`） | 统一水粉暖调与头身比，无绿衣，笑容生动 | 同上 |
 | `char-*-shocked` | 5 位街坊炸炉/硌牙喜剧胸像（同 5 人一一对应） | 5 等分横排 · 340×340 贴底 | 是（绿幕 `#00B140`） | 由 happy 参考图精修生成，黑烟花脸/捂牙/捂耳神态鲜明，无裁手零绿边 | 同上 |
 | `icon-crank` ~ `icon-coin` | 8 枚怀旧道具/升级图标（`crank`/`sugar`/`mug`/`corn`/`sausage`/`maltsugar`/`megaphone`/`coin`） | 4×2 格 · 240×240 | 是（品红幕 `#FF00FF`） | 摇把、老冰糖、红搪瓷缸（无字）、金玉米棒（干壳无绿叶）、烤淀粉肠、旋涡麦芽糖、高音大喇叭、无字铝分币，三底零紫边 | 同上 |
 
-### 7 条音频资产清单（分层 Foley 拟音 + 神经语音，单声道 44.1kHz 64kbps MP3，均 `< 26 KB`）
+### 8 条音频资产清单（分层 Foley 拟音 + 神经语音，单声道 44.1kHz 64kbps MP3，均 `< 26 KB`）
 
 | ID | 触发时机 | 时长 | 台词 / 音效描述 |
 | --- | --- | --- | --- |
 | `sfx_crank` | 猛摇受热 / 撒老冰糖 | `0.52s` | 铸铁棘轮嘎吱摇把声 + 煤火噼啪声 |
+| `sfx_coal` | V1.1 添煤/加旺炉火 | `0.56s` | 铁煤铲清脆叮当 + 煤块落入炭火 + 暖呼火苗腾起声与余烬噼啪 |
 | `sfx_warn_voice` | 气压首次升至 `≥ 88` 红区 | `1.80s` | 急促气压滴答 + 「快捂耳朵！要响啦！」 |
 | `sfx_pop_god` | `95.0–99.9` 封神极限开炮 | `2.82s` | 浑厚「嘭——！」炮响 + 金花倾泻 + 「哇！九十九极限开炮，香飘十里！」 |
 | `sfx_pop_good` | 稳健满锅 / 其余正向结算 | `2.57s` | 干脆「嘭！」+ 柳筐哗啦 + 大爷「金黄酥脆，满当当一柳筐！」 |
@@ -180,12 +183,14 @@ Layout: 无（按 widget 最小骨架自定义）
   "visualFocus": "卡面：左炉右表黄金构图（黑铸铁葫芦炉架在通红煤火上 + 右侧黄铜气压表盘配纯 CSS 旋转红针）占 Body 65%-75%；落地页：首屏空白招牌的红星放学小卖部插画延续同一暖煤灰复古水粉语言，经营态复用同一套炉台、表盘、道具与街坊胸像。",
   "assets": [
     {"id": "popper-stage", "role": "scene", "status": "ready", "resourceFile": "feed/feed-card.json", "observation": "3/4 视角黑铸铁葫芦炉 + 左侧木柄摇把 + 通红煤火盆 + 右侧系口粗麻袋，绿幕抠图三底零绿边零阴影，主体质感突出。"},
+    {"id": "popper-spin-sheet", "role": "scene", "status": "ready", "resourceFile": "feed/feed-card.json", "observation": "V1.1 Blender 5.2.1 离线渲染 4x4 精灵表（1280x1280，16 帧行主序，每帧 320x320，159KB 原生 RGBA 透明底）：摇把朝前 3/4 视角，铁架炭盆麻袋完全静止，葫芦炉与木柄摇把每帧 22.5° 旋转一周，经复古水粉暖调调色与三底质检零光晕。"},
     {"id": "gauge-dial", "role": "subject", "status": "ready", "resourceFile": "feed/feed-card.json", "observation": "360x360 正方居中抛光黄铜圆表盘，内弧绿-琥珀-红三段清晰，无数字无指针无眩光，品红幕三底零杂边，适配 CSS 红针精准旋转。"},
     {"id": "basket-popcorn", "role": "subject", "status": "ready", "resourceFile": "feed/feed-card.json", "observation": "420x420 满筐金黄奶油玉米爆米花，竹匾纹理与爆米花光泽清晰，品红幕三底零紫边。"},
     {"id": "basket-rice", "role": "subject", "status": "ready", "resourceFile": "feed/feed-card.json", "observation": "420x420 满筐雪白蓬松大米花，颗粒质感分明，品红幕三底零紫边。"},
     {"id": "basket-ricecake", "role": "subject", "status": "ready", "resourceFile": "feed/feed-card.json", "observation": "420x420 满筐金黄酥脆膨化年糕片，色泽诱人，品红幕三底零紫边。"},
     {"id": "basket-raw", "role": "subject", "status": "ready", "resourceFile": "feed/feed-card.json", "observation": "420x420 浅筐硬邦邦半生黄玉米粒，与满筐形成强烈对比，品红幕三底零紫边。"},
     {"id": "basket-burnt", "role": "subject", "status": "ready", "resourceFile": "feed/feed-card.json", "observation": "420x420 乌黑焦炭玉米渣破筐，轮廓利落无飘烟残留，品红幕三底零紫边。"},
+    {"id": "basket-halfburnt", "role": "subject", "status": "ready", "resourceFile": "feed/feed-card.json", "observation": "V1.1 420x420 竹匾半焦半生结果图（左焦炭右生豆），品红幕抠图三底零紫边零孔洞。"},
     {"id": "char-grandpa-happy", "role": "subject", "status": "ready", "resourceFile": "feed/feed-card.json", "observation": "340x340 贴底慈祥白胡子老爷爷笑捧爆米花，绿幕三底零绿边。"},
     {"id": "char-boy-shocked", "role": "subject", "status": "ready", "resourceFile": "feed/feed-card.json", "observation": "340x340 贴底红领巾小男孩黑烟花脸张大嘴惊呆，绿幕三底零绿边。"},
     {"id": "shop-front", "role": "scene", "status": "ready", "resourceFile": "feed/feed-card.json", "observation": "960x1280 3:4 90 年代放学小卖部门面，顶部空白旧木招牌供叠字，玻璃糖罐与爆米花车齐全，底部渐暗至 #16110E。"}

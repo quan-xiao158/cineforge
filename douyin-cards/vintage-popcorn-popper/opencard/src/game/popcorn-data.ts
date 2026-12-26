@@ -12,6 +12,8 @@ export type TitleId =
 
 export type NeighborId = "grandpa" | "boy" | "girl" | "student" | "auntie";
 
+export type FireTier = "low" | "mid" | "high";
+
 export type CardSave = {
   schemaVersion: 1;
   bestScore: number;
@@ -25,8 +27,6 @@ export type IngredientSpec = {
   id: IngredientId;
   name: string;
   shortTag: string;
-  rateSlow: number;
-  rateFast: number;
   surgeAt: number;
   goldenMin: number;
   goldenMax: number;
@@ -56,10 +56,9 @@ export type RoundResult = {
   deltaFromBoom: number;
   uniformity: number;
   crankCount: number;
-  sugarUsed: boolean;
+  coalCount: number;
   score: number;
   ingredientBonus: number;
-  sugarBonus: number;
   titleId: TitleId;
   titleName: string;
   neighborAsset: ImageAssetKey;
@@ -68,32 +67,39 @@ export type RoundResult = {
   sfx: AudioAssetKey;
   isLongVibrate: boolean;
   quote: string;
+  headline: string;
 };
 
 export const CARD_SAVE_KEY = "popcorn_card_v1";
-export const TICK_MS = 50;
-export const CRANK_PRESSURE_STEP = 6.5;
-export const CRANK_UNIFORMITY_STEP = 14;
-export const SUGAR_MIN_PRESSURE = 50;
-export const SUGAR_MAX_PRESSURE = 88;
-export const SUGAR_BONUS_SCORE = 8;
-export const WARN_PRESSURE = 88;
+export const ROUND_DURATION_MS = 10000;
+export const LOOP_TICK_MS = 33;
+export const INITIAL_FIRE_LEVEL = 44;
+export const FIRE_DECAY_PER_SEC = 12;
+export const COAL_ADD_STEP = 25;
+export const CRANK_PRESSURE_NUDGE = 2.0;
+export const CRANK_UNIFORMITY_STEP = 18;
+export const SPIN_IMPULSE_DEG_PER_SEC = 520;
+export const SPIN_MAX_DEG_PER_SEC = 1320;
+export const SPIN_DAMPING_K = 1.44; // 520 / 1.44 ~= 361 deg full turn per tap
+export const SCORCH_FIRE_THRESHOLD = 45;
+export const SCORCH_IDLE_MS = 1400;
+export const UNEVEN_UNIFORMITY_THRESHOLD = 55;
 export const MIN_CRANKS_FOR_EVEN = 3;
 export const EARLY_THRESHOLD = 65;
+export const WARN_PRESSURE = 88;
+export const WARN_TIME_MS = 2800;
 
 export const INGREDIENT_LIST: readonly IngredientSpec[] = [
   {
     id: "corn",
     name: "甜玉米",
     shortTag: "稳火",
-    rateSlow: 5.2,
-    rateFast: 10.5,
     surgeAt: 75,
     goldenMin: 86,
     goldenMax: 94.9,
     godMin: 95.0,
     bonusScore: 0,
-    hint: "稳步升温 · 95.0神区",
+    hint: "稳火控温 · 95神区",
     accentColor: "#FFC65C",
     basketAsset: "basket-corn",
   },
@@ -101,14 +107,12 @@ export const INGREDIENT_LIST: readonly IngredientSpec[] = [
     id: "rice",
     name: "大米花",
     shortTag: "+5分",
-    rateSlow: 4.8,
-    rateFast: 14.0,
     surgeAt: 72,
     goldenMin: 85,
     goldenMax: 94.9,
     godMin: 95.0,
     bonusScore: 5,
-    hint: "后段狂飙 · 奖励+5",
+    hint: "后段飙压 · 奖励+5",
     accentColor: "#FFE8B8",
     basketAsset: "basket-rice",
   },
@@ -116,8 +120,6 @@ export const INGREDIENT_LIST: readonly IngredientSpec[] = [
     id: "ricecake",
     name: "年糕片",
     shortTag: "+8分",
-    rateSlow: 5.8,
-    rateFast: 12.5,
     surgeAt: 78,
     goldenMin: 86,
     goldenMax: 95.9,
@@ -143,7 +145,7 @@ export const TITLE_MAP: Record<TitleId, TitleSpec> = {
     mood: "happy",
     basketOverride: null,
     sfx: "sfx_pop_god",
-    quote: "小明眼睛放光：99极限开炮，满巷子小孩都馋哭啦！",
+    quote: "小明眼睛放光：99极限卡点开炮，满巷子小孩都馋哭啦！",
     isLongVibrate: true,
   },
   master: {
@@ -153,7 +155,7 @@ export const TITLE_MAP: Record<TitleId, TitleSpec> = {
     mood: "happy",
     basketOverride: null,
     sfx: "sfx_pop_good",
-    quote: "爷爷直竖大拇指：金黄酥脆满当当一柳筐，老冰糖挂霜真香！",
+    quote: "爷爷直竖大拇指：金黄酥脆满当当一柳筐，火候摇得真匀！",
     isLongVibrate: false,
   },
   shy: {
@@ -163,7 +165,7 @@ export const TITLE_MAP: Record<TitleId, TitleSpec> = {
     mood: "happy",
     basketOverride: null,
     sfx: "sfx_pop_good",
-    quote: "小雨捂耳朵：开早一点点也很香，下回再敢憋半秒冲95！",
+    quote: "小雨捂耳朵：挺香挺安全，下回敢不敢多添一勺炭冲95？",
     isLongVibrate: false,
   },
   uneven: {
@@ -171,9 +173,9 @@ export const TITLE_MAP: Record<TitleId, TitleSpec> = {
     name: "半边黑锅侠",
     neighborId: "student",
     mood: "shocked",
-    basketOverride: "basket-burnt",
+    basketOverride: "basket-halfburnt",
     sfx: "sfx_pop_uneven",
-    quote: "阿强挠头乐：光烧火不摇把，一边焦黑一边生，手速得跟上！",
+    quote: "阿强挠头乐：一面夹生一面黑成炭！光烧火不摇炉可不行！",
     isLongVibrate: false,
   },
   early: {
@@ -183,7 +185,7 @@ export const TITLE_MAP: Record<TitleId, TitleSpec> = {
     mood: "shocked",
     basketOverride: "basket-raw",
     sfx: "sfx_pop_early",
-    quote: "爷爷捂腮帮：全是硬邦邦生玉米豆，大爷假牙差点崩掉半颗！",
+    quote: "爷爷捂腮帮：火力不够没熟！生玉米豆差点崩掉大爷假牙！",
     isLongVibrate: false,
   },
   explode: {
@@ -210,8 +212,48 @@ export function round1(val: number): number {
   return Math.round(val * 10) / 10;
 }
 
-export function getPressureRate(ingredient: IngredientSpec, pressure: number): number {
-  return pressure >= ingredient.surgeAt ? ingredient.rateFast : ingredient.rateSlow;
+export function getFireTier(fireLevel: number): FireTier {
+  if (fireLevel > 68) return "high";
+  if (fireLevel >= 28) return "mid";
+  return "low";
+}
+
+export function getFireLabel(fireLevel: number): string {
+  const tier = getFireTier(fireLevel);
+  if (tier === "high") return "烈火";
+  if (tier === "mid") return "旺火";
+  return "微火";
+}
+
+export function getPressureRate(
+  ingredient: IngredientSpec,
+  fireLevel: number,
+  pressure: number,
+): number {
+  let ingScale = 1.0;
+  if (ingredient.id === "rice") {
+    ingScale = pressure >= ingredient.surgeAt ? 1.18 : 0.94;
+  } else if (ingredient.id === "ricecake") {
+    ingScale = pressure >= ingredient.surgeAt ? 1.12 : 1.04;
+  }
+
+  let base: number;
+  if (fireLevel < 28) {
+    base = 1.4 + (fireLevel / 28) * 1.1; // 1.4 - 2.5 / s
+  } else if (fireLevel <= 68) {
+    const t = (fireLevel - 28) / 40;
+    base = 6.0 + t * 5.6; // 6.0 - 11.6 / s
+  } else {
+    const t = (fireLevel - 68) / 32;
+    base = 13.0 + t * 9.0; // 13.0 - 22.0 / s
+  }
+  return base * ingScale;
+}
+
+export function getUniformityDecayPerSec(fireLevel: number): number {
+  if (fireLevel >= 68) return 14;
+  if (fireLevel >= 45) return 9.5;
+  return 4.5;
 }
 
 /** 0 -> -120deg, 50 -> 0deg, 100 -> +120deg (explosion pushes to +128deg) */
@@ -220,32 +262,43 @@ export function pressureToAngleDeg(pressure: number): number {
   return -120 + (clamped / 100) * 240;
 }
 
+export function angleToFrameIndex(angleDeg: number): number {
+  const raw = Math.round(angleDeg / 22.5);
+  return ((raw % 16) + 16) % 16;
+}
+
 export function calcPopResult(params: {
   ingredientId: IngredientId;
   pressure: number;
   uniformity: number;
   crankCount: number;
-  sugarUsed: boolean;
+  coalCount: number;
 }): RoundResult {
   const ing = INGREDIENT_MAP[params.ingredientId];
   const pressure = round1(Math.max(0, params.pressure));
   const uniformity = Math.round(Math.max(0, Math.min(100, params.uniformity)));
   const exploded = pressure >= 100;
-  const sugarBonus = params.sugarUsed ? SUGAR_BONUS_SCORE : 0;
   const ingredientBonus = ing.bonusScore;
+  const deltaFromBoom = exploded
+    ? round1(pressure - 100)
+    : round1(100 - pressure);
 
   let titleId: TitleId = "shy";
-  let rawScore = 68;
+  let rawScore = 70;
+  let headline = "";
 
   if (exploded) {
     titleId = "explode";
     rawScore = Math.max(12, Math.round(24 - (pressure - 100) * 2));
+    headline = `本局定格气压：${pressure.toFixed(1)}（已爆炉超压 +${deltaFromBoom.toFixed(1)} · 提前崩飞！）`;
   } else if (pressure < EARLY_THRESHOLD) {
     titleId = "early";
-    rawScore = Math.min(54, Math.max(15, Math.round(pressure * 0.72 + sugarBonus * 0.5)));
-  } else if (params.crankCount < MIN_CRANKS_FOR_EVEN) {
+    rawScore = Math.min(54, Math.max(15, Math.round(pressure * 0.72)));
+    headline = `本局定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)} · 火力不够没熟！）`;
+  } else if (params.crankCount < MIN_CRANKS_FOR_EVEN || uniformity < UNEVEN_UNIFORMITY_THRESHOLD) {
     titleId = "uneven";
-    rawScore = Math.min(62, Math.max(38, Math.round(pressure * 0.52 + uniformity * 0.16)));
+    rawScore = Math.min(62, Math.max(38, Math.round(pressure * 0.48 + uniformity * 0.22)));
+    headline = `本局定格气压：${pressure.toFixed(1)}（一面夹生一面黑成炭 · 均匀度${uniformity}%）`;
   } else if (pressure >= ing.godMin) {
     titleId = "god";
     const span = Math.max(0.1, 99.9 - ing.godMin);
@@ -253,32 +306,32 @@ export function calcPopResult(params: {
     const precisionBonus = pressure >= 99.0 ? 2 : 0;
     rawScore = Math.min(
       100,
-      Math.round(93 + ratio * 5 + precisionBonus + sugarBonus * 0.25 + ingredientBonus * 0.25),
+      Math.round(94 + ratio * 4 + precisionBonus + ingredientBonus * 0.25),
     );
+    headline = `本局定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)}）`;
   } else if (pressure >= ing.goldenMin) {
     titleId = "master";
     const span = Math.max(0.1, ing.godMin - ing.goldenMin);
     const ratio = Math.min(1, (pressure - ing.goldenMin) / span);
     rawScore = Math.min(
       94,
-      Math.round(80 + ratio * 6 + Math.round(uniformity / 34) + Math.round(sugarBonus * 0.5) + Math.round(ingredientBonus * 0.4)),
+      Math.round(82 + ratio * 7 + Math.round(uniformity / 34) + Math.round(ingredientBonus * 0.35)),
     );
+    headline = `本局定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)}）`;
   } else {
     titleId = "shy";
     const span = Math.max(0.1, ing.goldenMin - EARLY_THRESHOLD);
     const ratio = Math.min(1, (pressure - EARLY_THRESHOLD) / span);
     rawScore = Math.min(
       84,
-      Math.round(62 + ratio * 11 + Math.round(sugarBonus * 0.6) + Math.round(ingredientBonus * 0.4)),
+      Math.round(64 + ratio * 12 + Math.round(ingredientBonus * 0.35)),
     );
+    headline = `本局定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)}）`;
   }
 
   const spec = TITLE_MAP[titleId];
   const basketAsset = spec.basketOverride ?? ing.basketAsset;
   const neighborAsset = `char-${spec.neighborId}-${spec.mood}` as ImageAssetKey;
-  const deltaFromBoom = exploded
-    ? round1(pressure - 100)
-    : round1(100 - pressure);
 
   return {
     ingredientId: params.ingredientId,
@@ -288,10 +341,9 @@ export function calcPopResult(params: {
     deltaFromBoom,
     uniformity,
     crankCount: params.crankCount,
-    sugarUsed: params.sugarUsed,
+    coalCount: params.coalCount,
     score: Math.max(0, Math.min(100, rawScore)),
     ingredientBonus,
-    sugarBonus,
     titleId: spec.id,
     titleName: spec.name,
     neighborAsset,
@@ -300,6 +352,7 @@ export function calcPopResult(params: {
     sfx: spec.sfx,
     isLongVibrate: spec.isLongVibrate,
     quote: spec.quote,
+    headline,
   };
 }
 

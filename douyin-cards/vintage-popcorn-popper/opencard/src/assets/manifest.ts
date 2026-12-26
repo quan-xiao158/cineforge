@@ -1,10 +1,12 @@
 export const IMAGE_ASSETS = {
   "popper-stage": "https://lf-aihub.douyinpic.com/obj/developer/card_7723492847491582756_ext/1eb1fc939ce3.png",
+  "popper-spin-sheet": "https://lf-aihub.douyinpic.com/obj/developer/card_7723492847491582756_ext/b474b0033dac.png",
   "gauge-dial": "https://lf-aihub.douyinpic.com/obj/developer/card_7723492847491582756_ext/97b0cab3072b.png",
   "basket-corn": "https://lf-aihub.douyinpic.com/obj/developer/card_7723492847491582756_ext/33dc973efdf4.png",
   "basket-rice": "https://lf-aihub.douyinpic.com/obj/developer/card_7723492847491582756_ext/dc09c30a7738.png",
   "basket-ricecake": "https://lf-aihub.douyinpic.com/obj/developer/card_7723492847491582756_ext/eb2f4a69060c.png",
   "basket-raw": "https://lf-aihub.douyinpic.com/obj/developer/card_7723492847491582756_ext/f0723abbc0ab.png",
+  "basket-halfburnt": "https://lf-aihub.douyinpic.com/obj/developer/card_7723492847491582756_ext/ec5c76194567.png",
   "basket-burnt": "https://lf-aihub.douyinpic.com/obj/developer/card_7723492847491582756_ext/565efa9e98e2.png",
   "char-grandpa-happy": "https://lf-aihub.douyinpic.com/obj/developer/card_7723492847491582756_ext/faae608037ab.png",
   "char-boy-happy": "https://lf-aihub.douyinpic.com/obj/developer/card_7723492847491582756_ext/f5d6caf7eb04.png",
@@ -28,6 +30,7 @@ export const IMAGE_ASSETS = {
 
 export const AUDIO_ASSETS = {
   sfx_crank: "https://lf-aihub.douyinvod.com/obj/developer/card_7723492847491582756_ext/2451aa0a2d80.mp3",
+  sfx_coal: "https://lf-aihub.douyinvod.com/obj/developer/card_7723492847491582756_ext/1a110582e17b.mp3",
   sfx_warn_voice: "https://lf-aihub.douyinvod.com/obj/developer/card_7723492847491582756_ext/88e310c0512f.mp3",
   sfx_pop_god: "https://lf-aihub.douyinvod.com/obj/developer/card_7723492847491582756_ext/850a7fd26b7f.mp3",
   sfx_pop_good: "https://lf-aihub.douyinvod.com/obj/developer/card_7723492847491582756_ext/205e948f0218.mp3",

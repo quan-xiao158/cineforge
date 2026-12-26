@@ -3,6 +3,7 @@ import { Button } from '@open-dy/vibecoding-sdk-taro/ui/button'
 import { Flame, RotateCcw } from '@open-dy/lucide-taro'
 import { SafeImage } from '@/components/safe-image'
 import { TitleBanner } from '@/components/title-banner'
+import type { AssetId } from '@/assets/manifest'
 import {
   NEIGHBOR_MAP,
   SNACK_MAP,
@@ -44,6 +45,14 @@ export function SettlementView({
   const titleDef = TITLE_MAP[summary.bestTitleId]
   const neighborDef = NEIGHBOR_MAP[summary.highlightNeighborId]
   const isHappy = titleDef.mood === 'happy'
+  const resultBasketAsset: AssetId =
+    summary.bestTitleId === 'explode'
+      ? 'basket-burnt'
+      : summary.bestTitleId === 'uneven'
+        ? 'basket-halfburnt'
+        : summary.bestTitleId === 'early'
+          ? 'basket-raw'
+          : 'basket-corn'
 
   return (
     <View className="flex w-full flex-1 flex-col px-4 pb-6">
@@ -52,22 +61,32 @@ export function SettlementView({
           放学收摊结算
         </Text>
 
-        <View
-          className={`relative mt-3 h-28 w-28 overflow-hidden rounded-full border-2 bg-[#261810] ${
-            isHappy ? 'border-[#FFC65C]/60' : 'border-[#FF6B5B]/65'
-          }`}
-        >
-          <View className="pop-coal-radial pointer-events-none absolute -inset-3 rounded-full opacity-75" />
-          <SafeImage
-            assetId={isHappy ? neighborDef.happyAsset : neighborDef.shockedAsset}
-            mode="aspectFit"
-            className="relative z-10 h-full w-full"
-            fallbackLabel={neighborDef.name}
-          />
+        <View className="mt-3 flex items-center justify-center gap-3">
+          <View className="h-24 w-24 shrink-0">
+            <SafeImage
+              assetId={resultBasketAsset}
+              mode="aspectFit"
+              className="h-full w-full"
+              fallbackLabel="竹匾"
+            />
+          </View>
           <View
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-6"
-            style={{ background: 'linear-gradient(180deg, rgba(24,16,12,0) 0%, rgba(24,16,12,0.86) 100%)' }}
-          />
+            className={`relative h-24 w-24 shrink-0 overflow-hidden rounded-full border-2 bg-[#261810] ${
+              isHappy ? 'border-[#FFC65C]/60' : 'border-[#FF6B5B]/65'
+            }`}
+          >
+            <View className="pop-coal-radial pointer-events-none absolute -inset-3 rounded-full opacity-75" />
+            <SafeImage
+              assetId={isHappy ? neighborDef.happyAsset : neighborDef.shockedAsset}
+              mode="aspectFit"
+              className="relative z-10 h-full w-full"
+              fallbackLabel={neighborDef.name}
+            />
+            <View
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-6"
+              style={{ background: 'linear-gradient(180deg, rgba(24,16,12,0) 0%, rgba(24,16,12,0.86) 100%)' }}
+            />
+          </View>
         </View>
 
         <View className="mt-2">
