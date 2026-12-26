@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from dataclasses import dataclass
@@ -24,6 +26,7 @@ LEGACY_TOKEN_PATH = Path("~/.config/colab-cli/token.json").expanduser()
 SESSIONS_STATE_PATH = Path("~/.config/colab-cli/sessions.json").expanduser()
 COLAB_PUBLIC_API_BASE = "https://colaboratory.googleapis.com"
 SINGLE_SHAPE_GPUS = frozenset({"G4", "H100", "L4"})
+_LARGE_UPLOAD_CHUNK_BYTES = 32 * 1024 * 1024  # 32 MiB (~43 MiB base64 JSON, well under Colab Jupyter limit)
 
 _RUNTIME_NAME_BY_ENDPOINT: dict[str, str] = {}
 
@@ -105,6 +108,17 @@ def _run_colab(
     )
 
 
+_TRANSIENT_AUTH_MARKERS = (
+    "SSLError",
+    "SSLEOFError",
+    "ProxyError",
+    "ConnectionError",
+    "RemoteDisconnected",
+    "Connection aborted",
+    "Read timed out",
+)
+
+
 def check_auth_nonblocking() -> dict[str, Any]:
     """Verify Colab CLI authentication safely without blocking an agent on browser OAuth."""
     if not has_cached_oauth_token():
@@ -113,24 +127,40 @@ def check_auth_nonblocking() -> dict[str, Any]:
             "reason": "no_cached_oauth_token",
             "sessions_raw": "",
         }
-    try:
-        res = _run_colab(["sessions"], timeout=25)
-    except subprocess.TimeoutExpired:
-        return {
-            "authenticated": False,
-            "reason": "sessions_check_timed_out",
-            "sessions_raw": "",
-        }
-    if res.returncode != 0:
-        return {
-            "authenticated": False,
-            "reason": f"sessions_failed_{res.returncode}: {(res.stderr or res.stdout).strip()}",
-            "sessions_raw": res.stdout,
-        }
+    max_attempts = 3
+    last_reason = ""
+    last_stdout = ""
+    for attempt in range(1, max_attempts + 1):
+        try:
+            res = _run_colab(["sessions"], timeout=25)
+        except subprocess.TimeoutExpired:
+            last_reason = "sessions_check_timed_out"
+            last_stdout = ""
+            if attempt < max_attempts:
+                time.sleep(2)
+                continue
+            return {
+                "authenticated": False,
+                "reason": last_reason,
+                "sessions_raw": last_stdout,
+            }
+        if res.returncode == 0:
+            return {
+                "authenticated": True,
+                "reason": "ok",
+                "sessions_raw": res.stdout.strip(),
+            }
+        detail = (res.stderr or res.stdout).strip()
+        last_reason = f"sessions_failed_{res.returncode}: {detail}"
+        last_stdout = res.stdout
+        if attempt < max_attempts and any(m in detail for m in _TRANSIENT_AUTH_MARKERS):
+            time.sleep(2)
+            continue
+        break
     return {
-        "authenticated": True,
-        "reason": "ok",
-        "sessions_raw": res.stdout.strip(),
+        "authenticated": False,
+        "reason": last_reason,
+        "sessions_raw": last_stdout,
     }
 
 
@@ -359,22 +389,32 @@ def _delete_public_runtime(
 
 
 def _fetch_server_assignments() -> list[Any]:
-    """Query live server-side assignments via Public API (preferred) or colab_cli tunnel API."""
+    """Query live server-side assignments via Tunnel API (canonical colab-cli endpoint) with Public API fallback."""
+    tunnel_error: Optional[Exception] = None
+    try:
+        from colab_cli.common import state as colab_state
+
+        colab_state._sessions = None
+        assignments = list(colab_state.client.list_assignments())
+        if assignments:
+            return assignments
+    except Exception as exc:
+        tunnel_error = exc
+
     quota_project = _active_public_api_quota_project()
     if quota_project:
         try:
             return [a for a, _ in _list_public_runtimes(quota_project)]
         except Exception as exc:
             print(
-                f"[colab_bridge] Note: Public API list_runtimes failed ({exc}); falling back to tunnel API.",
+                f"[colab_bridge] Note: Public API list_runtimes failed ({exc}).",
                 file=sys.stderr,
                 flush=True,
             )
 
-    from colab_cli.common import state as colab_state
-
-    colab_state._sessions = None
-    return list(colab_state.client.list_assignments())
+    if tunnel_error is not None:
+        raise tunnel_error
+    return []
 
 
 def _save_assignment_to_store(
@@ -844,7 +884,15 @@ def refresh_session_token(
     return True
 
 
-def upload_file(
+def _file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(4 * 1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _upload_single_file(
     session_name: str,
     local_path: Path,
     remote_path: str,
@@ -853,10 +901,6 @@ def upload_file(
     max_retries: int = 4,
     retry_delays: tuple[float, ...] = (5.0, 10.0, 20.0, 30.0),
 ) -> None:
-    """Upload a local file to the remote Colab session with proxy-token refresh and transient retries."""
-    if not local_path.is_file():
-        raise FileNotFoundError(f"Local upload file not found: {local_path}")
-
     last_detail = ""
     for attempt in range(max_retries + 1):
         refresh_session_token(session_name, min_ttl_sec=1500, reset_kernel=False)
@@ -895,6 +939,138 @@ def upload_file(
 
     raise ColabCommandError(
         f"colab upload failed for {local_path} -> {remote_path}:\n{last_detail}"
+    )
+
+
+def _upload_large_file_chunked(
+    session_name: str,
+    local_path: Path,
+    remote_path: str,
+    timeout: int = 300,
+    *,
+    max_retries: int = 4,
+    retry_delays: tuple[float, ...] = (5.0, 10.0, 20.0, 30.0),
+) -> None:
+    local_size = local_path.stat().st_size
+    local_sha = _file_sha256(local_path)
+    remote_stage = f"/content/_cineforge_up_{uuid.uuid4().hex[:10]}"
+
+    with tempfile.TemporaryDirectory(prefix="cineforge_upload_") as tmp_dir_str:
+        tmp_dir = Path(tmp_dir_str)
+        check_script = tmp_dir / "check_remote.py"
+        check_script.write_text(
+            "import hashlib\n"
+            "from pathlib import Path\n"
+            f"remote = Path({remote_path!r})\n"
+            f"stage = Path({remote_stage!r})\n"
+            f"want_size = {local_size}\n"
+            f"want_sha = {local_sha!r}\n"
+            "if remote.is_file() and remote.stat().st_size == want_size:\n"
+            "    h = hashlib.sha256()\n"
+            "    with remote.open('rb') as fh:\n"
+            "        for chunk in iter(lambda: fh.read(4 * 1024 * 1024), b''):\n"
+            "            h.update(chunk)\n"
+            "    if h.hexdigest() == want_sha:\n"
+            "        print('UPLOAD_MATCH=1', flush=True)\n"
+            "        raise SystemExit(0)\n"
+            "remote.parent.mkdir(parents=True, exist_ok=True)\n"
+            "stage.mkdir(parents=True, exist_ok=True)\n"
+            "print('UPLOAD_MATCH=0', flush=True)\n",
+            encoding="utf-8",
+        )
+        check_res = exec_python_file(session_name, check_script, timeout=180)
+        if "UPLOAD_MATCH=1" in check_res.stdout:
+            print(
+                f"[colab_bridge] Remote {remote_path} already matches {local_path.name} (sha256); skipping upload.",
+                file=sys.stderr,
+                flush=True,
+            )
+            return
+
+        part_names: list[str] = []
+        with local_path.open("rb") as src_fh:
+            idx = 0
+            while True:
+                data = src_fh.read(_LARGE_UPLOAD_CHUNK_BYTES)
+                if not data:
+                    break
+                part_name = f"part_{idx:04d}"
+                part_local = tmp_dir / part_name
+                part_local.write_bytes(data)
+                try:
+                    _upload_single_file(
+                        session_name,
+                        part_local,
+                        f"{remote_stage}/{part_name}",
+                        timeout=timeout,
+                        max_retries=max_retries,
+                        retry_delays=retry_delays,
+                    )
+                finally:
+                    part_local.unlink(missing_ok=True)
+                part_names.append(part_name)
+                idx += 1
+
+        assemble_script = tmp_dir / "assemble_remote.py"
+        assemble_script.write_text(
+            "import hashlib, os, shutil\n"
+            "from pathlib import Path\n"
+            f"remote = Path({remote_path!r})\n"
+            f"stage = Path({remote_stage!r})\n"
+            f"parts = {part_names!r}\n"
+            f"want_sha = {local_sha!r}\n"
+            "tmp_out = Path(str(remote) + '.part')\n"
+            "h = hashlib.sha256()\n"
+            "try:\n"
+            "    with tmp_out.open('wb') as dst:\n"
+            "        for name in parts:\n"
+            "            with (stage / name).open('rb') as src:\n"
+            "                for chunk in iter(lambda: src.read(4 * 1024 * 1024), b''):\n"
+            "                    dst.write(chunk)\n"
+            "                    h.update(chunk)\n"
+            "    if h.hexdigest() != want_sha:\n"
+            "        tmp_out.unlink(missing_ok=True)\n"
+            "        raise RuntimeError(f'SHA-256 mismatch assembling {remote}: got {h.hexdigest()}, want {want_sha}')\n"
+            "    os.replace(tmp_out, remote)\n"
+            "finally:\n"
+            "    shutil.rmtree(stage, ignore_errors=True)\n"
+            "print('UPLOAD_ASSEMBLED=1', flush=True)\n",
+            encoding="utf-8",
+        )
+        exec_python_file(session_name, assemble_script, timeout=300)
+
+
+def upload_file(
+    session_name: str,
+    local_path: Path,
+    remote_path: str,
+    timeout: int = 300,
+    *,
+    max_retries: int = 4,
+    retry_delays: tuple[float, ...] = (5.0, 10.0, 20.0, 30.0),
+) -> None:
+    """Upload a local file to the remote Colab session with chunking for large files and retries."""
+    if not local_path.is_file():
+        raise FileNotFoundError(f"Local upload file not found: {local_path}")
+
+    if local_path.stat().st_size > _LARGE_UPLOAD_CHUNK_BYTES:
+        _upload_large_file_chunked(
+            session_name,
+            local_path,
+            remote_path,
+            timeout=timeout,
+            max_retries=max_retries,
+            retry_delays=retry_delays,
+        )
+        return
+
+    _upload_single_file(
+        session_name,
+        local_path,
+        remote_path,
+        timeout=timeout,
+        max_retries=max_retries,
+        retry_delays=retry_delays,
     )
 
 

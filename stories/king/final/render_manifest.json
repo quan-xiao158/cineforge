@@ -17,13 +17,13 @@
       "mode": "ref2va",
       "render_file": "/Users/quanxingxiao/workspace/cineforge/stories/king/renders/shot_01_15s.mp4",
       "rendered": true,
-      "sha256": "4c48593f776886e095492c29d1d62fc82f3464e8bcbde746ac0150a29c6bc9f2",
+      "sha256": "82b516d9636d1ed46ffad1eb14982079004662f3a30f84a6a53046f083a0916f",
       "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/king/review/shot_01_15s_contact.png",
       "auto_flags": [],
       "backend": "colab_h3",
       "model": "MiniMax-H3 (bf16)",
       "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
-      "take_id": "take_001"
+      "take_id": "take_002"
     }
   ]
 }

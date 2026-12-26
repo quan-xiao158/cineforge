@@ -112,7 +112,7 @@
       ]
     },
     "shot_01_15s": {
-      "active_take": "take_001",
+      "active_take": "take_002",
       "takes": [
         {
           "take_id": "take_001",
@@ -127,6 +127,21 @@
           "model": "MiniMax-H3 (bf16)",
           "seed": 180415,
           "prompt_hash": "bfd2a6502149",
+          "note": ""
+        },
+        {
+          "take_id": "take_002",
+          "file": "renders/takes/shot_01_15s/take_002.mp4",
+          "sha256": "82b516d9636d1ed46ffad1eb14982079004662f3a30f84a6a53046f083a0916f",
+          "created_at": "2026-12-25T04:22:08+00:00",
+          "duration_sec": 15.0833,
+          "width": 1344,
+          "height": 768,
+          "has_audio": true,
+          "backend": "colab_h3",
+          "model": "MiniMax-H3 (bf16)",
+          "seed": 180425,
+          "prompt_hash": "4de7b0efe120",
           "note": ""
         }
       ]

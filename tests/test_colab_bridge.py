@@ -413,3 +413,125 @@ def test_generate_render_shot_script_is_idempotent_and_bounded() -> None:
     assert "H3_RENDER_RUNNING=" in src
     assert "H3_RENDER_DONE=" in src
     assert "_is_in_queue" in src
+
+
+def test_check_auth_nonblocking_retries_transient_ssl_only() -> None:
+    calls: list[list[str]] = []
+
+    def fake_ssl_then_ok(args: list[str], **kwargs):
+        calls.append(args)
+        if len(calls) == 1:
+            return subprocess.CompletedProcess(
+                args=args,
+                returncode=1,
+                stdout="",
+                stderr="SSLError: [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred",
+            )
+        return subprocess.CompletedProcess(
+            args=args,
+            returncode=0,
+            stdout="No active sessions found on server.\n",
+            stderr="",
+        )
+
+    with (
+        patch.object(colab_bridge, "has_cached_oauth_token", return_value=True),
+        patch.object(colab_bridge, "_run_colab", side_effect=fake_ssl_then_ok),
+        patch.object(colab_bridge.time, "sleep"),
+    ):
+        res = colab_bridge.check_auth_nonblocking()
+    assert res["authenticated"] is True
+    assert len(calls) == 2
+
+    # Non-transient auth error does not retry
+    auth_calls = 0
+
+    def fake_auth_fail(args: list[str], **kwargs):
+        nonlocal auth_calls
+        auth_calls += 1
+        return subprocess.CompletedProcess(
+            args=args,
+            returncode=1,
+            stdout="",
+            stderr="HTTP 401: invalid_grant / unauthorized",
+        )
+
+    with (
+        patch.object(colab_bridge, "has_cached_oauth_token", return_value=True),
+        patch.object(colab_bridge, "_run_colab", side_effect=fake_auth_fail),
+        patch.object(colab_bridge.time, "sleep"),
+    ):
+        res2 = colab_bridge.check_auth_nonblocking()
+    assert res2["authenticated"] is False
+    assert auth_calls == 1
+
+
+def test_fetch_server_assignments_prefers_tunnel_with_public_fallback() -> None:
+    tunnel_g4 = _make_assignment(endpoint="gpu-g4-s-canonical", accelerator=Accelerator.G4, token="tok-tunnel")
+    public_g4 = _make_assignment(endpoint="dLHL082publicId", accelerator=Accelerator.G4, token="tok-public")
+
+    with (
+        patch("colab_cli.common.state.client.list_assignments", return_value=[tunnel_g4]),
+        patch.object(colab_bridge, "_active_public_api_quota_project", return_value="proj-1"),
+        patch.object(colab_bridge, "_list_public_runtimes", return_value=[(public_g4, "runtimes/dLHL082publicId")]) as mock_pub,
+    ):
+        res = colab_bridge._fetch_server_assignments()
+    assert [a.endpoint for a in res] == ["gpu-g4-s-canonical"]
+    mock_pub.assert_not_called()
+
+    with (
+        patch("colab_cli.common.state.client.list_assignments", return_value=[]),
+        patch.object(colab_bridge, "_active_public_api_quota_project", return_value="proj-1"),
+        patch.object(colab_bridge, "_list_public_runtimes", return_value=[(public_g4, "runtimes/dLHL082publicId")]) as mock_pub2,
+    ):
+        res2 = colab_bridge._fetch_server_assignments()
+    assert [a.endpoint for a in res2] == ["dLHL082publicId"]
+    mock_pub2.assert_called_once_with("proj-1")
+
+
+def test_upload_file_chunks_large_file_and_skips_when_remote_matches(tmp_path: Path) -> None:
+    payload = b"A" * 1024 + b"B" * 1024 + b"C" * 452
+    big_file = tmp_path / "model.safetensors"
+    big_file.write_bytes(payload)
+
+    with (
+        patch.object(colab_bridge, "_LARGE_UPLOAD_CHUNK_BYTES", 1024),
+        patch.object(
+            colab_bridge,
+            "exec_python_file",
+            return_value=subprocess.CompletedProcess(
+                args=[], returncode=0, stdout="UPLOAD_MATCH=1\n", stderr=""
+            ),
+        ) as mock_exec_hit,
+        patch.object(colab_bridge, "_upload_single_file") as mock_single_hit,
+    ):
+        colab_bridge.upload_file("h3-studio", big_file, "/content/ComfyUI/models/loras/model.safetensors")
+
+    mock_exec_hit.assert_called_once()
+    mock_single_hit.assert_not_called()
+
+    chunk_sizes: list[int] = []
+    remote_parts: list[str] = []
+
+    def fake_single(_session: str, local_part: Path, remote_part: str, **kwargs) -> None:
+        chunk_sizes.append(local_part.stat().st_size)
+        remote_parts.append(remote_part)
+
+    exec_scripts: list[str] = []
+
+    def fake_exec(_session: str, script_path: Path, **kwargs):
+        exec_scripts.append(script_path.read_text(encoding="utf-8"))
+        out = "UPLOAD_MATCH=0\n" if len(exec_scripts) == 1 else "UPLOAD_ASSEMBLED=1\n"
+        return subprocess.CompletedProcess(args=[], returncode=0, stdout=out, stderr="")
+
+    with (
+        patch.object(colab_bridge, "_LARGE_UPLOAD_CHUNK_BYTES", 1024),
+        patch.object(colab_bridge, "exec_python_file", side_effect=fake_exec),
+        patch.object(colab_bridge, "_upload_single_file", side_effect=fake_single),
+    ):
+        colab_bridge.upload_file("h3-studio", big_file, "/content/ComfyUI/models/loras/model.safetensors")
+
+    assert chunk_sizes == [1024, 1024, 452]
+    assert [Path(p).name for p in remote_parts] == ["part_0000", "part_0001", "part_0002"]
+    assert len(exec_scripts) == 2
+    assert "UPLOAD_ASSEMBLED=1" in exec_scripts[1]

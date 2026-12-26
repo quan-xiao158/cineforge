@@ -1,0 +1,378 @@
+{
+  "dataset": "gugugaga_face",
+  "trigger_word": "gugugaga_face",
+  "target_resolution": [
+    1024,
+    1024
+  ],
+  "masters": [
+    "swaps/datasets/gugugaga_face/masters/gugugaga_ref_01_finger.png",
+    "swaps/datasets/gugugaga_face/masters/gugugaga_ref_02_thinking.png",
+    "swaps/datasets/gugugaga_face/masters/gugugaga_ref_03_home_smile.png",
+    "swaps/datasets/gugugaga_face/masters/gugugaga_ref_04_home_profile.png",
+    "stories/gugugaga_beef_noodles/assets/characters/gugugaga_home.png"
+  ],
+  "count": 20,
+  "images": [
+    {
+      "id": "01",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_01.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_01.txt",
+      "caption": "gugugaga_face, head-and-shoulders straight-on eye-level front portrait, calm neutral relaxed expression with softly closed lips, wearing a navy blue cotton sweatshirt, soft cool natural window daylight from the side, softly blurred cozy home living room background, candid 35mm film photograph",
+      "angle": "Front",
+      "expression": "Neutral",
+      "outfit": "a navy blue cotton sweatshirt",
+      "lighting": "soft cool natural window daylight from the side",
+      "background": "a softly blurred cozy home living room",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "02",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_02.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_02.txt",
+      "caption": "gugugaga_face, head-and-shoulders straight-on eye-level front portrait, bright joyful open-mouth smile, wearing a mustard yellow knit cardigan over a cream shirt, warm late-afternoon dappled sunlight, softly blurred green park trees background, candid 35mm film photograph",
+      "angle": "Front",
+      "expression": "Open Smile",
+      "outfit": "a mustard yellow knit cardigan over a cream shirt",
+      "lighting": "warm late-afternoon dappled sunlight",
+      "background": "softly blurred green park trees",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "03",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_03.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_03.txt",
+      "caption": "gugugaga_face, head-and-shoulders straight-on eye-level front portrait, curious mid-speech expression with slightly parted lips, wearing a dark forest-green wool coat with a red plaid scarf loosely around the neck, warm golden chandelier tungsten lighting, softly blurred upscale classic hotel lobby interior background, candid 35mm film photograph",
+      "angle": "Front",
+      "expression": "Mid-Speech",
+      "outfit": "a dark forest-green wool coat with a red plaid scarf loosely around the neck",
+      "lighting": "warm golden chandelier tungsten lighting",
+      "background": "a softly blurred upscale classic hotel lobby interior",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "04",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_04.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_04.txt",
+      "caption": "gugugaga_face, head-and-shoulders straight-on eye-level front portrait, gentle wide-eyed surprised expression with eyebrows slightly raised and small rounded slightly parted lips, wearing a classic blue denim jacket over a white cotton tee, bright even overcast outdoor daylight, softly blurred city sidewalk background, candid 35mm film photograph",
+      "angle": "Front",
+      "expression": "Surprise",
+      "outfit": "a classic blue denim jacket over a white cotton tee",
+      "lighting": "bright even overcast outdoor daylight",
+      "background": "a softly blurred city sidewalk",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "05",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_05.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_05.txt",
+      "caption": "gugugaga_face, head-and-shoulders straight-on eye-level front portrait, serious slightly furrowed-brow pouting expression, wearing a light heather-grey crewneck knit sweater, soft neutral indoor room lighting, blurred warm beige home interior background, candid 35mm film photograph",
+      "angle": "Front",
+      "expression": "Furrowed Pout",
+      "outfit": "a light heather-grey crewneck knit sweater",
+      "lighting": "soft neutral indoor room lighting",
+      "background": "a blurred warm beige home interior",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "06",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_06.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_06.txt",
+      "caption": "gugugaga_face, head-and-shoulders straight-on eye-level front portrait, gentle relaxed expression with eyelids softly lowered in a shy downward gaze, wearing a cream striped cotton pajama top, warm cozy bedside table lamp lighting, softly blurred bedroom evening background, candid 35mm film photograph",
+      "angle": "Front",
+      "expression": "Downcast/Blink",
+      "outfit": "a cream striped cotton pajama top",
+      "lighting": "warm cozy bedside table lamp lighting",
+      "background": "a softly blurred bedroom evening interior",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "07",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_07.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_07.txt",
+      "caption": "gugugaga_face, head-and-shoulders portrait with head turned 30 degrees to viewer's left, calm neutral relaxed expression looking slightly left, wearing a burgundy quilted puffer jacket, crisp overcast winter outdoor street daylight, softly blurred urban background, candid 35mm film photograph",
+      "angle": "Left 30",
+      "expression": "Neutral",
+      "outfit": "a burgundy quilted puffer jacket",
+      "lighting": "crisp overcast winter outdoor street daylight",
+      "background": "a softly blurred urban street",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "08",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_08.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_08.txt",
+      "caption": "gugugaga_face, head-and-shoulders portrait with head turned 20 degrees to viewer's right, sweet warm closed-lip smile glancing cheerfully toward the camera, wearing a beige corduroy collared shirt, warm soft cafe pendant lighting, warm wooden bokeh background, candid 35mm film photograph",
+      "angle": "Right 20",
+      "expression": "Closed Smile",
+      "outfit": "a beige corduroy collared shirt",
+      "lighting": "warm soft pendant light inside a quiet cafe",
+      "background": "warm wooden cafe bokeh",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "09",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_09.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_09.txt",
+      "caption": "gugugaga_face, head-and-shoulders portrait with head turned 30 degrees to viewer's left, natural mid-sentence speaking expression with gently parted lips looking left, wearing a sky-blue cotton polo shirt, bright clean morning window daylight, softly blurred sunlit hallway background, candid 35mm film photograph",
+      "angle": "Left 30",
+      "expression": "Speaking",
+      "outfit": "a sky-blue cotton polo shirt",
+      "lighting": "bright clean morning window daylight",
+      "background": "a softly blurred sunlit hallway",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "10",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_10.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_10.txt",
+      "caption": "gugugaga_face, head-and-shoulders portrait with head turned 30 degrees to viewer's right, calm attentive neutral expression looking slightly right, wearing an olive green cotton hoodie with hood down, warm golden-hour sunset rim light outdoors, blurred autumn foliage bokeh, candid 35mm film photograph",
+      "angle": "Right 30",
+      "expression": "Attentive",
+      "outfit": "an olive green cotton hoodie with the hood down",
+      "lighting": "warm golden-hour sunset rim light outdoors",
+      "background": "blurred autumn foliage bokeh",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "11",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_11.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_11.txt",
+      "caption": "gugugaga_face, head-and-shoulders portrait with head turned 30 degrees to viewer's right, bright cheerful laughing smile showing tiny teeth looking toward the camera, wearing a warm crimson knit sweater, soft warm evening living room lamp lighting, blurred home bookshelf background, candid 35mm film photograph",
+      "angle": "Right 30",
+      "expression": "Laughing",
+      "outfit": "a warm crimson knit sweater",
+      "lighting": "soft warm evening living room lamp lighting",
+      "background": "a blurred home bookshelf",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "12",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_12.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_12.txt",
+      "caption": "gugugaga_face, head-and-shoulders portrait with head turned 30 degrees to viewer's right, curious attentive mid-speech expression with softly open mouth looking slightly right, wearing a brown-and-cream plaid flannel shirt, soft cool indoor daylight, softly blurred bookstore shelves background, candid 35mm film photograph",
+      "angle": "Right 30",
+      "expression": "Speaking",
+      "outfit": "a brown-and-cream plaid flannel shirt",
+      "lighting": "soft cool daylight indoors",
+      "background": "softly blurred bookstore shelves",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "13",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_13.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_13.txt",
+      "caption": "gugugaga_face, head-and-shoulders three-quarter-to-side profile with head turned 55 degrees to viewer's left, calm peaceful expression looking off-frame left, wearing a charcoal zip-up fleece jacket, soft directional natural window side-light, softly blurred quiet hallway background, candid 35mm film photograph",
+      "angle": "Left 55",
+      "expression": "Calm Profile",
+      "outfit": "a charcoal zip-up fleece jacket",
+      "lighting": "soft directional natural window side-light",
+      "background": "a quiet softly blurred hallway",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "14",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_14.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_14.txt",
+      "caption": "gugugaga_face, head-and-shoulders three-quarter portrait with head turned 40 degrees to viewer's left, natural talking expression with slightly parted lips looking off-frame left, wearing a dark navy wool peacoat, warm tungsten hotel corridor lighting, softly blurred wood-paneled corridor background, candid 35mm film photograph",
+      "angle": "Left 40",
+      "expression": "Talking Profile",
+      "outfit": "a dark navy wool peacoat",
+      "lighting": "warm tungsten hotel corridor ambient lighting",
+      "background": "a softly blurred wood-paneled corridor",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "15",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_15.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_15.txt",
+      "caption": "gugugaga_face, head-and-shoulders three-quarter-to-side profile with head turned 55 degrees to viewer's right, calm curious expression looking off-frame right, wearing an oatmeal-colored soft fleece pullover, soft cool overcast street daylight, blurred city buildings bokeh, candid 35mm film photograph",
+      "angle": "Right 55",
+      "expression": "Neutral Profile",
+      "outfit": "an oatmeal-colored soft fleece pullover",
+      "lighting": "soft cool overcast street daylight",
+      "background": "blurred city buildings bokeh",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "16",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_16.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_16.txt",
+      "caption": "gugugaga_face, head-and-shoulders three-quarter portrait with head turned 40 degrees to viewer's right, delighted wide-eyed wonder with a tiny happy smile looking off-frame right, wearing a dark blue winter parka with hood down, warm evening twilight with festive street bokeh lights, candid 35mm film photograph",
+      "angle": "Right 40",
+      "expression": "Wonder Profile",
+      "outfit": "a dark blue winter parka with the hood down",
+      "lighting": "warm evening twilight ambient light with colorful festive bokeh",
+      "background": "softly blurred festive street bokeh lights",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "17",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_17.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_17.txt",
+      "caption": "gugugaga_face, slight low-angle head-and-shoulders portrait looking gently upward, curious slightly open mouth looking up as if talking to someone taller, wearing a forest-green wool overcoat, warm grand hall chandelier lighting, softly blurred classic architecture background, candid 35mm film photograph",
+      "angle": "Low Angle",
+      "expression": "Talking Up",
+      "outfit": "a forest-green wool overcoat",
+      "lighting": "warm grand hall chandelier lighting",
+      "background": "softly blurred classic architecture",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "18",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_18.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_18.txt",
+      "caption": "gugugaga_face, slight low-angle head-and-shoulders portrait looking gently upward, fascinated wide-eyed awe looking up and slightly left with tiny parted mouth, wearing a tan trench-style coat, bright open daytime sky lighting, softly blurred outdoor stone plaza background, candid 35mm film photograph",
+      "angle": "Low Angle",
+      "expression": "Awe",
+      "outfit": "a tan toddler trench-style coat",
+      "lighting": "bright open daytime sky light",
+      "background": "softly blurred outdoor stone plaza and sky",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "19",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_19.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_19.txt",
+      "caption": "gugugaga_face, slight high-angle head-and-shoulders portrait looking gently downward, tilting face up with a happy beaming smile, wearing a soft peach linen button-up shirt, warm natural morning kitchen daylight, softly blurred wooden interior background, candid 35mm film photograph",
+      "angle": "High Angle",
+      "expression": "Beaming Smile",
+      "outfit": "a soft peach linen button-up shirt",
+      "lighting": "warm natural morning kitchen daylight",
+      "background": "a softly blurred wooden interior",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    },
+    {
+      "id": "20",
+      "image": "swaps/datasets/gugugaga_face/images/gugugaga_20.png",
+      "caption_file": "swaps/datasets/gugugaga_face/images/gugugaga_20.txt",
+      "caption": "gugugaga_face, slight high-angle head-and-shoulders portrait looking gently downward, looking up with a cute determined furrowed-brow pout, wearing a dark navy-and-white striped knit sweater, soft diffused rainy-day window light, blurred cozy room background, candid 35mm film photograph",
+      "angle": "High Angle",
+      "expression": "Stubborn Pout",
+      "outfit": "a dark navy-and-white striped knit sweater",
+      "lighting": "soft diffused rainy-day window light",
+      "background": "a blurred cozy room",
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "model_used": "gemini-3-pro-image-preview",
+      "qc_status": "approved"
+    }
+  ]
+}

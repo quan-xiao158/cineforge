@@ -399,38 +399,6 @@ def _build_papal_tapestry_bay(mats: dict[str, bpy.types.Material], root: bpy.typ
     sk.add_box("Baldachin_GoldTrim", (3.82, 2.02, 0.08), (-6.05, 6.55, 8.84), mats["gold_metal"], parent=root)
 
 
-def _build_right_wall_relief(mats: dict[str, bpy.types.Material], root: bpy.types.Object) -> None:
-    """Right-wall classical sculpted marble relief group (x=7.2, y=3.2, z=4.8..8.2)."""
-    rel = sk.new_root("RightWallRelief", (7.22, 3.20, 4.80), parent=root)
-    # Framed recessed architectural plaque
-    sk.add_box("Relief_Frame", (0.28, 2.50, 3.45), (0.14, 0.0, 1.72), mats["stone_dark"], parent=rel, bevel=0.02)
-    sk.add_box("Relief_Backing", (0.16, 2.18, 3.12), (0.04, 0.0, 1.72), mats["stone_warm"], parent=rel)
-    # Draped neoclassical sculptural base cloud/plinth
-    sk.add_sphere("Relief_CloudL", 0.58, (-0.10, -0.45, 0.58), mats["stone_marble"], scale=(0.48, 1.25, 0.68), parent=rel)
-    sk.add_sphere("Relief_CloudR", 0.64, (-0.12, 0.42, 0.72), mats["stone_marble"], scale=(0.52, 1.32, 0.80), parent=rel)
-    # Reclining allegorical main figure torso, shoulder, head & sweeping draped legs
-    sk.add_sphere("Relief_FigureTorso", 0.36, (-0.18, 0.08, 1.56), mats["stone_marble"], scale=(0.68, 1.05, 1.48), rotation_deg=(28.0, 0.0, 0.0), parent=rel)
-    sk.add_sphere("Relief_FigureHead", 0.19, (-0.20, 0.38, 2.18), mats["stone_marble"], scale=(0.82, 0.90, 1.12), parent=rel)
-    sk.add_limb("Relief_FigureArm", (-0.22, 0.28, 1.88), (-0.24, -0.48, 2.26), 0.10, 0.075, mats["stone_marble"], parent=rel)
-    sk.add_limb("Relief_FigureLeg", (-0.20, -0.10, 1.18), (-0.18, -0.78, 0.72), 0.15, 0.10, mats["stone_marble"], parent=rel)
-    # Winged putto relief beside lower front edge
-    sk.add_sphere("Relief_PuttoBody", 0.21, (-0.18, -0.76, 1.24), mats["stone_marble"], scale=(0.75, 0.92, 1.22), parent=rel)
-    sk.add_sphere("Relief_PuttoHead", 0.13, (-0.20, -0.74, 1.56), mats["stone_marble"], parent=rel)
-    # Sweeping marble drapery folds
-    sk.add_drape_ribbon(
-        "Relief_Drape",
-        [(-0.22, 0.62, 2.85), (-0.24, 0.22, 2.02), (-0.24, -0.26, 1.38), (-0.18, -0.78, 0.56)],
-        widths=(0.38, 0.54, 0.62, 0.48),
-        thickness=0.09,
-        mat=mats["stone_marble"],
-        parent=rel,
-        cross_segments=5,
-        length_subdiv=2,
-        camber=0.08,
-        normal_hint=(-1.0, 0.0, 0.0),
-    )
-
-
 def _build_high_altar(mats: dict[str, bpy.types.Material], root: bpy.types.Object) -> None:
     """Baroque gilded bronze High Altar strictly inside x=3.45..5.45, y=1.6..2.6, resting on z=0.54."""
     altar = sk.new_root("HighAltar", (4.45, 2.10, 0.54), parent=root)
@@ -774,16 +742,13 @@ def build_architecture(mats: dict[str, bpy.types.Material]) -> int:
     # 4) Far-left crimson-and-cream papal tapestry canopy bay & baldachin overhang
     _build_papal_tapestry_bay(mats, root)
 
-    # 5) Right-wall classical sculptural marble relief
-    _build_right_wall_relief(mats, root)
-
-    # 6) Sculpted multi-fold swagged emerald velvet curtains in Center and Right archways
+    # 5) Sculpted multi-fold swagged emerald velvet curtains in Center and Right archways
     _build_swagged_curtain_pair("CenterCurtain", -1.04, 1.94, 7.44, 9.02, 5.20, 3.05, mats, root)
     _build_swagged_curtain_pair("RightCurtain", 3.26, 5.94, 7.44, 8.95, 5.05, 2.85, mats, root)
 
-    # 7) Baroque gilded bronze High Altar & 7 tall glowing candles
+    # 6) Baroque gilded bronze High Altar & 7 tall glowing candles
     _build_high_altar(mats, root)
 
-    # 8) Elevated balconies packed with 42 static spectators
+    # 7) Elevated balconies packed with 42 static spectators
     spectator_count = _build_balconies_and_spectators(mats, root)
     return spectator_count

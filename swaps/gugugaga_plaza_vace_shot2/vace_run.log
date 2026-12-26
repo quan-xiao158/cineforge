@@ -1,0 +1,16 @@
+[colab_bridge] Adopted active Colab runtime 'gpu-g4-s-asso1c1-3vgkf4gwdnbz8' (G4, STANDARD) as session 'h3-studio'.
+Colab GPU session ready: 'h3-studio' (G4) | auto_stop=False
+Bootstrapping native ComfyUI + Wan2.1 VACE 14B fp16 + InsightFace...
+Uploading source clip, padded face ref, and trained LoRA...
+[colab_bridge] Remote /content/ComfyUI/models/loras/gugugaga_face.safetensors already matches gugugaga_face.safetensors (sha256); skipping upload.
+Running Wan2.1 VACE 14B head-inpaint (1024x560, 128 frames, steps=25, cfg=4.5, 
+lora=0.9)...
+VACE running (90.0s):  queued prompt_id=93d79ae2-5571-41fe-a3f7-427a5193c734
+VACE running (195.0s):  queued prompt_id=93d79ae2-5571-41fe-a3f7-427a5193c734
+VACE running (301.1s):  queued prompt_id=93d79ae2-5571-41fe-a3f7-427a5193c734
+VACE running (405.0s):  queued prompt_id=93d79ae2-5571-41fe-a3f7-427a5193c734
+VACE running (510.3s):  queued prompt_id=93d79ae2-5571-41fe-a3f7-427a5193c734
+VACE running (614.5s):  queued prompt_id=9861f2bb-e95b-4ff8-a9a1-86e7645f36d5
+VACE running (719.5s):  queued prompt_id=9861f2bb-e95b-4ff8-a9a1-86e7645f36d5
+VACE running (823.5s):  queued prompt_id=9861f2bb-e95b-4ff8-a9a1-86e7645f36d5
+VACE running (928.5s):  queued prompt_id=9861f2bb-e95b-4ff8-a9a1-86e7645f36d5

@@ -1,0 +1,30 @@
+{
+  "job_id": "gugugaga_plaza_shot1_lobby",
+  "status": "WARN",
+  "total_frames": 201,
+  "width": 832,
+  "height": 448,
+  "frame0_coverage_pct": 9.2,
+  "min_coverage_pct": 0.0,
+  "avg_coverage_pct": 21.83,
+  "max_coverage_pct": 35.83,
+  "empty_frames": 1,
+  "empty_frame_indices": [
+    200
+  ],
+  "oversized_frames": 0,
+  "sampled_frames": [
+    0,
+    40,
+    80,
+    120,
+    160,
+    200
+  ],
+  "warnings": [
+    "1/201 frames have empty mask (<0.5% coverage); SAM2 lost the target mid-clip."
+  ],
+  "mask_video": "/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_shot1_lobby/review/gugugaga_plaza_shot1_lobby_mask.mp4",
+  "mask_preview_png": "/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_shot1_lobby/review/gugugaga_plaza_shot1_lobby_mask_preview.png",
+  "report_json": "/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_shot1_lobby/review/gugugaga_plaza_shot1_lobby_mask_report.json"
+}

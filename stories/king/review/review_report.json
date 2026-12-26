@@ -19,7 +19,7 @@
       "mode": "ref2va",
       "rendered": true,
       "video_path": "/Users/quanxingxiao/workspace/cineforge/stories/king/renders/shot_01_15s.mp4",
-      "sha256": "4c48593f776886e095492c29d1d62fc82f3464e8bcbde746ac0150a29c6bc9f2",
+      "sha256": "82b516d9636d1ed46ffad1eb14982079004662f3a30f84a6a53046f083a0916f",
       "probe": {
         "duration": 15.083333,
         "width": 1344,
@@ -38,22 +38,22 @@
         15.083
       ],
       "lumas": [
-        69.91,
-        67.63,
-        69.15,
-        65.07,
-        64.28,
-        74.96
+        77.28,
+        73.72,
+        65.29,
+        64.33,
+        70.99,
+        76.39
       ],
-      "min_luma": 64.28,
-      "max_luma": 74.96,
-      "avg_motion_mae": 52.835,
+      "min_luma": 64.33,
+      "max_luma": 77.28,
+      "avg_motion_mae": 57.67,
       "step_maes": [
-        61.835,
-        52.305,
-        53.216,
-        46.533,
-        50.283
+        72.672,
+        57.637,
+        55.252,
+        50.477,
+        52.313
       ],
       "contact_sheet": "/Users/quanxingxiao/workspace/cineforge/stories/king/review/shot_01_15s_contact.png",
       "auto_flags": [],

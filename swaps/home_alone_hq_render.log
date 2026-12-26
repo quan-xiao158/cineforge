@@ -1,0 +1,190 @@
+=== [1/2] Shot 1 (FIXED REF 1024x560 + CLIP center crop): Plaza Lobby (G4 | BF16 | 20 steps | --duration 12.5 | --keep-alive) ===
+Preparing normalized source video and character image locally...
+           Wan2.2-Animate Character Swap: gugugaga_plaza_shot1_lobby            
+┏━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Field                 ┃ Value                                                ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Mode                  │ replace (keep background + SAM2)                     │
+│ GPU / Quant           │ G4 / bf16                                            │
+│ Resolution & FPS      │ 1024x560 @ 16fps (12.50s, 199 frames)                │
+│ Sliding Window Chunks │ 3 chunk(s) (chunk=77f, overlap=5f)                   │
+│ Sampling              │ turbo=False (steps=20, cfg=4.0, shift=8.0)           │
+│ Relighting LoRA       │ enabled (strength=0.80)                              │
+│ Target Mask Anchor    │ normalized [(0.43, 0.66), (0.435, 0.56), (0.43,      │
+│                       │ 0.83)] (SAM2=sam2_hiera_base_plus.safetensors,       │
+│                       │ block=32px)                                          │
+│ Audio                 │ preserve original audio                              │
+└───────────────────────┴──────────────────────────────────────────────────────┘
+[colab_bridge] Adopted active Colab runtime 'dLHL082gEdUQZJXB6N5YOHt2f2Dj5-tSqcaZrqp96T8.' (G4, STANDARD) as session 'wan-animate'.
+Colab GPU session ready: 'wan-animate' (G4) | auto_stop=False
+Bootstrapping ComfyUI + Wan2.2-Animate-14B weights & custom nodes...
+Remote Wan2.2-Animate ready: NVIDIA RTX PRO 6000 Blackwell Server Edition 
+(95.0GB) | quant=bf16
+Submitting Wan2.2-Animate job to ComfyUI (reconnect-safe polling)...
+Wan2.2-Animate running: 09c3afe4-1d57-48e9-8347-008c3bda1cff elapsed=90s | 
+chunk=1 | 15%|█▌        | 3/20 [00:52<04:59, 17.59s/it]
+Wan2.2-Animate running: 09c3afe4-1d57-48e9-8347-008c3bda1cff elapsed=189s | 
+chunk=1 | 45%|████▌     | 9/20 [02:38<03:14, 17.71s/it]
+Wan2.2-Animate running: 09c3afe4-1d57-48e9-8347-008c3bda1cff elapsed=283s | 
+chunk=1 | 70%|███████   | 14/20 [04:07<01:46, 17.72s/it]
+Wan2.2-Animate running: 09c3afe4-1d57-48e9-8347-008c3bda1cff elapsed=379s | 
+chunk=1 | 100%|██████████| 20/20 [05:53<00:00, 17.68s/it]
+Wan2.2-Animate running: 09c3afe4-1d57-48e9-8347-008c3bda1cff elapsed=474s | 
+chunk=2 | 25%|██▌       | 5/20 [01:28<04:25, 17.72s/it]
+Wan2.2-Animate running: 09c3afe4-1d57-48e9-8347-008c3bda1cff elapsed=569s | 
+chunk=2 | 50%|█████     | 10/20 [02:57<02:57, 17.70s/it]
+Wan2.2-Animate running: 09c3afe4-1d57-48e9-8347-008c3bda1cff elapsed=664s | 
+chunk=2 | 75%|███████▌  | 15/20 [04:25<01:28, 17.72s/it]
+Wan2.2-Animate running: 09c3afe4-1d57-48e9-8347-008c3bda1cff elapsed=758s | 
+chunk=3 | 0%|          | 0/20 [00:00<?, ?it/s,   Model Initializing ...  ]
+Wan2.2-Animate running: 09c3afe4-1d57-48e9-8347-008c3bda1cff elapsed=852s | 
+chunk=3 | 40%|████      | 8/20 [01:34<02:22, 11.86s/it]
+Wan2.2-Animate running: 09c3afe4-1d57-48e9-8347-008c3bda1cff elapsed=951s | 
+chunk=3 | 85%|████████▌ | 17/20 [03:21<00:35, 11.87s/it]
+Downloading rendered video from 
+/content/wan_outputs/gugugaga_plaza_shot1_lobby.mp4...
+Character swap complete: 
+/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_shot1_lobby/final/g
+ugugaga_plaza_shot1_lobby.mp4
+  Side-by-side compare: 
+/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_shot1_lobby/review/
+gugugaga_plaza_shot1_lobby_compare.mp4
+  QC contact sheet:     
+/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_shot1_lobby/review/
+gugugaga_plaza_shot1_lobby_contact.png
+=== [2/2] Shot 2 (FIXED REF 1024x560 + CLIP center crop): Plaza Corridor + Voice Swap (G4 warm | BF16 | 20 steps | --keep-alive) ===
+Preparing normalized source video and character image locally...
+          Wan2.2-Animate Character Swap: gugugaga_plaza_shot2_corridor          
+┏━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Field                 ┃ Value                                                ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Mode                  │ replace (keep background + SAM2)                     │
+│ GPU / Quant           │ G4 / bf16                                            │
+│ Resolution & FPS      │ 1024x560 @ 16fps (8.00s, 128 frames)                 │
+│ Sliding Window Chunks │ 2 chunk(s) (chunk=77f, overlap=5f)                   │
+│ Sampling              │ turbo=False (steps=20, cfg=4.0, shift=8.0)           │
+│ Relighting LoRA       │ enabled (strength=0.80)                              │
+│ Target Mask Anchor    │ normalized [(0.36, 0.65), (0.365, 0.35), (0.365,     │
+│                       │ 0.43), (0.36, 0.85)]                                 │
+│                       │ (SAM2=sam2_hiera_base_plus.safetensors, block=32px)  │
+│ Audio / Voice Swap    │ Colab GPU Seed-VC (speech (22kHz), Demucs keep BGM,  │
+│                       │ steps=25, ref=gugugaga_voice_warm_ref.mp4)           │
+└───────────────────────┴──────────────────────────────────────────────────────┘
+[colab_bridge] Adopted active Colab runtime 'dLHL082gEdUQZJXB6N5YOHt2f2Dj5-tSqcaZrqp96T8.' (G4, STANDARD) as session 'wan-animate'.
+Colab GPU session ready: 'wan-animate' (G4) | auto_stop=False
+Bootstrapping ComfyUI + Wan2.2-Animate-14B weights & custom nodes...
+Remote Wan2.2-Animate ready: NVIDIA RTX PRO 6000 Blackwell Server Edition 
+(95.0GB) | quant=bf16
+Submitting Wan2.2-Animate job to ComfyUI (reconnect-safe polling)...
+Wan2.2-Animate running: 67ecd094-3c37-43e5-8b0c-a8a8448eef81 elapsed=90s | 
+chunk=1 | 20%|██        | 4/20 [01:10<04:42, 17.65s/it]
+Wan2.2-Animate running: 67ecd094-3c37-43e5-8b0c-a8a8448eef81 elapsed=185s | 
+chunk=1 | 45%|████▌     | 9/20 [02:38<03:14, 17.70s/it]
+Wan2.2-Animate running: 67ecd094-3c37-43e5-8b0c-a8a8448eef81 elapsed=279s | 
+chunk=1 | 75%|███████▌  | 15/20 [04:25<01:28, 17.72s/it]
+Wan2.2-Animate running: 67ecd094-3c37-43e5-8b0c-a8a8448eef81 elapsed=376s | 
+chunk=1 | 100%|██████████| 20/20 [05:53<00:00, 17.68s/it]
+Wan2.2-Animate running: 67ecd094-3c37-43e5-8b0c-a8a8448eef81 elapsed=472s | 
+chunk=2 | 40%|████      | 8/20 [01:35<02:22, 11.87s/it]
+Wan2.2-Animate running: 67ecd094-3c37-43e5-8b0c-a8a8448eef81 elapsed=567s | 
+chunk=2 | 80%|████████  | 16/20 [03:09<00:47, 11.87s/it]
+Downloading rendered video from 
+/content/wan_outputs/gugugaga_plaza_shot2_corridor.mp4...
+Running one-stop Colab GPU voice swap (Demucs + Seed-VC)...
+╭───────────────────── Traceback (most recent call last) ──────────────────────╮
+│ /Users/quanxingxiao/workspace/cineforge/src/h3studio/cli.py:1361 in          │
+│ char_swap_cmd                                                                │
+│                                                                              │
+│   1358 │   │   │   │   dry_run=dry_run,                                      │
+│   1359 │   │   │   )                                                         │
+│   1360 │   │   except ColabAuthRequiredError as exc:                         │
+│ ❱ 1361 │   │   │   console.print(f"[yellow]{exc}[/yellow]")                  │
+│   1362 │   │   │   raise typer.Exit(code=2)                                  │
+│   1363 │   │   except ValueError as exc:                                     │
+│   1364 │   │   │   console.print(f"[red]ERROR:[/red] {exc}")                 │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/src/h3studio/character_swap.py:1525  │
+│ in run_character_swap                                                        │
+│                                                                              │
+│   1522 │   │   │   │   ),                                                    │
+│   1523 │   │   │   │   encoding="utf-8",                                     │
+│   1524 │   │   │   )                                                         │
+│ ❱ 1525 │   │   │   console.print("[cyan]Running one-stop Colab GPU voice     │
+│        swap (Demucs + Seed-VC)...[/cyan]")                                   │
+│   1526 │   │   │   v_res = exec_python_file(session_name, voice_swap_py,     │
+│        timeout=900)                                                          │
+│   1527 │   │   │   remote_audio_out = _parse_marker_value(v_res.stdout,      │
+│        "WAN_VOICE_SWAP_DONE=")                                               │
+│   1528 │   │   │   if not remote_audio_out:                                  │
+│                                                                              │
+│ /Users/quanxingxiao/workspace/cineforge/src/h3studio/colab_bridge.py:1036 in │
+│ exec_python_file                                                             │
+│                                                                              │
+│   1033 │   │   )                                                             │
+│   1034 │   │   time.sleep(delay)                                             │
+│   1035 │                                                                     │
+│ ❱ 1036 │   raise ColabCommandError(                                          │
+│   1037 │   │   f"colab exec failed ({script_path.name}, exit={last_rc}):\n"  │
+│   1038 │   │   f"STDOUT:\n{last_stdout}\nSTDERR:\n{last_stderr}"             │
+│   1039 │   )                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ColabCommandError: colab exec failed (wan_voice_swap.py, exit=2):
+STDOUT:
+[wan-voice] Cloning Plachtaa/seed-vc...
+[wan-voice] Installing voice swap dependencies (keep_bg=True)...
+[wan-voice] Running Demucs vocal/background separation on GPU...
+[wan-voice] Running Seed-VC zero-shot voice conversion on GPU...
+
+STDERR:
+[wan-voice] WAN_FATAL_ERROR: Seed-VC inference failed:
+STDOUT:
+Warning: Skipped loading some keys due to shape mismatch: 
+{'estimator.f0_embedder.weight', 'estimator.input_pos'}
+cfm loaded
+length_regulator loaded
+
+STDERR:
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a 
+HF_TOKEN to enable higher rate limits and faster downloads.
+WARNING: All log messages before absl::InitializeLog() is called are written to 
+STDERR
+I0000 00:00:1798217363.547638   17711 port.cc:153] oneDNN custom operations are 
+on. You may see slightly different numerical results due to floating-point 
+round-off errors from different computation orders. To turn them off, set the 
+environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1798217363.573061   17711 cpu_feature_guard.cc:227] This TensorFlow 
+binary is optimized to use available CPU instructions in performance-critical 
+operations.
+To enable the following instructions: AVX2 AVX512F AVX512_VNNI AVX512_BF16 
+AVX_VNNI FMA, in other operations, rebuild TensorFlow with the appropriate 
+compiler flags.
+Traceback (most recent call last):
+  File "/content/seed-vc/inference.py", line 425, in <module>
+    main(args)
+    ~~~~^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/torch/utils/_contextlib.py", 
+line 124, in decorate_context
+    return func(*args, **kwargs)
+  File "/content/seed-vc/inference.py", line 258, in main
+    model, semantic_fn, f0_fn, vocoder_fn, campplus_model, mel_fn, mel_fn_args =
+load_models(args)
+                                                                                
+ ~~~~~~~~~~~^^^^^^
+  File "/content/seed-vc/inference.py", line 101, in load_models
+    bigvgan_model = bigvgan.BigVGAN.from_pretrained(bigvgan_name, 
+use_cuda_kernel=False)
+  File 
+"/usr/local/lib/python3.13/dist-packages/huggingface_hub/utils/_validators.py", 
+line 89, in _inner_fn
+    return fn(*args, **kwargs)
+  File "/usr/local/lib/python3.13/dist-packages/huggingface_hub/hub_mixin.py", 
+line 550, in from_pretrained
+    instance = cls._from_pretrained(
+        model_id=str(model_id),
+    ...<5 lines>...
+        **model_kwargs,
+    )
+TypeError: BigVGAN._from_pretrained() missing 2 required keyword-only arguments:
+'proxies' and 'resume_download'
+
+

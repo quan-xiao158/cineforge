@@ -1,0 +1,36 @@
+[colab_bridge] Adopted active Colab runtime 'gpu-g4-s-asso1c1-3vgkf4gwdnbz8' (G4, STANDARD) as session 'h3-studio'.
+Colab GPU session ready: 'h3-studio' (G4) | auto_stop=False
+Uploading 20-image dataset tarball to /content/lora_ds_gugugaga_face.tar.gz...
+Bootstrapping musubi-tuner, downloading Wan2.1-T2V-14B weights & pre-caching...
+Bootstrap ready: NVIDIA RTX PRO 6000 Blackwell Server Edition (95.0GB) | 
+mode=bf16 | fp8_base=False | blocks_to_swap=0 | cached=40
+Starting Wan2.1-T2V-14B LoRA training (1200 steps, rank=32, alpha=16, 
+lr=0.0001)...
+[colab_bridge] Transient WebSocket/proxy disconnect on lora_train_runner.py (attempt 1/6); refreshed proxy token & reconnecting in 5s...
+Training running (90.0s, ckpts=0): steps:   7%|▋         | 85/1200 [01:16<17:01,
+1.09it/s, avr_loss=0.0502]
+Training running (212.9s, ckpts=0): steps:  18%|█▊        | 219/1200 
+[03:20<15:00,  1.09it/s, avr_loss=0.0505]
+Training running (317.9s, ckpts=0): steps:  28%|██▊       | 333/1200 
+[05:04<13:16,  1.09it/s, avr_loss=0.05]  
+Training running (422.9s, ckpts=1): steps:  37%|███▋      | 447/1200 
+[06:50<11:33,  1.09it/s, avr_loss=0.0353]
+Training running (528.2s, ckpts=1): steps:  47%|████▋     | 561/1200 
+[08:35<09:48,  1.09it/s, avr_loss=0.0409]
+Training running (633.2s, ckpts=1): steps:  56%|█████▋    | 675/1200 
+[10:20<08:03,  1.09it/s, avr_loss=0.0415]
+Training running (737.1s, ckpts=1): steps:  66%|██████▌   | 788/1200 
+[12:04<06:19,  1.09it/s, avr_loss=0.0369]
+[colab_bridge] Transient WebSocket/proxy disconnect on lora_train_runner.py (attempt 1/6); refreshed proxy token & reconnecting in 5s...
+Training running (1118.4s, ckpts=4): steps: 100%|██████████| 1200/1200 
+[18:25<00:00,  1.08it/s, avr_loss=0.0343]
+Training running (1223.8s, ckpts=4): steps: 100%|██████████| 1200/1200 
+[18:25<00:00,  1.08it/s, avr_loss=0.0343]
+Training running (1365.5s, ckpts=4): steps: 100%|██████████| 1200/1200 
+[18:25<00:00,  1.08it/s, avr_loss=0.0343]
+Training running (1470.4s, ckpts=4): steps: 100%|██████████| 1200/1200 
+[18:25<00:00,  1.08it/s, avr_loss=0.0343]
+Training running (1575.3s, ckpts=4): steps: 100%|██████████| 1200/1200 
+[18:25<00:00,  1.08it/s, avr_loss=0.0343]
+Training running (1680.1s, ckpts=4): steps: 100%|██████████| 1200/1200 
+[18:25<00:00,  1.08it/s, avr_loss=0.0343]

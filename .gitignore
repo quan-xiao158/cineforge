@@ -8,13 +8,16 @@ build/
 stories/*/renders/*.mp4
 stories/*/final/*.mp4
 stories/*/previs/*.mp4
-stories/*/blender/*.blend
+stories/*/flow_ready/*.mp4
+stories/*/blender/*.blend*
 stories/*/.build/
 swaps/*/.build/
+swaps/**/.build/
 swaps/*/inputs/*.mp4
 swaps/*/renders/*.mp4
 swaps/*/final/*.mp4
 swaps/*/review/*.mp4
+*.safetensors
 .DS_Store
 .env
 .env.local
@@ -28,5 +31,7 @@ douyin_pipeline/weekly_plan.json
 models/
 web/node_modules/
 web/dist/
+.tools/
+flow_outputs/
 
 *.tsbuildinfo

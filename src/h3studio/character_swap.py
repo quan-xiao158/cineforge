@@ -9,8 +9,9 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
+import numpy as np
 from PIL import Image, ImageDraw
 from rich.console import Console
 from rich.table import Table
@@ -34,6 +35,8 @@ from h3studio.media import (
 from h3studio.wan_animate import (
     CharacterSwapJob,
     build_wan_animate_comfy_prompt,
+    build_wan_mask_preview_comfy_prompt,
+    normalized_point_to_pixel,
     plan_wan_chunks,
     required_wan_weights,
     resolve_wan_dimensions,
@@ -41,6 +44,7 @@ from h3studio.wan_animate import (
 )
 from h3studio.wan_remote_payloads import (
     generate_wan_bootstrap_script,
+    generate_wan_face_refine_script,
     generate_wan_render_script,
     generate_wan_voice_swap_script,
 )
@@ -97,6 +101,7 @@ def init_character_swap_job(
     relight_strength: float = 0.8,
     seed: int = 42,
     target_point: Optional[tuple[float, float]] = None,
+    positive_points: Optional[list[tuple[float, float]]] = None,
     negative_points: Optional[list[tuple[float, float]]] = None,
     keep_audio: bool = True,
     voice_ref: Optional[Path] = None,
@@ -136,6 +141,7 @@ def init_character_swap_job(
         "relight_strength": relight_strength,
         "seed": seed,
         "target_point": target_point,
+        "positive_points": positive_points or [],
         "negative_points": negative_points or [],
         "keep_audio": keep_audio,
         "voice_ref": str(resolved_voice) if resolved_voice is not None else None,
@@ -163,15 +169,62 @@ def init_character_swap_job(
     return job, job_dir
 
 
-def normalize_character_image(src_image: Path, out_png: Path) -> Path:
-    """Convert any reference character image to clean RGB PNG for ComfyUI."""
+def normalize_character_image(
+    src_image: Path,
+    out_png: Path,
+    *,
+    target_width: Optional[int] = None,
+    target_height: Optional[int] = None,
+) -> Path:
+    """Convert character image to RGB PNG; letterbox-pad with border median when target aspect differs.
+
+    WanAnimateToVideo internally applies ``common_upscale(..., "center")`` to ``reference_image``.
+    Padding portrait/mismatched character sheets into the exact output aspect ratio prevents
+    center-cropping off the character's head, hat, or feet.
+    """
     if not src_image.is_file():
         raise FileNotFoundError(f"Reference character image not found: {src_image}")
     out_png.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(src_image) as img:
         rgb = img.convert("RGB")
+        if target_width is not None and target_height is not None:
+            w, h = rgb.size
+            if w > 0 and h > 0 and abs((w / float(h)) - (target_width / float(target_height))) > 0.02:
+                arr = np.asarray(rgb)
+                b = min(4, h, w)
+                border_pixels = np.concatenate(
+                    [
+                        arr[:b, :, :].reshape(-1, 3),
+                        arr[-b:, :, :].reshape(-1, 3),
+                        arr[:, :b, :].reshape(-1, 3),
+                        arr[:, -b:, :].reshape(-1, 3),
+                    ],
+                    axis=0,
+                )
+                bg = tuple(int(round(v)) for v in np.median(border_pixels, axis=0))
+                scale = min(target_width / float(w), target_height / float(h))
+                new_w = max(1, int(round(w * scale)))
+                new_h = max(1, int(round(h * scale)))
+                resized = rgb.resize((new_w, new_h), Image.Resampling.LANCZOS)
+                canvas = Image.new("RGB", (int(target_width), int(target_height)), color=bg)
+                canvas.paste(resized, ((int(target_width) - new_w) // 2, (int(target_height) - new_h) // 2))
+                rgb = canvas
         rgb.save(out_png, format="PNG")
     return out_png
+
+
+def _resolve_clip_vision_crop(src_image: Path, target_width: int, target_height: int) -> Literal["none", "center"]:
+    """Use centered square CLIP crop when the full padded character fits inside min(W,H)^2 unclipped."""
+    if target_width == target_height:
+        return "none"
+    with Image.open(src_image) as img:
+        w, h = img.size
+    if w <= 0 or h <= 0:
+        return "none"
+    scale = min(target_width / float(w), target_height / float(h))
+    fit_w = int(round(w * scale))
+    fit_h = int(round(h * scale))
+    return "center" if max(fit_w, fit_h) <= min(target_width, target_height) else "none"
 
 
 def normalize_voice_reference(
@@ -366,6 +419,337 @@ def mux_original_audio(
     return output_mp4
 
 
+def _draw_label(
+    draw: ImageDraw.ImageDraw,
+    x: int,
+    y: int,
+    text: str,
+    *,
+    color: tuple[int, int, int],
+    canvas_w: int,
+    canvas_h: int,
+    y_min: int = 0,
+) -> None:
+    bbox = draw.textbbox((0, 0), text)
+    tw = bbox[2] - bbox[0]
+    th = bbox[3] - bbox[1]
+    lx = max(2, min(canvas_w - tw - 6, x))
+    ly = max(y_min + 2, min(canvas_h - th - 6, y))
+    draw.rectangle((lx - 2, ly - 1, lx + tw + 3, ly + th + 3), fill=(12, 12, 16))
+    draw.text((lx, ly), text, fill=color)
+
+
+def _merge_positive_points(
+    target_point: Optional[tuple[float, float]] = None,
+    positive_points: Optional[list[tuple[float, float]]] = None,
+) -> list[tuple[float, float]]:
+    merged: list[tuple[float, float]] = []
+    for pt in ([target_point] if target_point is not None else []) + list(positive_points or []):
+        if pt not in merged:
+            merged.append(pt)
+    return merged
+
+
+def _draw_point_markers(
+    img: Image.Image,
+    width: int,
+    height: int,
+    *,
+    target_point: Optional[tuple[float, float]] = None,
+    positive_points: Optional[list[tuple[float, float]]] = None,
+    negative_points: Optional[list[tuple[float, float]]] = None,
+    detected_point: Optional[dict[str, Any]] = None,
+    y_offset: int = 0,
+    scale_x: float = 1.0,
+    scale_y: float = 1.0,
+    show_labels: bool = True,
+) -> None:
+    draw = ImageDraw.Draw(img)
+    canvas_w, canvas_h = img.size
+    radius = max(5, int(round(9 * min(scale_x, scale_y))))
+    cross = radius + 4
+
+    def _draw_crosshair(px: int, py: int, color: tuple[int, int, int], label: str) -> None:
+        sx = int(round(px * scale_x))
+        sy = y_offset + int(round(py * scale_y))
+        draw.line((sx - cross, sy, sx + cross, sy), fill=(0, 0, 0), width=4)
+        draw.line((sx, sy - cross, sx, sy + cross), fill=(0, 0, 0), width=4)
+        draw.ellipse((sx - radius, sy - radius, sx + radius, sy + radius), outline=(0, 0, 0), width=4)
+        draw.line((sx - cross, sy, sx + cross, sy), fill=color, width=2)
+        draw.line((sx, sy - cross, sx, sy + cross), fill=color, width=2)
+        draw.ellipse((sx - radius, sy - radius, sx + radius, sy + radius), outline=color, width=2)
+        if show_labels:
+            _draw_label(draw, sx + radius + 5, sy - 8, label, color=color, canvas_w=canvas_w, canvas_h=canvas_h, y_min=y_offset)
+
+    pos_list = _merge_positive_points(target_point, positive_points)
+    if len(pos_list) == 1:
+        nx, ny = pos_list[0]
+        px, py = normalized_point_to_pixel(nx, ny, width, height)
+        _draw_crosshair(px, py, (40, 240, 90), f"POS ({nx:.2f},{ny:.2f}) [{px},{py}]")
+    elif len(pos_list) > 1:
+        for idx, (nx, ny) in enumerate(pos_list):
+            px, py = normalized_point_to_pixel(nx, ny, width, height)
+            _draw_crosshair(px, py, (40, 240, 90), f"POS{idx} ({nx:.2f},{ny:.2f})")
+    elif detected_point is not None:
+        px = max(0, min(width - 1, int(detected_point["x"])))
+        py = max(0, min(height - 1, int(detected_point["y"])))
+        _draw_crosshair(px, py, (40, 240, 90), f"AUTO ({px},{py})")
+    elif show_labels:
+        _draw_label(
+            draw,
+            8,
+            y_offset + 18,
+            "POS: AUTO-DETECT (frame 0)",
+            color=(250, 210, 60),
+            canvas_w=canvas_w,
+            canvas_h=canvas_h,
+            y_min=y_offset,
+        )
+
+    for idx, pt in enumerate(negative_points or []):
+        px, py = normalized_point_to_pixel(pt[0], pt[1], width, height)
+        _draw_crosshair(px, py, (255, 70, 70), f"NEG{idx} ({pt[0]:.2f},{pt[1]:.2f})")
+
+
+def build_point_preview_image(
+    src_video: Path,
+    out_png: Path,
+    *,
+    width: int,
+    height: int,
+    start_sec: float = 0.0,
+    target_point: Optional[tuple[float, float]] = None,
+    positive_points: Optional[list[tuple[float, float]]] = None,
+    negative_points: Optional[list[tuple[float, float]]] = None,
+    detected_point: Optional[dict[str, Any]] = None,
+) -> Path:
+    """Extract scaled frame 0 (matching prepare_source_video) with normalized grid & SAM2 point markers."""
+    if not src_video.is_file():
+        raise FileNotFoundError(f"Source video not found: {src_video}")
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    tmp_frame = out_png.with_suffix(".frame0.tmp.png")
+    cmd: list[str] = [ffmpeg_bin(), "-y", "-v", "error"]
+    if start_sec > 0:
+        cmd.extend(["-ss", f"{start_sec:.3f}"])
+    vf = (
+        f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+        f"crop={width}:{height},setsar=1"
+    )
+    cmd.extend(["-i", str(src_video), "-vf", vf, "-frames:v", "1", str(tmp_frame)])
+    try:
+        subprocess.run(cmd, capture_output=True, text=True, check=True)
+        with Image.open(tmp_frame) as im:
+            frame_rgb = im.convert("RGB")
+    finally:
+        tmp_frame.unlink(missing_ok=True)
+
+    banner_h = 26
+    canvas = Image.new("RGBA", (width, height + banner_h), color=(18, 18, 24, 255))
+    canvas.paste(frame_rgb.convert("RGBA"), (0, banner_h))
+
+    overlay = Image.new("RGBA", canvas.size, color=(0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
+    for i in range(1, 10):
+        t = i / 10.0
+        gx = int(round(t * (width - 1)))
+        gy = banner_h + int(round(t * (height - 1)))
+        line_color = (255, 255, 255, 110 if i == 5 else 65)
+        odraw.line((gx, banner_h, gx, banner_h + height - 1), fill=line_color, width=1)
+        odraw.line((0, gy, width - 1, gy), fill=line_color, width=1)
+        odraw.text((gx + 2, banner_h + 2), f"{t:.1f}", fill=(255, 255, 255, 190))
+        odraw.text((3, gy + 1), f"{t:.1f}", fill=(255, 255, 255, 190))
+
+    out_img = Image.alpha_composite(canvas, overlay).convert("RGB")
+    draw = ImageDraw.Draw(out_img)
+    pos_list = _merge_positive_points(target_point, positive_points)
+    if len(pos_list) == 1:
+        pos_desc = f"POS=({pos_list[0][0]:.2f},{pos_list[0][1]:.2f})"
+    elif len(pos_list) > 1:
+        pos_desc = f"POS={len(pos_list)}pts"
+    elif detected_point is not None:
+        pos_desc = f"POS=AUTO({detected_point['x']},{detected_point['y']})"
+    else:
+        pos_desc = "POS=AUTO"
+    neg_count = len(negative_points or [])
+    draw.text(
+        (8, 7),
+        f"Frame 0 | {width}x{height} | {pos_desc} | NEG={neg_count}",
+        fill=(235, 235, 242),
+    )
+
+    _draw_point_markers(
+        out_img,
+        width,
+        height,
+        target_point=target_point,
+        positive_points=positive_points,
+        negative_points=negative_points,
+        detected_point=detected_point,
+        y_offset=banner_h,
+    )
+    out_img.save(out_png, format="PNG")
+    return out_png
+
+
+def _decode_video_frames(video_path: Path, *, width: int, height: int, pix_fmt: str) -> np.ndarray:
+    channels = 3 if pix_fmt == "rgb24" else 1
+    cmd = [
+        ffmpeg_bin(),
+        "-v",
+        "error",
+        "-i",
+        str(video_path),
+        "-vf",
+        f"scale={width}:{height}",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        pix_fmt,
+        "-",
+    ]
+    res = subprocess.run(cmd, capture_output=True, check=True)
+    frame_bytes = width * height * channels
+    n = len(res.stdout) // frame_bytes
+    if n == 0:
+        raise ValueError(f"Video '{video_path}' yielded 0 decodable frames.")
+    arr = np.frombuffer(res.stdout[: n * frame_bytes], dtype=np.uint8)
+    if channels == 1:
+        return arr.reshape(n, height, width)
+    return arr.reshape(n, height, width, channels)
+
+
+def build_mask_preview_artifacts(
+    prepared_source: Path,
+    mask_video: Path,
+    review_dir: Path,
+    job_id: str,
+    *,
+    width: int,
+    height: int,
+    target_point: Optional[tuple[float, float]] = None,
+    positive_points: Optional[list[tuple[float, float]]] = None,
+    negative_points: Optional[list[tuple[float, float]]] = None,
+    detected_point: Optional[dict[str, Any]] = None,
+    sample_count: int = 6,
+) -> dict[str, Any]:
+    """Analyze SAM2 mask coverage across all frames and write contact sheet PNG + JSON report."""
+    review_dir.mkdir(parents=True, exist_ok=True)
+    src_frames = _decode_video_frames(prepared_source, width=width, height=height, pix_fmt="rgb24")
+    mask_frames = _decode_video_frames(mask_video, width=width, height=height, pix_fmt="gray")
+    n = min(len(src_frames), len(mask_frames))
+    if n == 0:
+        raise ValueError("Prepared source or mask video has 0 frames.")
+
+    mask_bool = mask_frames[:n] > 127
+    covs = [float(mask_bool[i].mean() * 100.0) for i in range(n)]
+    empty_indices = [i for i, c in enumerate(covs) if c < 0.5]
+    oversized_count = sum(1 for c in covs if c > 65.0)
+
+    warnings: list[str] = []
+    if covs[0] < 0.5:
+        warnings.append("Frame 0 mask is empty (<0.5%); target_point likely missed the subject.")
+    if empty_indices:
+        warnings.append(f"{len(empty_indices)}/{n} frames have empty mask (<0.5% coverage); SAM2 lost the target mid-clip.")
+    if oversized_count > 0:
+        warnings.append(f"{oversized_count}/{n} frames have oversized mask (>65% coverage); SAM2 likely leaked into the background.")
+
+    status = "WARN" if warnings else "OK"
+
+    k = min(max(2, int(sample_count)), n)
+    raw_idxs = [int(round(i * (n - 1) / max(1, k - 1))) for i in range(k)]
+    sample_indices: list[int] = []
+    for fi in raw_idxs:
+        if fi not in sample_indices:
+            sample_indices.append(fi)
+
+    tile_w = 320
+    tile_h = max(120, int(round(tile_w * (height / float(max(1, width))))))
+    header_h = 28
+    pad = 8
+    cols = len(sample_indices)
+    canvas_w = cols * tile_w + (cols + 1) * pad
+    canvas_h = 2 * (tile_h + header_h) + 3 * pad
+    sheet = Image.new("RGB", (canvas_w, canvas_h), color=(18, 18, 22))
+    draw = ImageDraw.Draw(sheet)
+
+    tint = np.array([40.0, 230.0, 80.0], dtype=np.float32)
+    border_rgb = np.array([80, 255, 110], dtype=np.uint8)
+    for col_idx, fi in enumerate(sample_indices):
+        x_left = pad + col_idx * (tile_w + pad)
+        src_rgb = src_frames[fi]
+        m = mask_bool[fi]
+        cov = covs[fi]
+
+        # Row 1: MASK OVERLAY (translucent green tint + 2px contour border)
+        over_arr = src_rgb.astype(np.float32).copy()
+        if m.any():
+            over_arr[m] = over_arr[m] * 0.55 + tint * 0.45
+        over_u8 = np.clip(over_arr, 0, 255).astype(np.uint8)
+        if m.any():
+            padded = np.pad(m, 1, mode="constant", constant_values=False)
+            eroded = (
+                padded[:-2, 1:-1] & padded[2:, 1:-1] & padded[1:-1, :-2] & padded[1:-1, 2:]
+                & padded[:-2, :-2] & padded[:-2, 2:] & padded[2:, :-2] & padded[2:, 2:]
+            )
+            dilated = (
+                padded[:-2, 1:-1] | padded[2:, 1:-1] | padded[1:-1, :-2] | padded[1:-1, 2:]
+                | padded[:-2, :-2] | padded[:-2, 2:] | padded[2:, :-2] | padded[2:, 2:]
+            )
+            over_u8[dilated ^ eroded] = border_rgb
+
+        over_tile = Image.fromarray(over_u8).resize((tile_w, tile_h), Image.Resampling.LANCZOS)
+        if fi == 0:
+            _draw_point_markers(
+                over_tile,
+                width,
+                height,
+                target_point=target_point,
+                positive_points=positive_points,
+                negative_points=negative_points,
+                detected_point=detected_point,
+                scale_x=tile_w / float(width),
+                scale_y=tile_h / float(height),
+                show_labels=False,
+            )
+        hdr_color = (255, 90, 90) if (cov < 0.5 or cov > 65.0) else (100, 240, 130)
+        draw.text((x_left + 4, pad + 6), f"MASK F{fi:03d} ({cov:.1f}%)", fill=hdr_color)
+        sheet.paste(over_tile, (x_left, pad + header_h))
+
+        # Row 2: ERASED BG (DrawMaskOnImage preview fed to WanAnimateToVideo.background_video)
+        erased_arr = src_rgb.copy()
+        erased_arr[m] = 0
+        erased_tile = Image.fromarray(erased_arr).resize((tile_w, tile_h), Image.Resampling.LANCZOS)
+        y_row2 = pad + tile_h + header_h + pad
+        draw.text((x_left + 4, y_row2 + 6), f"ERASED BG F{fi:03d}", fill=(225, 225, 232))
+        sheet.paste(erased_tile, (x_left, y_row2 + header_h))
+
+    preview_png = review_dir / f"{job_id}_mask_preview.png"
+    sheet.save(preview_png, format="PNG")
+
+    report: dict[str, Any] = {
+        "job_id": job_id,
+        "status": status,
+        "total_frames": n,
+        "width": width,
+        "height": height,
+        "frame0_coverage_pct": round(covs[0], 2),
+        "min_coverage_pct": round(min(covs), 2),
+        "avg_coverage_pct": round(sum(covs) / n, 2),
+        "max_coverage_pct": round(max(covs), 2),
+        "empty_frames": len(empty_indices),
+        "empty_frame_indices": empty_indices[:20],
+        "oversized_frames": oversized_count,
+        "sampled_frames": sample_indices,
+        "warnings": warnings,
+        "mask_video": str(mask_video),
+        "mask_preview_png": str(preview_png),
+    }
+    report_json = review_dir / f"{job_id}_mask_report.json"
+    report["report_json"] = str(report_json)
+    report_json.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return report
+
+
 def build_swap_review_artifacts(
     prepared_source: Path,
     final_video: Path,
@@ -516,9 +900,10 @@ def print_character_swap_summary(
         f"{'enabled' if job.effective_relight() else 'disabled'} (strength={job.relight_strength:.2f})",
     )
     if job.mode == "replace":
+        pos_pts = job.effective_positive_points()
         pt_desc = (
-            f"normalized {job.target_point}"
-            if job.target_point is not None
+            f"normalized {pos_pts}"
+            if pos_pts
             else "auto-detect protagonist on frame 0"
         )
         table.add_row("Target Mask Anchor", f"{pt_desc} (SAM2={job.sam2_model}, block={job.mask_block_size}px)")
@@ -574,6 +959,7 @@ def dry_run_character_swap(
         height=meta["height"],
         total_frames=meta["total_frames"],
         has_audio=bool(meta["has_audio"] and job.keep_audio and not will_swap_voice),
+        clip_vision_crop=_resolve_clip_vision_crop(meta["src_char"], meta["width"], meta["height"]),
     )
     graph_json = build_dir / "wan_graph.json"
     graph_json.write_text(json.dumps(graph, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -586,7 +972,7 @@ def dry_run_character_swap(
             remote_video_name=remote_vid,
             width=meta["width"],
             height=meta["height"],
-            auto_detect_target=(job.mode == "replace" and job.target_point is None),
+            auto_detect_target=(job.mode == "replace" and not job.effective_positive_points()),
             attempt_id="dryrun",
         ),
         encoding="utf-8",
@@ -608,6 +994,20 @@ def dry_run_character_swap(
             ),
             encoding="utf-8",
         )
+
+    points_preview_png: Optional[str] = None
+    if job.mode == "replace":
+        pts_out = job_dir / "review" / f"{job.job_id}_points_preview.png"
+        build_point_preview_image(
+            meta["src_video"],
+            pts_out,
+            width=meta["width"],
+            height=meta["height"],
+            start_sec=job.start_sec,
+            positive_points=job.effective_positive_points(),
+            negative_points=job.negative_points,
+        )
+        points_preview_png = str(pts_out)
 
     print_character_swap_summary(
         job,
@@ -633,11 +1033,272 @@ def dry_run_character_swap(
         "chunks": len(chunks),
         "preview_quant": preview_quant,
         "voice_swap_enabled": will_swap_voice,
+        "points_preview_png": points_preview_png,
         "bootstrap_script": str(bootstrap_py),
         "graph_json": str(graph_json),
         "render_script": str(render_py),
         "voice_swap_script": str(voice_swap_py) if voice_swap_py else None,
     }
+
+
+def preview_character_swap_points(job: CharacterSwapJob, job_dir: Path) -> dict[str, Any]:
+    """Generate a local zero-GPU frame-0 overlay with coordinate grid and SAM2 point markers."""
+    if job.mode != "replace":
+        raise ValueError("Point preview is only applicable to replace mode (move mode does not run SAM2).")
+    meta = _estimate_source_clip(job, job_dir)
+    pos_pts = job.effective_positive_points()
+    pts_out = job_dir / "review" / f"{job.job_id}_points_preview.png"
+    build_point_preview_image(
+        meta["src_video"],
+        pts_out,
+        width=meta["width"],
+        height=meta["height"],
+        start_sec=job.start_sec,
+        positive_points=pos_pts,
+        negative_points=job.negative_points,
+    )
+    table = Table(title=f"SAM2 Points Preview: {job.job_id}")
+    table.add_column("Field", style="cyan", no_wrap=True)
+    table.add_column("Value", style="green")
+    table.add_row("Resolution", f"{meta['width']}x{meta['height']} (start={job.start_sec:.2f}s)")
+    table.add_row(
+        "positive_points",
+        str(pos_pts) if pos_pts else "auto-detect protagonist on frame 0",
+    )
+    table.add_row("negative_points", str(job.negative_points) if job.negative_points else "(none)")
+    table.add_row("Preview PNG", str(pts_out))
+    console.print(table)
+    return {
+        "job_id": job.job_id,
+        "width": meta["width"],
+        "height": meta["height"],
+        "points_preview_png": str(pts_out),
+        "target_point": job.target_point,
+        "positive_points": pos_pts,
+        "negative_points": job.negative_points,
+    }
+
+
+def preview_character_swap_mask(
+    job: CharacterSwapJob,
+    job_dir: Path,
+    *,
+    gpu: str = "G4",
+    high_mem: bool = True,
+    auto_stop: bool = True,
+    session_name: str = "wan-animate",
+    dry_run: bool = False,
+    max_wait_sec: int = 1800,
+) -> dict[str, Any]:
+    """Run SAM2 segmentation only on Colab GPU (no 14B weights) and produce mask QC artifacts."""
+    if job.mode != "replace":
+        raise ValueError("Mask preview is only applicable to replace mode (move mode does not run SAM2).")
+    meta = _estimate_source_clip(job, job_dir)
+    inputs_dir = job_dir / "inputs"
+    review_dir = job_dir / "review"
+    build_dir = job_dir / ".build"
+    for d in (inputs_dir, review_dir, build_dir):
+        d.mkdir(parents=True, exist_ok=True)
+
+    pos_pts = job.effective_positive_points()
+    pts_out = review_dir / f"{job.job_id}_points_preview.png"
+    build_point_preview_image(
+        meta["src_video"],
+        pts_out,
+        width=meta["width"],
+        height=meta["height"],
+        start_sec=job.start_sec,
+        positive_points=pos_pts,
+        negative_points=job.negative_points,
+    )
+
+    remote_vid_name = f"wan_{job.job_id}_source.mp4"
+    mask_job_id = f"{job.job_id}_mask_preview"
+    bootstrap_py = build_dir / "wan_mask_bootstrap.py"
+    bootstrap_py.write_text(
+        generate_wan_bootstrap_script(
+            job.quant,
+            {"fp8": [], "bf16": [], "int8": []},
+            need_sam2=True,
+            mask_only=True,
+        ),
+        encoding="utf-8",
+    )
+    graph = build_wan_mask_preview_comfy_prompt(
+        job,
+        remote_video=remote_vid_name,
+        width=meta["width"],
+        height=meta["height"],
+        total_frames=meta["total_frames"],
+    )
+    graph_json = build_dir / "wan_mask_graph.json"
+    graph_json.write_text(json.dumps(graph, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    render_py = build_dir / "wan_mask_render.py"
+    render_py.write_text(
+        generate_wan_render_script(
+            mask_job_id,
+            graph,
+            remote_video_name=remote_vid_name,
+            width=meta["width"],
+            height=meta["height"],
+            auto_detect_target=(not pos_pts),
+            attempt_id="dryrun",
+        ),
+        encoding="utf-8",
+    )
+
+    if dry_run:
+        return {
+            "job_id": job.job_id,
+            "job_dir": str(job_dir),
+            "width": meta["width"],
+            "height": meta["height"],
+            "total_frames": meta["total_frames"],
+            "points_preview_png": str(pts_out),
+            "bootstrap_script": str(bootstrap_py),
+            "graph_json": str(graph_json),
+            "render_script": str(render_py),
+        }
+
+    auth = check_auth_nonblocking()
+    if not auth["authenticated"]:
+        raise ColabAuthRequiredError(
+            f"Colab authentication required ({auth['reason']}). Run `uv run cineforge login` in your terminal."
+        )
+
+    console.print("[cyan]Preparing normalized source video locally for SAM2 mask preview...[/cyan]")
+    prepared_video_path = inputs_dir / f"{job.job_id}_prepared.mp4"
+    prep = prepare_source_video(
+        meta["src_video"],
+        prepared_video_path,
+        width=meta["width"],
+        height=meta["height"],
+        fps=job.fps,
+        start_sec=job.start_sec,
+        duration_sec=job.duration_sec,
+    )
+
+    t0 = time.time()
+    detected_target: Optional[dict[str, Any]] = None
+    mask_mp4 = review_dir / f"{job.job_id}_mask.mp4"
+
+    with ColabSessionGuard(
+        session_name=session_name,
+        gpu=gpu,
+        high_mem=high_mem,
+        auto_stop=auto_stop,
+    ) as guard:
+        console.print(
+            f"[green]Colab GPU session ready:[/green] '{session_name}' ({guard.allocated_gpu or gpu}) | auto_stop={auto_stop}"
+        )
+        console.print("[cyan]Bootstrapping ComfyUI + SAM2 nodes (no 14B diffusion weights)...[/cyan]")
+        boot_res = exec_python_file(session_name, bootstrap_py, timeout=1800)
+        boot_state = _parse_marker_json(boot_res.stdout, "WAN_BOOTSTRAP_STATE=")
+        if not boot_state:
+            raise ColabCommandError(
+                f"SAM2 mask bootstrap did not emit WAN_BOOTSTRAP_STATE.\nSTDOUT:\n{boot_res.stdout}\nSTDERR:\n{boot_res.stderr}"
+            )
+        save_video_info = boot_state.get("save_video_info") or {}
+        upload_file(session_name, prepared_video_path, f"/content/ComfyUI/input/{remote_vid_name}")
+
+        graph = build_wan_mask_preview_comfy_prompt(
+            job,
+            remote_video=remote_vid_name,
+            width=prep["width"],
+            height=prep["height"],
+            total_frames=prep["total_frames"],
+            object_info=save_video_info,
+        )
+        graph_json.write_text(json.dumps(graph, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+        attempt_id = uuid.uuid4().hex[:10]
+        render_py.write_text(
+            generate_wan_render_script(
+                mask_job_id,
+                graph,
+                remote_video_name=remote_vid_name,
+                width=prep["width"],
+                height=prep["height"],
+                auto_detect_target=(not pos_pts),
+                attempt_id=attempt_id,
+                poll_window_sec=90,
+            ),
+            encoding="utf-8",
+        )
+
+        console.print("[cyan]Running SAM2 mask preview in ComfyUI...[/cyan]")
+        deadline = time.time() + max_wait_sec
+        remote_out_path: Optional[str] = None
+        while time.time() < deadline:
+            r_res = exec_python_file(session_name, render_py, timeout=180)
+            pt_info = _parse_marker_json(r_res.stdout, "WAN_TARGET_POINT=")
+            if pt_info:
+                detected_target = pt_info
+                console.print(f"[dim]Auto-detected protagonist point: {pt_info}[/dim]")
+            done_val = _parse_marker_value(r_res.stdout, "WAN_RENDER_DONE=")
+            if done_val:
+                remote_out_path = done_val
+                break
+            running_val = _parse_marker_value(r_res.stdout, "WAN_RENDER_RUNNING=")
+            if running_val:
+                console.print(f"[dim]SAM2 mask preview running: {running_val}[/dim]")
+                continue
+            raise ColabCommandError(
+                f"Unexpected SAM2 mask preview output (no DONE/RUNNING marker).\nSTDOUT:\n{r_res.stdout}\nSTDERR:\n{r_res.stderr}"
+            )
+
+        if not remote_out_path:
+            raise ColabCommandError(
+                f"SAM2 mask preview '{job.job_id}' exceeded max_wait_sec={max_wait_sec}s."
+            )
+
+        download_file(session_name, remote_out_path, mask_mp4)
+
+    if detected_target is not None:
+        build_point_preview_image(
+            meta["src_video"],
+            pts_out,
+            width=prep["width"],
+            height=prep["height"],
+            start_sec=job.start_sec,
+            positive_points=pos_pts,
+            negative_points=job.negative_points,
+            detected_point=detected_target,
+        )
+
+    report = build_mask_preview_artifacts(
+        prepared_video_path,
+        mask_mp4,
+        review_dir,
+        job.job_id,
+        width=prep["width"],
+        height=prep["height"],
+        positive_points=pos_pts,
+        negative_points=job.negative_points,
+        detected_point=detected_target,
+    )
+    report["points_preview_png"] = str(pts_out)
+    report["detected_target_point"] = detected_target
+    report["gpu_allocated"] = guard.allocated_gpu or gpu
+    report["elapsed_sec"] = round(time.time() - t0, 2)
+
+    table = Table(title=f"SAM2 Mask Preview Report: {job.job_id}")
+    table.add_column("Metric", style="cyan", no_wrap=True)
+    table.add_column("Value", style="green" if report["status"] == "OK" else "yellow")
+    table.add_row("Status", report["status"])
+    table.add_row("Frames / Size", f"{report['total_frames']}f @ {report['width']}x{report['height']}")
+    table.add_row(
+        "Coverage (F0 / Min / Avg / Max)",
+        f"{report['frame0_coverage_pct']:.1f}% / {report['min_coverage_pct']:.1f}% / "
+        f"{report['avg_coverage_pct']:.1f}% / {report['max_coverage_pct']:.1f}%",
+    )
+    table.add_row("Empty / Oversized Frames", f"{report['empty_frames']} / {report['oversized_frames']}")
+    table.add_row("Mask Contact Sheet", report["mask_preview_png"])
+    table.add_row("Report JSON", report["report_json"])
+    console.print(table)
+    for w in report["warnings"]:
+        console.print(f"[yellow]WARN:[/yellow] {w}")
+    return report
 
 
 def _parse_marker_json(stdout: str, prefix: str) -> Optional[dict[str, Any]]:
@@ -668,7 +1329,7 @@ def run_character_swap(
     dry_run: bool = False,
     quant_override: Optional[str] = None,
     turbo_override: Optional[bool] = None,
-    max_wait_sec: int = 3600,
+    max_wait_sec: int = 7200,
 ) -> dict[str, Any]:
     """Execute end-to-end Wan2.2-Animate character replacement on Colab GPU (G4 / A100 / H100)."""
     effective_job = job.model_copy(
@@ -700,7 +1361,12 @@ def run_character_swap(
     prepared_video_path = inputs_dir / f"{effective_job.job_id}_prepared.mp4"
     prepared_char_path = inputs_dir / f"{effective_job.job_id}_character.png"
 
-    normalize_character_image(meta["src_char"], prepared_char_path)
+    normalize_character_image(
+        meta["src_char"],
+        prepared_char_path,
+        target_width=meta["width"],
+        target_height=meta["height"],
+    )
     prep = prepare_source_video(
         meta["src_video"],
         prepared_video_path,
@@ -786,6 +1452,7 @@ def run_character_swap(
             height=prep["height"],
             total_frames=prep["total_frames"],
             has_audio=bool(prep["has_audio"] and effective_job.keep_audio and not will_swap_voice),
+            clip_vision_crop=_resolve_clip_vision_crop(meta["src_char"], prep["width"], prep["height"]),
             object_info=save_video_info,
         )
         (build_dir / "wan_graph.json").write_text(
@@ -802,7 +1469,7 @@ def run_character_swap(
                 remote_video_name=remote_vid_name,
                 width=prep["width"],
                 height=prep["height"],
-                auto_detect_target=(effective_job.mode == "replace" and effective_job.target_point is None),
+                auto_detect_target=(effective_job.mode == "replace" and not effective_job.effective_positive_points()),
                 attempt_id=attempt_id,
                 poll_window_sec=90,
             ),
@@ -913,5 +1580,148 @@ def run_character_swap(
         "contact_png": str(review["contact_png"]) if review["contact_png"] else None,
     }
     manifest_path = final_dir / "swap_manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return manifest
+
+
+def refine_character_swap_face(
+    job: CharacterSwapJob,
+    job_dir: Path,
+    *,
+    face_ref: Optional[Path] = None,
+    enhance_weight: float = 0.65,
+    gpu: str = "G4",
+    high_mem: bool = True,
+    auto_stop: bool = False,
+    session_name: str = "wan-animate",
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Run SAM2-masked InsightFace (inswapper_128 + GFPGAN 1.4) face-ID refinement on a rendered swap video."""
+    inputs_dir = job_dir / "inputs"
+    renders_dir = job_dir / "renders"
+    review_dir = job_dir / "review"
+    final_dir = job_dir / "final"
+    build_dir = job_dir / ".build"
+    for d in (inputs_dir, renders_dir, review_dir, final_dir, build_dir):
+        d.mkdir(parents=True, exist_ok=True)
+
+    final_mp4 = final_dir / f"{job.job_id}.mp4"
+    if not final_mp4.is_file():
+        raise FileNotFoundError(
+            f"Rendered swap video not found at '{final_mp4}'. Run `cineforge char-swap` first before --refine-face."
+        )
+
+    face_ref_src = face_ref.resolve() if face_ref is not None else job.resolve_path(job_dir, job.character)
+    if not face_ref_src.is_file():
+        raise FileNotFoundError(f"Face reference image not found: {face_ref_src}")
+
+    prepared_face_ref = inputs_dir / f"{job.job_id}_face_ref.png"
+    normalize_character_image(face_ref_src, prepared_face_ref)
+
+    mask_mp4 = review_dir / f"{job.job_id}_mask.mp4"
+    has_mask = mask_mp4.is_file()
+    remote_video = f"/content/wan_fr_{job.job_id}_in.mp4"
+    remote_face_ref = f"/content/wan_fr_{job.job_id}_face_ref.png"
+    remote_mask = f"/content/wan_fr_{job.job_id}_mask.mp4" if has_mask else None
+
+    refine_py = build_dir / "wan_face_refine.py"
+    refine_py.write_text(
+        generate_wan_face_refine_script(
+            job.job_id,
+            remote_video_path=remote_video,
+            remote_face_ref_path=remote_face_ref,
+            remote_mask_path=remote_mask,
+            enhance_weight=enhance_weight,
+        ),
+        encoding="utf-8",
+    )
+
+    if dry_run:
+        return {
+            "job_id": job.job_id,
+            "job_dir": str(job_dir),
+            "final_mp4": str(final_mp4),
+            "face_ref": str(prepared_face_ref),
+            "mask_locked": has_mask,
+            "enhance_weight": enhance_weight,
+            "refine_script": str(refine_py),
+        }
+
+    auth = check_auth_nonblocking()
+    if not auth["authenticated"]:
+        raise ColabAuthRequiredError(
+            f"Colab authentication required ({auth['reason']}). Run `uv run cineforge login` in your terminal."
+        )
+
+    raw_refined_mp4 = renders_dir / f"{job.job_id}_face_refined_raw.mp4"
+    stats: Optional[dict[str, Any]] = None
+
+    with ColabSessionGuard(
+        session_name=session_name,
+        gpu=gpu,
+        high_mem=high_mem,
+        auto_stop=auto_stop,
+    ) as guard:
+        console.print(
+            f"[green]Colab GPU session ready:[/green] '{session_name}' ({guard.allocated_gpu or gpu}) | auto_stop={auto_stop}"
+        )
+        console.print(
+            f"[cyan]Uploading video + close-up face ref"
+            f"{' + SAM2 mask' if has_mask else ''} for InsightFace + GFPGAN refinement...[/cyan]"
+        )
+        upload_file(session_name, final_mp4, remote_video)
+        upload_file(session_name, prepared_face_ref, remote_face_ref)
+        if has_mask:
+            upload_file(session_name, mask_mp4, remote_mask)
+
+        res = exec_python_file(session_name, refine_py, timeout=900)
+        stats = _parse_marker_json(res.stdout, "WAN_FACE_REFINE_STATS=")
+        done_path = _parse_marker_value(res.stdout, "WAN_FACE_REFINE_DONE=")
+        if not done_path:
+            raise ColabCommandError(
+                f"Face refinement did not emit WAN_FACE_REFINE_DONE.\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+            )
+        download_file(session_name, done_path, raw_refined_mp4)
+
+    backup_mp4 = renders_dir / f"{job.job_id}_pre_face_refine.mp4"
+    shutil.copy2(final_mp4, backup_mp4)
+    mux_original_audio(
+        raw_refined_mp4,
+        backup_mp4,
+        final_mp4,
+        keep_audio=job.keep_audio,
+    )
+
+    prepared_video_path = inputs_dir / f"{job.job_id}_prepared.mp4"
+    review: dict[str, Optional[Path]] = {"compare_mp4": None, "contact_png": None}
+    if prepared_video_path.is_file():
+        review = build_swap_review_artifacts(
+            prepared_video_path,
+            final_mp4,
+            review_dir,
+            job.job_id,
+            side_by_side=job.side_by_side,
+        )
+
+    manifest_path = final_dir / "swap_manifest.json"
+    manifest: dict[str, Any] = {}
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest.update(
+        {
+            "job_id": job.job_id,
+            "face_refined": True,
+            "face_ref": str(face_ref_src),
+            "face_enhance_weight": enhance_weight,
+            "face_refine_stats": stats,
+            "pre_face_refine_mp4": str(backup_mp4),
+            "final_mp4": str(final_mp4),
+            "final_sha256": file_sha256(final_mp4),
+        }
+    )
+    if review["compare_mp4"]:
+        manifest["compare_mp4"] = str(review["compare_mp4"])
+    if review["contact_png"]:
+        manifest["contact_png"] = str(review["contact_png"])
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return manifest

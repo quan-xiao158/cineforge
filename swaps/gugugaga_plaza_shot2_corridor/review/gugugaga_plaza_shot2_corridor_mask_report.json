@@ -1,0 +1,26 @@
+{
+  "job_id": "gugugaga_plaza_shot2_corridor",
+  "status": "OK",
+  "total_frames": 128,
+  "width": 832,
+  "height": 448,
+  "frame0_coverage_pct": 20.26,
+  "min_coverage_pct": 12.86,
+  "avg_coverage_pct": 17.99,
+  "max_coverage_pct": 27.55,
+  "empty_frames": 0,
+  "empty_frame_indices": [],
+  "oversized_frames": 0,
+  "sampled_frames": [
+    0,
+    25,
+    51,
+    76,
+    102,
+    127
+  ],
+  "warnings": [],
+  "mask_video": "/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_shot2_corridor/review/gugugaga_plaza_shot2_corridor_mask.mp4",
+  "mask_preview_png": "/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_shot2_corridor/review/gugugaga_plaza_shot2_corridor_mask_preview.png",
+  "report_json": "/Users/quanxingxiao/workspace/cineforge/swaps/gugugaga_plaza_shot2_corridor/review/gugugaga_plaza_shot2_corridor_mask_report.json"
+}

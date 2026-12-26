@@ -1,0 +1,282 @@
+{
+  "02": {
+    "id": "02",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 19.4,
+    "extra_note": null
+  },
+  "01": {
+    "id": "01",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 19.1,
+    "extra_note": null
+  },
+  "03": {
+    "id": "03",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 17.7,
+    "extra_note": null
+  },
+  "04": {
+    "id": "04",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 23.5,
+    "extra_note": null
+  },
+  "05": {
+    "id": "05",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 19.4,
+    "extra_note": null
+  },
+  "07": {
+    "id": "07",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 26.2,
+    "extra_note": null
+  },
+  "06": {
+    "id": "06",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 17.6,
+    "extra_note": null
+  },
+  "09": {
+    "id": "09",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 16.6,
+    "extra_note": null
+  },
+  "08": {
+    "id": "08",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 24.5,
+    "extra_note": null
+  },
+  "11": {
+    "id": "11",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 21.2,
+    "extra_note": null
+  },
+  "10": {
+    "id": "10",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 18.6,
+    "extra_note": null
+  },
+  "12": {
+    "id": "12",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 19.0,
+    "extra_note": null
+  },
+  "13": {
+    "id": "13",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 19.6,
+    "extra_note": null
+  },
+  "15": {
+    "id": "15",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 17.9,
+    "extra_note": null
+  },
+  "14": {
+    "id": "14",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 19.9,
+    "extra_note": null
+  },
+  "17": {
+    "id": "17",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 17.3,
+    "extra_note": null
+  },
+  "16": {
+    "id": "16",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 19.6,
+    "extra_note": null
+  },
+  "18": {
+    "id": "18",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 18.4,
+    "extra_note": null
+  },
+  "19": {
+    "id": "19",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 16.4,
+    "extra_note": null
+  },
+  "20": {
+    "id": "20",
+    "model": "gemini-3-pro-image-preview",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "size": [
+      1024,
+      1024
+    ],
+    "elapsed_s": 23.1,
+    "extra_note": null
+  }
+}

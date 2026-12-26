@@ -1,0 +1,9 @@
+[colab_bridge] Adopted active Colab runtime 'gpu-a100-hm-euw4a0-j4newd0cbsb9' (A100, HIGH_RAM) as session 'h3-studio'.
+Colab GPU session ready: 'h3-studio' (A100) | auto_stop=False
+Uploading 20-image dataset tarball to 
+/content/lora_ds_gugugaga_face_wan22.tar.gz...
+Bootstrapping musubi-tuner, downloading Wan2.2-T2V-A14B weights & pre-caching...
+Bootstrap ready: NVIDIA A100-SXM4-80GB (79.3GB) | mode=bf16 | fp8_base=False | 
+blocks_to_swap=0 | cached=40
+Starting Wan2.2-T2V-A14B  LoRA training (1000 steps, rank=32, alpha=16, 
+lr=0.0001)...
