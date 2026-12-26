@@ -89,6 +89,27 @@ def test_generated_vace_scripts_parse_and_contain_key_logic() -> None:
     assert "VACE_BOOTSTRAP_STATE=" in boot
     assert "--prefer-binary" in boot
     assert "wan_lora_models" in boot
+    assert "ThreadPoolExecutor" in boot
+    assert "os.symlink" in boot
+    assert '"uv"' in boot
+    assert "/content/drive/MyDrive/cineforge/loras" in boot
+
+    boot_hf = generate_vace_bootstrap_script(
+        lora_name="gugugaga_face.safetensors",
+        lora_hf="user/repo/gugugaga_face.safetensors",
+    )
+    ast.parse(boot_hf)
+    assert '"repo_id": "user/repo"' in boot_hf
+    assert '"filename": "gugugaga_face.safetensors"' in boot_hf
+
+    with pytest.raises(ValueError, match="Invalid lora_hf spec"):
+        WanVaceFaceSwapConfig(
+            job_id="vace_bad_hf",
+            video="src.mp4",
+            lora_path="gugugaga_face.safetensors",
+            lora_hf="not-a-valid-spec",
+            face_ref="ref.png",
+        )
 
     cfg = WanVaceFaceSwapConfig(
         job_id="vace_parse",
@@ -159,6 +180,7 @@ def test_vace_dry_run_and_cli(tmp_path: Path) -> None:
             "--job-id", "vace_cli_dry",
             "--video", str(vid),
             "--lora", str(lora),
+            "--lora-hf", "user/repo:loras/gugugaga_face.safetensors",
             "--face-ref", str(ref),
             "--target-point", "0.4,0.5",
             "--swaps-dir", str(tmp_path / "swaps"),
@@ -213,6 +235,7 @@ def test_vace_voice_ref_dry_run_and_cli(tmp_path: Path) -> None:
             "--job-id", "vace_cli_voice",
             "--video", str(vid),
             "--lora", str(lora),
+            "--lora-hf", "user/repo:loras/gugugaga_face.safetensors",
             "--face-ref", str(ref),
             "--voice-ref", str(voice_ref),
             "--voice-no-bg",

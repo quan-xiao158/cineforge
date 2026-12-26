@@ -1551,6 +1551,7 @@ def lora_train(
 def face_swap(
     video: Path = typer.Option(..., "--video", help="Source video clip to face-swap."),
     lora: Path = typer.Option(..., "--lora", help="Path to trained Wan2.1-T2V-14B character face LoRA (.safetensors)."),
+    lora_hf: Optional[str] = typer.Option(None, "--lora-hf", help="Optional HuggingFace LoRA source ('owner/repo/file.safetensors' or 'owner/repo:file.safetensors') downloaded directly on Colab to skip local upload."),
     face_ref: Path = typer.Option(..., "--face-ref", help="Close-up reference portrait image for VACE conditioning."),
     job_id: str = typer.Option(..., "--job-id", help="Output job identifier under swaps/."),
     trigger: str = typer.Option("gugugaga_face", "--trigger", help="LoRA trigger word."),
@@ -1584,6 +1585,7 @@ def face_swap(
         job_id=job_id,
         video=str(video.resolve()),
         lora_path=str(lora.resolve()),
+        lora_hf=lora_hf,
         face_ref=str(face_ref.resolve()),
         trigger_word=trigger,
         prompt=prompt,
