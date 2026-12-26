@@ -13,7 +13,6 @@ import { IMAGE_ASSETS } from "@/assets/manifest";
 import { PopcornAudioManager } from "@/game/audio";
 import {
   COAL_ADD_STEP,
-  CRANK_PRESSURE_NUDGE,
   CRANK_UNIFORMITY_STEP,
   DEFAULT_CARD_SAVE,
   FIRE_DECAY_PER_SEC,
@@ -32,6 +31,7 @@ import {
   angleToFrameIndex,
   calcPopResult,
   getFireLabel,
+  getFirePressureTag,
   getFireTier,
   getPressureRate,
   getUniformityDecayPerSec,
@@ -122,6 +122,7 @@ export default function IndexPage() {
   const spinFrameRef = useRef(0);
   const hudSyncTickRef = useRef(0);
   const warnPlayedRef = useRef(false);
+  const scorchVoicePlayedRef = useRef(false);
   const cardSaveRef = useRef<CardSave>(DEFAULT_CARD_SAVE);
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timeoutsRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
@@ -290,7 +291,7 @@ export default function IndexPage() {
 
       const ing = INGREDIENT_MAP[ingredientRef.current];
       const rate = getPressureRate(ing, nextFire, pressureRef.current);
-      const nextP = pressureRef.current + rate * dtSec;
+      const nextP = Math.max(0, pressureRef.current + rate * dtSec);
       pressureRef.current = nextP;
 
       const uDecay = getUniformityDecayPerSec(nextFire);
@@ -303,6 +304,15 @@ export default function IndexPage() {
       if (nowScorching !== scorchingRef.current) {
         scorchingRef.current = nowScorching;
         setIsScorching(nowScorching);
+      }
+      if (
+        nowScorching &&
+        !scorchVoicePlayedRef.current &&
+        nextTime > WARN_TIME_MS &&
+        nextP < WARN_PRESSURE
+      ) {
+        scorchVoicePlayedRef.current = true;
+        audioRef.current.playClip("sfx_scorch_voice");
       }
 
       // 3. Urgent voice warning once when <= 2.8s or >= 88 pressure
@@ -344,11 +354,9 @@ export default function IndexPage() {
   }, [finishRound, showFloat, stopLoop]);
 
   const applyCrankImpulse = useCallback(() => {
-    const nextP = pressureRef.current + CRANK_PRESSURE_NUDGE;
     const nextU = Math.min(100, uniformityRef.current + CRANK_UNIFORMITY_STEP);
     const nextCranks = crankCountRef.current + 1;
 
-    pressureRef.current = nextP;
     uniformityRef.current = nextU;
     crankCountRef.current = nextCranks;
     sinceCrankMsRef.current = 0;
@@ -369,25 +377,13 @@ export default function IndexPage() {
       setSpinFrame(immediateFrame);
     }
 
-    setPressure(round1(nextP));
     setUniformity(Math.round(nextU));
     setCrankCount(nextCranks);
     audioRef.current.playCrank();
     audioRef.current.vibrateShort();
 
-    if (!warnPlayedRef.current && nextP >= WARN_PRESSURE && nextP < 100) {
-      warnPlayedRef.current = true;
-      showFloat("快捂耳！要响啦！", "warn");
-      audioRef.current.playClip("sfx_warn_voice");
-    } else if (nextP < 100) {
-      showFloat(`猛摇 360° · 均匀+${CRANK_UNIFORMITY_STEP}%`, "crank");
-    }
-
-    if (nextP >= 100) {
-      showFloat("轰隆！提前崩飞！", "boom");
-      finishRound(round1(nextP));
-    }
-  }, [finishRound, showFloat]);
+    showFloat(`猛摇 360° · 均匀+${CRANK_UNIFORMITY_STEP}%`, "crank");
+  }, [showFloat]);
 
   const startRound = useCallback(
     (forcedIngredient?: IngredientId, withOpeningSpin = false) => {
@@ -408,6 +404,7 @@ export default function IndexPage() {
       spinFrameRef.current = withOpeningSpin ? 1 : 0;
       hudSyncTickRef.current = 0;
       warnPlayedRef.current = false;
+      scorchVoicePlayedRef.current = false;
       phaseRef.current = "playing";
 
       setIngredientId(targetIng);
@@ -476,7 +473,13 @@ export default function IndexPage() {
     setCoalFlareSeq((s) => s + 1);
     audioRef.current.playCoal();
     audioRef.current.vibrateShort();
-    showFloat(`添炭 +${COAL_ADD_STEP} · ${getFireLabel(nextFire)}`, "coal");
+    const coalMsg =
+      nextFire > 68
+        ? `添炭 +${COAL_ADD_STEP} · 烈火飙压`
+        : nextFire >= 30
+          ? `添炭 +${COAL_ADD_STEP} · 旺火升压`
+          : `添炭 +${COAL_ADD_STEP} · 升火回温`;
+    showFloat(coalMsg, "coal");
   }, [showFloat]);
 
   const handleToggleMute = useCallback(() => {
@@ -577,6 +580,18 @@ export default function IndexPage() {
   const needleDeg = pressureToAngleDeg(pressure);
   const fireTier = getFireTier(fireLevel);
   const fireLabel = getFireLabel(fireLevel);
+  const firePressureTag = getFirePressureTag(fireLevel);
+  const pressureArrow =
+    phase !== "playing"
+      ? ""
+      : fireLevel > 68
+        ? "↑↑"
+        : fireLevel >= 30
+          ? "↑"
+          : pressure > 0
+            ? "↓"
+            : "";
+  const isCooling = phase === "playing" && fireLevel < 30 && pressure > 0;
   const isFinalCountdown = phase === "playing" && timeLeftMs <= 3000;
   const isDanger = phase === "playing" && (pressure >= WARN_PRESSURE || isFinalCountdown);
   const isGodZone = phase === "playing" && pressure >= ing.godMin && pressure < 100;
@@ -811,6 +826,19 @@ export default function IndexPage() {
                   <Text className={`gauge-pressure-num ${pressureZoneClass}`}>
                     {pressure.toFixed(1)}
                   </Text>
+                  {pressureArrow ? (
+                    <Text
+                      className={
+                        isCooling
+                          ? "gauge-pressure-arrow is-cool"
+                          : fireTier === "high"
+                            ? "gauge-pressure-arrow is-high"
+                            : "gauge-pressure-arrow is-mid"
+                      }
+                    >
+                      {pressureArrow}
+                    </Text>
+                  ) : null}
                   <Text className="gauge-pressure-unit">气压</Text>
                 </View>
 
@@ -848,7 +876,7 @@ export default function IndexPage() {
               <View className="meters-row">
                 <View className="meter-half">
                   <View className="meter-label-row">
-                    <Text className={`meter-label is-fire-${fireTier}`}>{`炭火 · ${fireLabel}`}</Text>
+                    <Text className={`meter-label is-fire-${fireTier}`}>{`炭火 · ${firePressureTag}`}</Text>
                     <Text className="meter-val">{`${fireLevel}%`}</Text>
                   </View>
                   <View className="meter-track">
@@ -965,8 +993,9 @@ export default function IndexPage() {
 
                 <View className="result-meta-row">
                   <Text className="result-score-pill">{`${result.score}分`}</Text>
-                  <Text className="result-meta-text">{`${result.ingredientName} · 添炭${result.coalCount}次 · 摇炉${result.crankCount}次`}</Text>
+                  <Text className="result-axis-pill">{`熟度${result.donenessScore}/65 · 均匀${result.uniformityScore}/35`}</Text>
                 </View>
+                <Text className="result-meta-text">{`${result.ingredientName} · ${result.donenessLabel} · ${result.uniformityLabel}`}</Text>
 
                 <Text className="result-quote">{result.quote}</Text>
               </View>
@@ -1009,6 +1038,7 @@ export default function IndexPage() {
                       {result.titleName}
                     </Text>
                   </View>
+                  <Text className="result-axis-pill-sm">{`熟度${result.donenessScore}/65 · 均匀${result.uniformityScore}/35`}</Text>
                   <View
                     className={
                       result.exploded || result.titleId === "uneven"

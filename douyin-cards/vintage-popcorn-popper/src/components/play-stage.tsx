@@ -9,7 +9,6 @@ import type { ShiftSummary } from '@/components/settlement-view'
 import { TitleBanner } from '@/components/title-banner'
 import {
   COAL_ADD_STEP,
-  CRANK_PRESSURE_NUDGE,
   CRANK_UNIFORMITY_STEP,
   FEVER_STREAK_TARGET,
   FIRE_DECAY_PER_SEC,
@@ -32,6 +31,7 @@ import {
   createPotQueue,
   getEffectiveGoldenMin,
   getFireLabel,
+  getFirePressureTag,
   getFireTier,
   getPressureRate,
   getUniformityDecayPerSec,
@@ -120,6 +120,7 @@ export function PlayStage({
   const spinFrameRef = useRef(0)
   const isScorchingRef = useRef(false)
   const warnPlayedRef = useRef(false)
+  const scorchVoicePlayedRef = useRef(false)
   const goodStreakRef = useRef(0)
   const feverArmedRef = useRef(false)
 
@@ -338,13 +339,23 @@ export function PlayStage({
         setIsScorching(scorchNow)
       }
 
-      // Pressure rise
+      // Pressure rise / cooling (purely controlled by fireLevel!)
       const pot = potQueueRef.current[potIndexRef.current]
       const ing = POPCORN_MAP[pot.ingredientId]
       const rate = getPressureRate(ing, nextFire, pressureRef.current, steelLevel)
-      const nextP = pressureRef.current + rate * LOOP_DT_SEC
+      const nextP = Math.max(0, pressureRef.current + rate * LOOP_DT_SEC)
       pressureRef.current = nextP
       setPressure(round1(nextP))
+
+      if (
+        scorchNow &&
+        !scorchVoicePlayedRef.current &&
+        nextTimeMs > WARN_TIME_MS &&
+        nextP < WARN_PRESSURE
+      ) {
+        scorchVoicePlayedRef.current = true
+        audio.playClip('sfx_scorch_voice')
+      }
 
       // Warning cue once
       if (!warnPlayedRef.current && (nextP >= WARN_PRESSURE || nextTimeMs <= WARN_TIME_MS)) {
@@ -384,7 +395,13 @@ export function PlayStage({
     }, 680)
     audio.playCoal()
     audio.vibrateShort()
-    showToast(nextFire > 68 ? '烈火狂飙！注意气压' : '添炭旺火 · 升温加快', 'gold')
+    const coalMsg =
+      nextFire > 68
+        ? `添炭 +${COAL_ADD_STEP} · 烈火飙压`
+        : nextFire >= 30
+          ? `添炭 +${COAL_ADD_STEP} · 旺火升压`
+          : `添炭 +${COAL_ADD_STEP} · 升火回温`
+    showToast(coalMsg, 'gold')
   }
 
   const handleCrank = () => {
@@ -410,21 +427,9 @@ export function PlayStage({
     uniformityRef.current = nextUni
     setUniformity(nextUni)
 
-    const nextP = pressureRef.current + CRANK_PRESSURE_NUDGE
-    pressureRef.current = nextP
-    setPressure(round1(nextP))
-
     audio.playCrank()
     audio.vibrateShort()
-
-    if (!warnPlayedRef.current && nextP >= WARN_PRESSURE && nextP < 100) {
-      warnPlayedRef.current = true
-      audio.playClip('sfx_warn_voice')
-      showToast('快捂耳！要响啦！', 'red')
-    }
-    if (nextP >= 100) {
-      concludeCurrentPot(round1(nextP))
-    }
+    showToast(`猛摇 360° · 均匀+${CRANK_UNIFORMITY_STEP}%`, 'gold')
   }
 
   const handleNextPot = () => {
@@ -451,6 +456,7 @@ export function PlayStage({
     isScorchingRef.current = false
     setIsScorching(false)
     warnPlayedRef.current = false
+    scorchVoicePlayedRef.current = false
     setSparkSeq(0)
     setToast(null)
     setRevealState(null)
@@ -466,6 +472,15 @@ export function PlayStage({
   const effGoldenMin = getEffectiveGoldenMin(currentIng, steelLevel)
   const fireTier = getFireTier(fireLevel)
   const fireLabel = getFireLabel(fireLevel)
+  const firePressureTag = getFirePressureTag(fireLevel)
+  const isCooling = fireLevel < 30 && pressure > 0
+  const pressureArrow =
+    fireLevel > 68 ? '↑↑' : fireLevel >= 30 ? '↑' : pressure > 0 ? '↓' : ''
+  const pressureArrowColor = isCooling
+    ? '#8DB6D8'
+    : fireTier === 'high'
+      ? '#FF6B52'
+      : '#FFC65C'
   const timeSec = (timeLeftMs / 1000).toFixed(1)
   const isUrgent = timeLeftMs <= 3000 || pressure >= WARN_PRESSURE
   const needleDeg = pressureToAngleDeg(pressure)
@@ -655,11 +670,23 @@ export function PlayStage({
           <View className="-mt-1 flex items-baseline gap-1">
             <Text
               className={`pop-font-num block text-base font-bold leading-5 ${
-                pressure >= WARN_PRESSURE ? 'text-[#FF6452]' : 'text-[#FFE08E]'
+                pressure >= WARN_PRESSURE
+                  ? 'text-[#FF6452]'
+                  : isCooling
+                    ? 'text-[#8DB6D8]'
+                    : 'text-[#FFE08E]'
               }`}
             >
               {pressure.toFixed(1)}
             </Text>
+            {pressureArrow ? (
+              <Text
+                className="pop-font-num block text-sm font-bold leading-4"
+                style={{ color: pressureArrowColor }}
+              >
+                {pressureArrow}
+              </Text>
+            ) : null}
             <Text className="block text-xs leading-4 text-[#FFE8C6]/68">气压</Text>
           </View>
         </View>
@@ -750,8 +777,8 @@ export function PlayStage({
       <View className="grid shrink-0 grid-cols-2 gap-3 pb-2">
         <View className="flex flex-col">
           <View className="flex items-center justify-between">
-            <Text className="block text-xs font-semibold leading-4 text-[#FFE8C6]/82">
-              炭火 · {fireLabel}
+            <Text className="block text-xs font-semibold leading-4" style={{ color: fireBarColor }}>
+              炭火 · {firePressureTag}
             </Text>
             <Text className="pop-font-num block text-xs font-bold leading-4" style={{ color: fireBarColor }}>
               {Math.round(fireLevel)}%
@@ -835,7 +862,7 @@ export function PlayStage({
 
       {/* ===== 每炉自动开炮 / 炸炉 结算揭晓浮层 ===== */}
       {phase === 'reveal' && revealState ? (
-        <View className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#120C08]/92 px-4">
+        <View className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#120C08]/94 px-4">
           <View className="pop-anim-reveal flex w-full flex-col items-center">
             <View className="rounded-full border border-[#FFC65C]/35 bg-[#2B1D14] px-3 py-0.5">
               <Text className="pop-font-num block text-xs font-semibold leading-4 text-[#FFE08E]">
@@ -886,7 +913,23 @@ export function PlayStage({
               </Text>
             </View>
 
-            <View className="mt-3 flex items-center justify-center gap-2">
+            <View className="mt-2 flex flex-wrap items-center justify-center gap-2">
+              <View className="rounded-full bg-[#FFC65C] px-2.5 py-0.5">
+                <Text className="pop-font-num block text-xs font-bold leading-4 text-[#241208]">
+                  {revealState.result.score}分
+                </Text>
+              </View>
+              <View className="rounded-full border border-[#FFC65C]/40 bg-[#2C1E15] px-2.5 py-0.5">
+                <Text className="pop-font-num block text-xs font-bold leading-4 text-[#FFE8B8]">
+                  熟度 {revealState.result.donenessScore}/65 · 均匀 {revealState.result.uniformityScore}/35
+                </Text>
+              </View>
+            </View>
+            <Text className="mt-1 block text-xs leading-4 text-[#FFE8C6]/68">
+              {revealState.result.donenessLabel} · {revealState.result.uniformityLabel}
+            </Text>
+
+            <View className="mt-2.5 flex items-center justify-center gap-2">
               <View className="h-5 w-5 shrink-0">
                 <SafeImage assetId="icon-coin" mode="aspectFit" className="h-full w-full" />
               </View>
