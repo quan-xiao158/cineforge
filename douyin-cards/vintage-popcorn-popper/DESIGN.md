@@ -124,6 +124,7 @@ Surface: both（兴趣卡 OpenCard + 兴趣卡落地页 MicroApp，个人页作�
   - `烈火 (>68)`：**飙压**（`+15.5/s ~ +26.0/s`，气压表显示红橙 `↑↑`）
 - **双维显式评分**：总分 = `生熟度 (0–65)` + `均匀度 (0–35)` + `好锅原料奖励分`，双端结算卡同步展示 `熟度 XX/65 · 均匀 XX/35`。
 - **6 档独立语音 + 实时焦锅提醒**：`god`/`master`/`shy`/`uneven`/`early`/`explode` 一一对应 6 条独立 MP3；高火未摇首次触发焦锅且距结束 `>2.8s`、气压 `<88` 时播放 `sfx_scorch_voice`。
+- **定制循环背景音乐 (`BgMusicUrl`)**：`村口放学胡同`（纯器乐无歌词，竹笛 + 琵琶 + 木吉他 + 低音提琴 + 轻木鱼，96 BPM F 大调 16 小节无缝循环）→ `https://lf-aihub.douyinvod.com/obj/developer/card_7723492847491582756_ext/f10bfeba8a5f.mp3`（`BgmConfig`: `auto_play: true`, `landing_behavior: "pause"`, `bgm_ducking_volume: 0.2`）。
 
 ### 1. 三食材参数表（卡面每局随机轮换 & 局间可切换预览，落地页共用）
 
