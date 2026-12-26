@@ -1,0 +1,200 @@
+@import "weapp-tailwindcss";
+@import "@open-dy/vibecoding-sdk-taro/ui/tailwind.css";
+
+/* 90年代红星放学小卖部 · 暖炭黄铜视觉面 */
+.pop-surface {
+  background: linear-gradient(180deg, #1E140E 0%, #17100B 52%, #100B08 100%);
+  color: #FFF4E0;
+}
+
+.pop-font-brand {
+  font-family: "DouYin Sans", "PingFang SC", -apple-system, sans-serif;
+}
+
+.pop-font-num {
+  font-family: "DIN Alternate", "Helvetica Neue", Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.pop-brass-num {
+  color: #FFE08E;
+  text-shadow: 0 2px 0 #5C2808, 0 0 10px rgba(255, 166, 48, 0.55);
+}
+
+.pop-signboard-anchor {
+  top: 6.4rem;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.pop-signboard-text {
+  color: #FFE291;
+  text-shadow: 0 2px 0 #4A1B06, 0 0 14px rgba(255, 152, 46, 0.65);
+  letter-spacing: 0.14em;
+}
+
+.pop-hero-top-vignette {
+  background: linear-gradient(180deg, rgba(20, 14, 10, 0.78) 0%, rgba(20, 14, 10, 0.18) 46%, rgba(20, 14, 10, 0) 100%);
+}
+
+.pop-hero-bottom-fade {
+  background: linear-gradient(180deg, rgba(30, 20, 14, 0) 0%, rgba(30, 20, 14, 0.62) 52%, #1E140E 100%);
+}
+
+.pop-cta-red {
+  background: linear-gradient(180deg, #F04B38 0%, #D93022 65%, #AA1F15 100%);
+  color: #FFF7E8;
+  box-shadow: 0 4px 16px rgba(217, 48, 34, 0.45), inset 0 1px 0 rgba(255, 224, 178, 0.55);
+}
+
+.pop-cta-brass {
+  background: linear-gradient(180deg, #FFD27A 0%, #F5AD3B 65%, #C97A18 100%);
+  color: #241208;
+  box-shadow: 0 4px 14px rgba(245, 173, 59, 0.36);
+}
+
+.pop-iron-btn {
+  background: rgba(54, 38, 28, 0.90);
+  border: 1px solid rgba(255, 198, 92, 0.30);
+  color: #FFF4E0;
+}
+
+.pop-iron-btn-active {
+  background: rgba(112, 72, 18, 0.94);
+  border: 1px solid #FFE08E;
+  color: #FFF3B8;
+  box-shadow: 0 0 10px rgba(255, 198, 92, 0.42);
+}
+
+.pop-coal-radial {
+  background: radial-gradient(ellipse at 50% 60%, rgba(255, 128, 38, 0.48) 0%, rgba(217, 56, 41, 0.22) 46%, rgba(23, 16, 11, 0) 78%);
+}
+
+.pop-fever-radial {
+  background: radial-gradient(ellipse at 50% 60%, rgba(255, 210, 88, 0.72) 0%, rgba(255, 96, 36, 0.44) 48%, rgba(23, 16, 11, 0) 80%);
+}
+
+.pop-title-glow {
+  color: #FFE08E;
+  text-shadow: 0 2px 0 #4F1F08, 0 0 14px rgba(255, 152, 46, 0.65);
+}
+
+.pop-title-line-l {
+  background: linear-gradient(90deg, rgba(255, 198, 92, 0) 0%, #FFC65C 100%);
+}
+
+.pop-title-line-r {
+  background: linear-gradient(90deg, #FFC65C 0%, rgba(255, 198, 92, 0) 100%);
+}
+
+.pop-needle-pivot {
+  transform-origin: 50% 50%;
+  transition: transform 60ms linear;
+}
+
+/* ===== Hardware-accelerated keyframes (transform / opacity) ===== */
+@keyframes popCoalBreath {
+  0%, 100% {
+    opacity: 0.56;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes popFeverPulse {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes popCrankA {
+  0% { transform: rotate(0deg) scale(1); }
+  35% { transform: rotate(-9deg) scale(1.06); }
+  72% { transform: rotate(7deg) scale(1.02); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+@keyframes popCrankB {
+  0% { transform: rotate(0deg) scale(1); }
+  35% { transform: rotate(9deg) scale(1.06); }
+  72% { transform: rotate(-7deg) scale(1.02); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+@keyframes popCoinPopA {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.32); }
+  100% { transform: scale(1); }
+}
+
+@keyframes popCoinPopB {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.32); }
+  100% { transform: scale(1); }
+}
+
+@keyframes popReveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes popCustHappy {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  35% { transform: translate3d(0, -6px, 0) scale(1.04); }
+}
+
+@keyframes popCustAngry {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-4px, 0, 0); }
+  75% { transform: translate3d(4px, 0, 0); }
+}
+
+.pop-anim-coal {
+  animation: popCoalBreath 1.7s ease-in-out infinite;
+}
+
+.pop-anim-fever {
+  animation: popFeverPulse 0.72s ease-in-out infinite;
+}
+
+.pop-anim-crank-a {
+  animation: popCrankA 280ms ease-out;
+}
+
+.pop-anim-crank-b {
+  animation: popCrankB 280ms ease-out;
+}
+
+.pop-anim-coin-a {
+  animation: popCoinPopA 340ms ease-out;
+}
+
+.pop-anim-coin-b {
+  animation: popCoinPopB 340ms ease-out;
+}
+
+.pop-anim-reveal {
+  animation: popReveal 280ms cubic-bezier(0.2, 0.9, 0.3, 1.2) forwards;
+}
+
+.pop-anim-happy {
+  animation: popCustHappy 420ms ease-out;
+}
+
+.pop-anim-angry {
+  animation: popCustAngry 360ms ease-in-out;
+}

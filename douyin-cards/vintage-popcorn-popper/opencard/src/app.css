@@ -1,0 +1,32 @@
+page {
+  height: 100%;
+}
+
+:root {
+  font-size: 16px !important;
+  --widget-bg: rgba(22, 17, 14, 0.82);
+  --widget-border: rgba(255, 190, 85, 0.32);
+  --widget-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
+  --text-primary: #FFF4E0;
+  --text-secondary: rgba(255, 232, 198, 0.84);
+  --text-tertiary: rgba(248, 214, 168, 0.64);
+  --text-disabled: rgba(248, 214, 168, 0.34);
+  --text-inverse: #241208;
+  --line-primary: rgba(255, 190, 85, 0.56);
+  --line-default: rgba(255, 198, 118, 0.18);
+  --line-subtle: rgba(255, 198, 118, 0.09);
+  --brass-gold: #FFC65C;
+  --brass-bright: #FFE08E;
+  --brass-dark: #6E4114;
+  --coal-orange: #FF7B24;
+  --coal-red: #D93829;
+  --pop-red: #E03A2B;
+  --pop-red-dark: #9B1E14;
+  --iron-surface: rgba(46, 35, 28, 0.90);
+  --iron-border: rgba(255, 190, 85, 0.28);
+  --status-success: #79D482;
+  --status-warning: #FFC23D;
+  --status-error: #FF5542;
+  --font-display: "DouYin Sans", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --font-num: "DIN Alternate", "Helvetica Neue", "Arial", sans-serif;
+}
