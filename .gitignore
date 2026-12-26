@@ -29,9 +29,12 @@ douyin_pipeline/history.json
 douyin_pipeline/com.cineforge.douyin-daily.plist
 douyin_pipeline/weekly_plan.json
 models/
-web/node_modules/
-web/dist/
 .tools/
 flow_outputs/
-
-*.tsbuildinfo
+data/
+stories/*/renders/takes/
+swaps/raw/
+swaps/datasets/
+swaps/loras/
+swaps/*/renders/
+swaps/*/review/

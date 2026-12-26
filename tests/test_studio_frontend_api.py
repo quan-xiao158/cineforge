@@ -218,7 +218,7 @@ def test_multistory_discovery_rich_state_media_file_and_actions(tmp_path: Path) 
     big_txt = stories_root / "alpha" / "big_notes.txt"
     big_txt.write_text("A" * (600 * 1024), encoding="utf-8")
 
-    server = create_review_server(stories_root=stories_root, web_dist_dir=tmp_path / "missing_dist", host="127.0.0.1", port=0)
+    server = create_review_server(stories_root=stories_root, host="127.0.0.1", port=0)
     base, thread = _start_server(server)
     try:
         # GET /api/stories
@@ -380,7 +380,7 @@ def test_multistory_discovery_rich_state_media_file_and_actions(tmp_path: Path) 
     s1_sb.write_text(sb_alpha_path.read_text(encoding="utf-8"), encoding="utf-8")
     s2_sb.write_text(sb_alpha_path.read_text(encoding="utf-8"), encoding="utf-8")
 
-    iso_server = create_review_server(s1_sb, web_dist_dir=tmp_path / "missing_dist", host="127.0.0.1", port=0)
+    iso_server = create_review_server(s1_sb, host="127.0.0.1", port=0)
     iso_base, iso_thread = _start_server(iso_server)
     try:
         with urllib.request.urlopen(f"{iso_base}/api/stories", timeout=5) as resp:
@@ -432,7 +432,7 @@ def test_render_progress_tracker_and_sse_stream(tmp_path: Path) -> None:
     assert len(log_files) == 1 and log_files[0]["name"] == "run.log"
     assert selected_log is not None and selected_log["lines"] == ["boot", "render shot_01"]
 
-    server = create_review_server(stories_root=stories_root, web_dist_dir=tmp_path / "missing_dist", host="127.0.0.1", port=0)
+    server = create_review_server(stories_root=stories_root, host="127.0.0.1", port=0)
     port = server.server_address[1]
     base, thread = _start_server(server)
     try:
@@ -565,45 +565,100 @@ def test_db_disabled_and_mocked_sql_crud(monkeypatch: pytest.MonkeyPatch) -> Non
     assert decs["shot_01"]["status"] == "keep" and decs["shot_01"]["active_take"] == "take_001"
 
 
-def test_spa_static_serving_vs_fallback_and_cli_help(tmp_path: Path) -> None:
+def test_python_dashboard_and_workspace_assets_api(tmp_path: Path) -> None:
     stories_root = tmp_path / "stories"
     sdir = stories_root / "spa_demo"
-    sdir.mkdir(parents=True)
+    (sdir / "assets" / "characters").mkdir(parents=True)
     sb = Storyboard(story_id="spa_demo", title="SPA Demo", shots=[Shot(id="shot_01", mode="t2va", prompt="hi")])
     (sdir / "storyboard.json").write_text(json.dumps(sb.model_dump(mode="json")), encoding="utf-8")
+    Image.new("RGB", (64, 64), (10, 120, 200)).save(sdir / "assets" / "characters" / "cat.png")
 
-    # Built dist serving
-    dist = tmp_path / "web_dist"
-    (dist / "assets").mkdir(parents=True)
-    (dist / "index.html").write_text("<!doctype html><title>CineForge Review Studio</title><div id='root'>SPA</div>", encoding="utf-8")
-    (dist / "assets" / "app.js").write_text("console.log('cineforge');", encoding="utf-8")
+    (tmp_path / "library" / "voices" / "gugu").mkdir(parents=True)
+    write_wav_float32(tmp_path / "library" / "voices" / "gugu" / "warm.wav", np.zeros(1200, dtype=np.float32), 24000)
 
-    server = create_review_server(stories_root=stories_root, web_dist_dir=dist, host="127.0.0.1", port=0)
+    (tmp_path / "swaps" / "loras").mkdir(parents=True)
+    (tmp_path / "swaps" / "loras" / "hero_lora.safetensors").write_bytes(b"fake-lora-weights-1234567890")
+
+    # Sensitive & non-media files that must never be listed or served
+    (tmp_path / ".env").write_text("ARK_API_KEY=secret\n", encoding="utf-8")
+    (sdir / "secret.txt").write_text("not a media file\n", encoding="utf-8")
+
+    server = create_review_server(
+        stories_root=stories_root,
+        workspace_root=tmp_path,
+        host="127.0.0.1",
+        port=0,
+    )
     base, thread = _start_server(server)
     try:
+        # Pure-Python 3-tab dashboard HTML
         with urllib.request.urlopen(f"{base}/", timeout=5) as resp:
+            assert resp.status == 200
             html = resp.read().decode("utf-8")
-            assert "CineForge Review Studio" in html and "SPA" in html
-        with urllib.request.urlopen(f"{base}/assets/app.js", timeout=5) as resp:
-            assert "cineforge" in resp.read().decode("utf-8")
-        # Client-side route falls back to SPA index.html
-        with urllib.request.urlopen(f"{base}/monitor/spa_demo", timeout=5) as resp:
-            assert "SPA" in resp.read().decode("utf-8")
+            assert "CineForge Review Studio" in html
+            assert "运行监控" in html
+            assert "项目资产" in html
+            assert "项目看片" in html
+            assert "<dialog" in html and 'closedby="any"' in html
+
+        # Unknown route returns 404 (no SPA fallback)
+        with pytest.raises(urllib.error.HTTPError) as exc_404:
+            urllib.request.urlopen(f"{base}/nonexistent-page", timeout=5)
+        assert exc_404.value.code == 404
+
+        # Workspace asset aggregator spans stories/, library/, swaps/ and excludes .env / .txt
+        with urllib.request.urlopen(f"{base}/api/workspace/assets", timeout=5) as resp:
+            ws_data = json.loads(resp.read().decode("utf-8"))
+            assert ws_data["total"] == 3
+            rels = {item["rel_path"] for item in ws_data["items"]}
+            assert rels == {
+                "stories/spa_demo/assets/characters/cat.png",
+                "library/voices/gugu/warm.wav",
+                "swaps/loras/hero_lora.safetensors",
+            }
+            assert ws_data["counts_by_category"]["characters"] == 1
+            assert ws_data["counts_by_category"]["audio"] == 1
+            assert ws_data["counts_by_category"]["loras"] == 1
+
+        # Filter by category and query
+        with urllib.request.urlopen(f"{base}/api/workspace/assets?category=loras", timeout=5) as resp:
+            loras_data = json.loads(resp.read().decode("utf-8"))
+            assert loras_data["total"] == 1
+            assert loras_data["items"][0]["name"] == "hero_lora.safetensors"
+
+        with urllib.request.urlopen(f"{base}/api/workspace/assets?q=warm", timeout=5) as resp:
+            q_data = json.loads(resp.read().decode("utf-8"))
+            assert q_data["total"] == 1
+            assert q_data["items"][0]["scope"] == "library"
+
+        # Workspace media serving: 200 and 206 Range
+        with urllib.request.urlopen(f"{base}/api/workspace/media/stories/spa_demo/assets/characters/cat.png", timeout=5) as resp:
+            assert resp.status == 200
+            assert resp.headers.get("Content-Type", "").startswith("image/png")
+
+        range_req = urllib.request.Request(
+            f"{base}/api/workspace/media/swaps/loras/hero_lora.safetensors",
+            headers={"Range": "bytes=0-9"},
+        )
+        with urllib.request.urlopen(range_req, timeout=5) as resp:
+            assert resp.status == 206
+            assert resp.read() == b"fake-lora-"
+
+        # Block traversal, dotfiles, and non-media files with 403
+        for blocked in (
+            "%2e%2e/.env",
+            "stories/../../.env",
+            ".env",
+            "stories/spa_demo/secret.txt",
+            "stories/spa_demo/storyboard.json",
+        ):
+            with pytest.raises(urllib.error.HTTPError) as exc_blk:
+                urllib.request.urlopen(f"{base}/api/workspace/media/{blocked}", timeout=5)
+            assert exc_blk.value.code == 403, f"Expected 403 for {blocked}, got {exc_blk.value.code}"
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
-
-    # Fallback HTML when dist is missing
-    fb_server = create_review_server(stories_root=stories_root, web_dist_dir=tmp_path / "no_dist", host="127.0.0.1", port=0)
-    fb_base, fb_thread = _start_server(fb_server)
-    try:
-        with urllib.request.urlopen(f"{fb_base}/", timeout=5) as resp:
-            assert "CineForge Review Studio" in resp.read().decode("utf-8")
-    finally:
-        fb_server.shutdown()
-        fb_server.server_close()
-        fb_thread.join(timeout=3)
 
     # CLI help check
     runner = CliRunner()
@@ -646,7 +701,7 @@ def test_stability_connection_close_error_suppression_malformed_story_and_port_i
     (good_dir / "storyboard.json").write_text(json.dumps(sb.model_dump(mode="json")), encoding="utf-8")
     _make_sample_mp4(good_dir / "renders" / "shot_01.mp4", dur_sec=0.5)
 
-    server = create_review_server(stories_root=stories_root, web_dist_dir=tmp_path / "missing_dist", host="127.0.0.1", port=0)
+    server = create_review_server(stories_root=stories_root, host="127.0.0.1", port=0)
     port = server.server_address[1]
     base, thread = _start_server(server)
     try:

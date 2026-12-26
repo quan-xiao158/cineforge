@@ -7,6 +7,7 @@ import json
 import mimetypes
 import os
 import re
+import sqlite3
 import sys
 import threading
 import time
@@ -20,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Optional
 
+from cineforge.core.config import get_catalog_db_path, get_data_dir, get_vault_dir
 from h3studio.blender_previs import check_blender_version, resolve_blender_bin
 from h3studio.colab_bridge import check_auth_nonblocking
 from h3studio.config import get_ark_api_key, get_ark_base_url, load_dotenv_if_present
@@ -43,9 +45,11 @@ from h3studio.post import EditPlan, build_edit_plan_template, execute_edit_plan
 from h3studio.render_progress import derive_story_key, read_render_progress, read_story_logs
 from h3studio.review import inspect_storyboard_renders
 from h3studio.takes import list_shot_takes, pick_shot_take
+from h3studio.ui_pages import render_dashboard_html
 
 VALID_DECISION_STATUSES = {"", "keep", "fix_in_post", "reroll", "rewrite"}
 _RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _LOCAL_CORS_ORIGIN_RE = re.compile(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$", re.IGNORECASE)
 
 MAX_FILE_PREVIEW_BYTES = 512 * 1024
@@ -56,6 +60,9 @@ _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg"}
 _VIDEO_EXTS = {".mp4", ".mov", ".webm", ".mkv", ".avi"}
 _AUDIO_EXTS = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg"}
 _MODEL3D_EXTS = {".blend", ".glb", ".gltf", ".fbx", ".obj", ".stl", ".usd", ".usdz"}
+_LORA_EXTS = {".safetensors"}
+_WORKSPACE_ASSET_EXTS = _IMAGE_EXTS | _VIDEO_EXTS | _AUDIO_EXTS | _MODEL3D_EXTS | _LORA_EXTS
+_ALLOWED_WORKSPACE_SCOPES = ("stories", "library", "swaps")
 _BINARY_EXTS = (
     _IMAGE_EXTS
     | _VIDEO_EXTS
@@ -81,227 +88,6 @@ _TEXT_KIND_BY_EXT = {
 
 _PROBE_CACHE_LOCK = threading.Lock()
 _PROBE_CACHE: dict[tuple[str, int, int], Optional[dict[str, Any]]] = {}
-
-_INDEX_HTML = """<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CineForge Review Studio</title>
-<style>
-  :root {
-    --bg: #0d1016; --panel: #161b24; --border: #273041;
-    --text: #e8eef8; --muted: #93a1b8; --accent: #4f9cf9;
-    --keep: #2ea043; --fix: #d29922; --reroll: #f85149; --rewrite: #bc8cff;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; background: var(--bg); color: var(--text); }
-  header { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 20px; background: rgba(13,16,22,.95); border-bottom: 1px solid var(--border); backdrop-filter: blur(8px); }
-  header h1 { margin: 0; font-size: 18px; }
-  .meta { color: var(--muted); font-size: 13px; }
-  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  button, select, textarea, input { font: inherit; color: var(--text); background: #10141c; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; }
-  button { cursor: pointer; }
-  button:hover { border-color: var(--accent); }
-  button.active-keep { background: rgba(46,160,67,.25); border-color: var(--keep); }
-  button.active-fix_in_post { background: rgba(210,153,34,.25); border-color: var(--fix); }
-  button.active-reroll { background: rgba(248,81,73,.25); border-color: var(--reroll); }
-  button.active-rewrite { background: rgba(188,140,255,.25); border-color: var(--rewrite); }
-  main { max-width: 1400px; margin: 0 auto; padding: 20px; display: grid; gap: 20px; }
-  .reshoot-bar { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-  .reshoot-bar code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; color: #a5d6ff; word-break: break-all; }
-  .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 16px; }
-  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .shot-id { font-weight: 700; color: #79c0ff; }
-  video { width: 100%; max-height: 360px; background: #000; border-radius: 8px; }
-  .badge { display: inline-block; padding: 2px 7px; border-radius: 99px; font-size: 11px; border: 1px solid var(--border); margin-right: 4px; }
-  .badge.error { border-color: var(--reroll); color: #ffa198; }
-  .badge.warning { border-color: var(--fix); color: #f2cc60; }
-  .badge.info { color: var(--muted); }
-  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  details { border-top: 1px solid var(--border); padding-top: 8px; font-size: 12px; color: var(--muted); }
-  details pre { white-space: pre-wrap; word-break: break-word; color: #cbd5e1; margin: 6px 0 0; max-height: 180px; overflow: auto; }
-  .seams { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }
-  .seams img { width: 100%; border-radius: 8px; border: 1px solid var(--border); }
-  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
-  .panel h2 { margin: 0 0 10px; font-size: 16px; }
-  textarea#editPlanText { width: 100%; min-height: 240px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; }
-  .toast { position: fixed; bottom: 18px; right: 18px; background: #1f2937; border: 1px solid var(--accent); padding: 10px 14px; border-radius: 8px; display: none; }
-</style>
-</head>
-<body>
-<header>
-  <div>
-    <h1 id="title">CineForge Review Studio</h1>
-    <div class="meta" id="metaLine">Loading...</div>
-  </div>
-  <div class="toolbar">
-    <button id="refreshBtn">Refresh</button>
-    <button id="copyCmdBtn">Copy Reshoot Cmd</button>
-  </div>
-</header>
-<main>
-  <section class="reshoot-bar">
-    <div><strong>Reshoot Command:</strong> <code id="reshootCmd">(none marked)</code></div>
-  </section>
-  <section class="shots" id="shotsGrid"></section>
-  <section class="panel" id="seamsPanel" style="display:none">
-    <h2>Transition Seams</h2>
-    <div class="seams" id="seamsGrid"></div>
-  </section>
-  <section class="panel">
-    <h2>edit_plan.json</h2>
-    <textarea id="editPlanText" placeholder="edit_plan.json not created yet"></textarea>
-    <div class="row" style="margin-top:10px">
-      <button id="savePlanBtn">Save Edit Plan</button>
-      <button id="runPostBtn">Run Post</button>
-      <span class="meta" id="postStatus"></span>
-    </div>
-  </section>
-</main>
-<div class="toast" id="toast"></div>
-<script>
-const $ = (id) => document.getElementById(id);
-let STATE = null;
-
-function toast(msg) {
-  const el = $("toast");
-  el.textContent = msg;
-  el.style.display = "block";
-  clearTimeout(window._t);
-  window._t = setTimeout(() => el.style.display = "none", 2600);
-}
-
-function esc(s) {
-  return String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-}
-
-async function fetchState() {
-  const res = await fetch("/api/state");
-  STATE = await res.json();
-  renderState();
-}
-
-function renderState() {
-  $("title").textContent = `${STATE.title} (${STATE.story_id})`;
-  const est = STATE.estimate || {};
-  const estParts = [];
-  if (est.colab_shots) estParts.push(`Colab ${est.gpu}: ~${est.colab_est_minutes}m / ${est.colab_est_cu} CU`);
-  if (est.volc_shots) estParts.push(`Volc: ~¥${est.volc_est_cny}`);
-  $("metaLine").textContent = `${STATE.shots.length} shots · ${STATE.lint.error_count} lint err · ${STATE.lint.warning_count} warn · ${estParts.join(" | ")}`;
-  $("reshootCmd").textContent = STATE.reshoot_command || "(mark shots as Re-roll or Rewrite)";
-  if (STATE.edit_plan_text !== null && $("editPlanText").dataset.loaded !== "1") {
-    $("editPlanText").value = STATE.edit_plan_text;
-    $("editPlanText").dataset.loaded = "1";
-  }
-
-  const grid = $("shotsGrid");
-  grid.innerHTML = "";
-  for (const s of STATE.shots) {
-    const dec = STATE.decisions[s.id] || {status: "", note: ""};
-    const card = document.createElement("article");
-    card.className = "card";
-    const badges = (s.lint || []).map(f => `<span class="badge ${esc(f.severity)}" title="${esc(f.suggestion)}">${esc(f.rule_id)}</span>`).join("");
-    const videoHtml = s.rendered
-      ? `<video controls preload="metadata" src="/media/${encodeURI(s.render_rel)}?v=${encodeURIComponent(s.active_take || s.duration_sec)}"></video>`
-      : `<div class="meta">Not rendered yet</div>`;
-    let takeHtml = "";
-    if (s.takes && s.takes.length) {
-      const opts = s.takes.map(t => `<option value="${esc(t.take_id)}" ${t.take_id === s.active_take ? "selected" : ""}>${esc(t.take_id)} (${t.duration_sec.toFixed(1)}s)</option>`).join("");
-      takeHtml = `<div class="row"><select data-take-select="${esc(s.id)}">${opts}</select><button data-pick="${esc(s.id)}">Activate</button></div>`;
-    }
-    const statusBtns = [["keep","Keep"],["fix_in_post","Fix"],["reroll","Re-roll"],["rewrite","Rewrite"]]
-      .map(([k, lbl]) => `<button class="${dec.status===k ? "active-"+k : ""}" data-dec-shot="${esc(s.id)}" data-dec-val="${k}">${lbl}</button>`).join("");
-    card.innerHTML = `
-      <div class="card-head">
-        <div><span class="shot-id">${esc(s.id)}</span> <span class="meta">${esc(s.mode)} · ${s.duration_sec.toFixed(1)}s</span></div>
-        <div class="meta">${s.rendered ? (s.probe.duration.toFixed(2)+"s") : "-"}</div>
-      </div>
-      ${videoHtml}
-      <div class="row">${badges || '<span class="badge info">Lint OK</span>'}</div>
-      ${takeHtml}
-      <div class="row">${statusBtns}</div>
-      <input type="text" placeholder="Review note..." value="${esc(dec.note || "")}" data-note="${esc(s.id)}">
-      <details><summary>Prompt &amp; Continuity</summary><pre>${esc(s.prompt)}</pre>${s.continuity_note ? `<div class="meta" style="margin-top:6px">Continuity: ${esc(s.continuity_note)}</div>` : ""}</details>
-    `;
-    grid.appendChild(card);
-  }
-
-  const sp = $("seamsPanel");
-  const sg = $("seamsGrid");
-  if (STATE.seams && STATE.seams.length) {
-    sp.style.display = "block";
-    sg.innerHTML = STATE.seams.map(rel => `<div><div class="meta">${esc(rel)}</div><img src="/media/${encodeURI(rel)}" loading="lazy"></div>`).join("");
-  } else {
-    sp.style.display = "none";
-  }
-}
-
-$("shotsGrid").addEventListener("click", async (ev) => {
-  const pickBtn = ev.target.closest("[data-pick]");
-  if (pickBtn) {
-    const sid = pickBtn.dataset.pick;
-    const sel = document.querySelector(`[data-take-select="${sid}"]`);
-    const res = await fetch("/api/pick", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({shot_id: sid, take_id: sel.value})});
-    if (!res.ok) return toast("Pick failed");
-    STATE = await res.json();
-    renderState();
-    return toast(`Activated ${sid} -> ${sel.value}`);
-  }
-  const decBtn = ev.target.closest("[data-dec-shot]");
-  if (decBtn) {
-    const sid = decBtn.dataset.decShot;
-    const cur = (STATE.decisions[sid] || {}).status;
-    const val = cur === decBtn.dataset.decVal ? "" : decBtn.dataset.decVal;
-    const note = (document.querySelector(`[data-note="${sid}"]`) || {}).value || "";
-    const res = await fetch("/api/decision", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({shot_id: sid, status: val, note})});
-    const data = await res.json();
-    STATE.decisions = data.decisions;
-    STATE.reshoot_command = data.reshoot_command;
-    renderState();
-    toast(`Saved ${sid}: ${val || "cleared"}`);
-  }
-});
-
-$("shotsGrid").addEventListener("change", async (ev) => {
-  const noteInput = ev.target.closest("[data-note]");
-  if (noteInput) {
-    const sid = noteInput.dataset.note;
-    const status = (STATE.decisions[sid] || {}).status || "";
-    const res = await fetch("/api/decision", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({shot_id: sid, status, note: noteInput.value})});
-    const data = await res.json();
-    STATE.decisions = data.decisions;
-    toast(`Note saved for ${sid}`);
-  }
-});
-
-$("refreshBtn").addEventListener("click", fetchState);
-$("copyCmdBtn").addEventListener("click", async () => {
-  const txt = STATE && STATE.reshoot_command ? STATE.reshoot_command : "";
-  if (!txt) return toast("No shots marked for reshoot");
-  try { await navigator.clipboard.writeText(txt); toast("Copied reshoot command"); }
-  catch { toast(txt); }
-});
-$("savePlanBtn").addEventListener("click", async () => {
-  const res = await fetch("/api/edit-plan", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({content: $("editPlanText").value})});
-  const data = await res.json();
-  $("postStatus").textContent = res.ok ? "Saved edit_plan.json" : (data.error || "Save failed");
-  toast(res.ok ? "Saved edit_plan.json" : "Invalid edit_plan.json");
-});
-$("runPostBtn").addEventListener("click", async () => {
-  $("postStatus").textContent = "Running post...";
-  const res = await fetch("/api/run-post", {method:"POST"});
-  const data = await res.json();
-  $("postStatus").textContent = res.ok ? `Done (${data.duration_sec}s): ${data.master_mp4}` : (data.error || "Post failed");
-  toast(res.ok ? "Post-production complete" : "Post failed");
-});
-
-fetchState();
-</script>
-</body>
-</html>
-"""
 
 
 @dataclass(frozen=True)
@@ -949,21 +735,198 @@ def build_ui_state(storyboard_path: Path, *, story_key: Optional[str] = None) ->
     }
 
 
-def _default_web_dist_dir() -> Path:
-    return Path(__file__).resolve().parent.parent.parent / "web" / "dist"
+def _resolve_workspace_root(
+    workspace_root: Optional[Path] = None,
+    stories_root: Optional[Path] = None,
+) -> Path:
+    if workspace_root is not None:
+        return workspace_root.resolve()
+    if stories_root is not None:
+        resolved_stories = stories_root.resolve()
+        if resolved_stories.name == "stories":
+            return resolved_stories.parent
+    return Path.cwd().resolve()
+
+
+def _classify_workspace_category(sub_rel_parts: tuple[str, ...], kind: str) -> str:
+    dir_parts = {p.lower() for p in sub_rel_parts[:-1]}
+    if kind == "lora" or "loras" in dir_parts:
+        return "loras"
+    if "characters" in dir_parts:
+        return "characters"
+    if "scenes" in dir_parts:
+        return "scenes"
+    if "props" in dir_parts:
+        return "props"
+    if "keyframes" in dir_parts:
+        return "keyframes"
+    if "previs" in dir_parts:
+        return "previs"
+    if "finals" in dir_parts or "final" in dir_parts:
+        return "finals"
+    if "renders" in dir_parts:
+        return "renders"
+    if kind == "audio" or "audio" in dir_parts or "voices" in dir_parts:
+        return "audio"
+    if kind == "model3d" or "models3d" in dir_parts:
+        return "models3d"
+    return "other"
+
+
+def _read_catalog_overview(data_dir: Path) -> tuple[bool, int, int]:
+    """Read-only asset and active run counts from SQLite without creating catalog.db."""
+    db_path = get_catalog_db_path(data_dir)
+    if not db_path.is_file():
+        return False, 0, 0
+    conn = sqlite3.connect(f"file:{db_path.resolve()}?mode=ro", uri=True, timeout=2.0)
+    try:
+        asset_count = int(conn.execute("SELECT COUNT(*) FROM assets").fetchone()[0])
+        active_runs = int(
+            conn.execute(
+                "SELECT COUNT(*) FROM render_runs WHERE status IN ('queued', 'running', 'rendering')"
+            ).fetchone()[0]
+        )
+    finally:
+        conn.close()
+    return True, asset_count, active_runs
+
+
+def _resolve_blob_path(data_dir: Path, raw_sha: str) -> tuple[Optional[Path], HTTPStatus]:
+    """Resolve a 64-char lowercase hex SHA-256 to its CAS blob path safely."""
+    if not _SHA256_RE.fullmatch(raw_sha):
+        return None, HTTPStatus.BAD_REQUEST
+    blobs_dir = (data_dir / "blobs" / "sha256").resolve()
+    bucket = (blobs_dir / raw_sha[:2] / raw_sha[2:4]).resolve()
+    if not bucket.is_relative_to(blobs_dir):
+        return None, HTTPStatus.FORBIDDEN
+    if not bucket.is_dir():
+        return None, HTTPStatus.NOT_FOUND
+    matches = sorted(
+        p for p in bucket.iterdir()
+        if p.name == raw_sha or p.name.startswith(f"{raw_sha}.")
+    )
+    if not matches:
+        return None, HTTPStatus.NOT_FOUND
+    candidate = matches[0].resolve()
+    if not candidate.is_relative_to(blobs_dir):
+        return None, HTTPStatus.FORBIDDEN
+    if not candidate.is_file():
+        return None, HTTPStatus.NOT_FOUND
+    return candidate, HTTPStatus.OK
+
+
+def _resolve_safe_workspace_media(
+    workspace_root: Path,
+    stories_root: Optional[Path],
+    raw_rel: str,
+) -> tuple[Optional[Path], HTTPStatus]:
+    unquoted = urllib.parse.unquote(raw_rel)
+    if "\x00" in unquoted:
+        return None, HTTPStatus.FORBIDDEN
+    normalized = unquoted.replace("\\", "/").strip()
+    if not normalized or normalized.startswith("/"):
+        return None, HTTPStatus.FORBIDDEN
+    parts = Path(normalized).parts
+    if not parts or any(p in ("..", ".") or p.startswith(".") or p == "__pycache__" for p in parts):
+        return None, HTTPStatus.FORBIDDEN
+
+    scope = parts[0]
+    if scope not in _ALLOWED_WORKSPACE_SCOPES or len(parts) < 2:
+        return None, HTTPStatus.FORBIDDEN
+
+    ws = workspace_root.resolve()
+    if scope == "stories" and stories_root is not None:
+        allowed_root = stories_root.resolve()
+    else:
+        allowed_root = (ws / scope).resolve()
+
+    candidate = allowed_root.joinpath(*parts[1:]).resolve()
+    if not candidate.is_relative_to(allowed_root):
+        return None, HTTPStatus.FORBIDDEN
+    if candidate.suffix.lower() not in _WORKSPACE_ASSET_EXTS:
+        return None, HTTPStatus.FORBIDDEN
+    if not candidate.is_file():
+        return None, HTTPStatus.NOT_FOUND
+    return candidate, HTTPStatus.OK
+
+
+def collect_workspace_assets(
+    workspace_root: Path,
+    stories_root: Optional[Path] = None,
+) -> dict[str, Any]:
+    """Scan stories/, library/, and swaps/ for media/model assets (skipping dotfiles and code)."""
+    ws = workspace_root.resolve()
+    eff_stories = stories_root.resolve() if stories_root is not None else (ws / "stories")
+    scope_roots = (
+        ("stories", eff_stories),
+        ("library", ws / "library"),
+        ("swaps", ws / "swaps"),
+    )
+
+    items: list[dict[str, Any]] = []
+    counts_by_category: dict[str, int] = {}
+
+    for scope, root_dir in scope_roots:
+        if not root_dir.is_dir():
+            continue
+        root_resolved = root_dir.resolve()
+        for dirpath, dirnames, filenames in os.walk(root_resolved):
+            dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d != "__pycache__")
+            cur_dir = Path(dirpath)
+            for fname in sorted(filenames):
+                if fname.startswith("."):
+                    continue
+                fpath = cur_dir / fname
+                ext = fpath.suffix.lower()
+                if ext not in _WORKSPACE_ASSET_EXTS or not fpath.is_file():
+                    continue
+                sub_rel_path = fpath.relative_to(root_resolved)
+                sub_rel_parts = sub_rel_path.parts
+                rel_path = f"{scope}/{sub_rel_path.as_posix()}"
+                project = sub_rel_parts[0] if len(sub_rel_parts) >= 2 else ""
+                kind = "lora" if ext in _LORA_EXTS else _file_kind(fpath)
+                category = _classify_workspace_category(sub_rel_parts, kind)
+                try:
+                    stat = fpath.stat()
+                except OSError:
+                    continue
+                mtime = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(timespec="seconds")
+                quoted_rel = "/".join(urllib.parse.quote(p) for p in rel_path.split("/"))
+                items.append(
+                    {
+                        "rel_path": rel_path,
+                        "scope": scope,
+                        "project": project,
+                        "category": category,
+                        "kind": kind,
+                        "name": fname,
+                        "size_bytes": stat.st_size,
+                        "mtime": mtime,
+                        "media_url": f"/api/workspace/media/{quoted_rel}",
+                    }
+                )
+                counts_by_category[category] = counts_by_category.get(category, 0) + 1
+
+    items.sort(key=lambda it: it["mtime"], reverse=True)
+    return {
+        "workspace_root": str(ws),
+        "total": len(items),
+        "counts_by_category": counts_by_category,
+        "items": items,
+    }
 
 
 def create_review_server(
     storyboard_path: Optional[Path] = None,
     *,
     stories_root: Optional[Path] = None,
-    web_dist_dir: Optional[Path] = None,
+    workspace_root: Optional[Path] = None,
     host: str = "127.0.0.1",
     port: int = 8765,
 ) -> ThreadingHTTPServer:
     """Create a configured _StudioHTTPServer bound to host:port."""
     load_dotenv_if_present()
-    dist_dir = (web_dist_dir or _default_web_dist_dir()).resolve()
+    eff_workspace = _resolve_workspace_root(workspace_root=workspace_root, stories_root=stories_root)
 
     runtime_lock = threading.Lock()
     runtime_cache: dict[str, Any] = {"ts": 0.0, "data": None}
@@ -1105,16 +1068,7 @@ def create_review_server(
                 raise ValueError("JSON body must be an object.")
             return parsed
 
-        def _serve_media(self, story_dir: Path, raw_rel: str) -> None:
-            self.close_connection = True
-            file_path, status = _resolve_safe_story_path(story_dir, raw_rel)
-            if status == HTTPStatus.FORBIDDEN:
-                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Path traversal blocked"})
-                return
-            if file_path is None:
-                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Media not found"})
-                return
-
+        def _stream_media_file(self, file_path: Path) -> None:
             file_size = file_path.stat().st_size
             ctype = mimetypes.guess_type(str(file_path))[0] or "application/octet-stream"
             range_hdr = self.headers.get("Range")
@@ -1174,6 +1128,42 @@ def create_review_server(
                         self.wfile.write(buf)
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 return
+
+        def _serve_media(self, story_dir: Path, raw_rel: str) -> None:
+            self.close_connection = True
+            file_path, status = _resolve_safe_story_path(story_dir, raw_rel)
+            if status == HTTPStatus.FORBIDDEN:
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Path traversal blocked"})
+                return
+            if file_path is None:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Media not found"})
+                return
+            self._stream_media_file(file_path)
+
+        def _serve_blob(self, raw_sha: str) -> None:
+            self.close_connection = True
+            file_path, status = _resolve_blob_path(get_data_dir(eff_workspace), raw_sha)
+            if status == HTTPStatus.BAD_REQUEST:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid SHA-256 digest"})
+                return
+            if status == HTTPStatus.FORBIDDEN:
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Access denied"})
+                return
+            if file_path is None:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Blob not found"})
+                return
+            self._stream_media_file(file_path)
+
+        def _serve_workspace_media(self, raw_rel: str) -> None:
+            self.close_connection = True
+            file_path, status = _resolve_safe_workspace_media(eff_workspace, stories_root, raw_rel)
+            if status == HTTPStatus.FORBIDDEN:
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Access denied"})
+                return
+            if file_path is None:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Media not found"})
+                return
+            self._stream_media_file(file_path)
 
         def _serve_text_file(self, entry: StoryEntry, raw_rel: str) -> None:
             file_path, status = _resolve_safe_story_path(entry.story_dir, raw_rel)
@@ -1244,22 +1234,13 @@ def create_review_server(
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                 return
 
-        def _serve_spa_or_fallback(self, url_path: str) -> None:
-            dist_index = dist_dir / "index.html"
-            if dist_index.is_file():
-                rel = urllib.parse.unquote(url_path).lstrip("/")
-                if rel and ".." not in Path(rel).parts:
-                    static_candidate = (dist_dir / rel).resolve()
-                    if static_candidate.is_relative_to(dist_dir) and static_candidate.is_file():
-                        ctype = mimetypes.guess_type(str(static_candidate))[0] or "application/octet-stream"
-                        self._send_bytes(HTTPStatus.OK, ctype, static_candidate.read_bytes())
-                        return
-                # Serve SPA index.html for root and client-side routes
-                self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", dist_index.read_bytes())
-                return
-
+        def _serve_ui_page(self, url_path: str) -> None:
             if url_path in ("/", "/index.html"):
-                self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", _INDEX_HTML.encode("utf-8"))
+                self._send_bytes(
+                    HTTPStatus.OK,
+                    "text/html; charset=utf-8",
+                    render_dashboard_html().encode("utf-8"),
+                )
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
 
@@ -1297,9 +1278,63 @@ def create_review_server(
                 )
                 return
 
+            if path == "/api/overview":
+                runtime = _get_runtime_status(refresh=False)
+                colab_active_count = len((runtime.get("colab") or {}).get("active_sessions") or [])
+                catalog_db_exists, catalog_asset_count, db_active_runs = _read_catalog_overview(
+                    get_data_dir(eff_workspace)
+                )
+                with jobs_lock:
+                    local_running = sum(1 for j in local_jobs.values() if j.get("status") == "running")
+                vault_dir = get_vault_dir()
+                vault_configured = vault_dir is not None
+                vault_mounted = bool(vault_dir is not None and vault_dir.is_dir())
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "colab_active_count": colab_active_count,
+                        "catalog_db_exists": catalog_db_exists,
+                        "catalog_asset_count": catalog_asset_count,
+                        "vault_configured": vault_configured,
+                        "vault_mounted": vault_mounted,
+                        "active_runs_count": db_active_runs + local_running,
+                    },
+                )
+                return
+
             if path == "/api/runtime/status":
                 refresh = (qs.get("refresh", ["0"])[0] or "").lower() in ("1", "true", "yes")
                 self._send_json(HTTPStatus.OK, _get_runtime_status(refresh=refresh))
+                return
+
+            if path == "/api/workspace/assets":
+                data = collect_workspace_assets(eff_workspace, stories_root=stories_root)
+                q_filter = (qs.get("q", [""])[0] or "").strip().lower()
+                cat_filter = (qs.get("category", [""])[0] or "").strip().lower()
+                scope_filter = (qs.get("scope", [""])[0] or "").strip().lower()
+                items = data["items"]
+                if scope_filter and scope_filter != "all":
+                    items = [it for it in items if it["scope"] == scope_filter]
+                if cat_filter and cat_filter != "all":
+                    items = [it for it in items if it["category"] == cat_filter]
+                if q_filter:
+                    items = [
+                        it for it in items
+                        if q_filter in f"{it['name']} {it['project']} {it['rel_path']} {it['category']}".lower()
+                    ]
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "workspace_root": data["workspace_root"],
+                        "total": len(items),
+                        "counts_by_category": data["counts_by_category"],
+                        "items": items,
+                    },
+                )
+                return
+
+            if path.startswith("/api/workspace/media/"):
+                self._serve_workspace_media(path[len("/api/workspace/media/") :])
                 return
 
             if path == "/api/state":
@@ -1345,6 +1380,10 @@ def create_review_server(
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
                 return
 
+            if path.startswith("/media/blob/"):
+                self._serve_blob(path[len("/media/blob/") :])
+                return
+
             if path.startswith("/media/"):
                 entry = _resolve_story(None)
                 if entry is None:
@@ -1357,7 +1396,7 @@ def create_review_server(
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
                 return
 
-            self._serve_spa_or_fallback(path)
+            self._serve_ui_page(path)
 
         def do_POST(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
@@ -1523,7 +1562,7 @@ def serve_review_ui(
     storyboard_path: Optional[Path] = None,
     *,
     stories_root: Optional[Path] = None,
-    web_dist_dir: Optional[Path] = None,
+    workspace_root: Optional[Path] = None,
     host: str = "127.0.0.1",
     port: int = 8765,
     open_browser: bool = True,
@@ -1533,7 +1572,7 @@ def serve_review_ui(
         server = create_review_server(
             storyboard_path,
             stories_root=stories_root,
-            web_dist_dir=web_dist_dir,
+            workspace_root=workspace_root,
             host=host,
             port=port,
         )

@@ -1,16 +1,16 @@
-# CineForge Web Studio — Docker Compose deployment
+# CineForge Web Studio — single-container pure-Python Docker Compose deployment
 #
-# External Aliyun PostgreSQL setup (in project root `.env`):
+# External Aliyun PostgreSQL setup (optional, in project root `.env`):
 #   DATABASE_URL=postgresql://user:pass@<aliyun-ip>:5432/cineforge?sslmode=prefer
 #   ARK_API_KEY=your_ark_api_key_here
 #
 # Note: Local Blender 3D previs (`uv run --no-sync cineforge previs ...`) and
 # Google Colab GPU rendering (`uv run --no-sync cineforge render ...`) continue
-# running on the host machine, sharing the same `./stories` volume and external
-# Aliyun PostgreSQL database with this containerized Web Studio in real time.
+# running on the host machine, sharing `./stories`, `./library`, and `./swaps`
+# with this pure-Python dashboard container in real time.
 
 services:
-  backend:
+  studio:
     build:
       context: .
       dockerfile: Dockerfile
@@ -23,17 +23,8 @@ services:
       ARK_API_KEY: ${ARK_API_KEY:-}
     volumes:
       - ./stories:/app/stories
+      - ./library:/app/library
+      - ./swaps:/app/swaps
     ports:
-      - "8765:8765"
-    restart: unless-stopped
-
-  frontend:
-    build:
-      context: ./web
-      dockerfile: Dockerfile
-    depends_on:
-      backend:
-        condition: service_healthy
-    ports:
-      - "${STUDIO_PORT:-5173}:80"
+      - "${STUDIO_PORT:-8765}:8765"
     restart: unless-stopped

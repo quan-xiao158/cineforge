@@ -15,7 +15,7 @@ COPY pyproject.toml README.md ./
 COPY src ./src
 
 RUN uv pip install --system --no-cache . \
-    && mkdir -p /app/stories
+    && mkdir -p /app/stories /app/library /app/swaps
 
 EXPOSE 8765
 
