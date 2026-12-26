@@ -1,0 +1,1709 @@
+import {
+  createScopedThreejs,
+  type MiniappCanvas,
+  type MiniappRuntimeApi,
+} from '@open-dy/threejs'
+import { AOTAI_ASSETS } from '@/assets/manifest'
+import {
+  AOTAI_CAIRNS,
+  AOTAI_CAMPS,
+  AOTAI_MAP_BOUNDS,
+  BAIYUN_EXIT_POS,
+  BAXIAN_TEMPLE_POS,
+  CORRIDOR_RENDER_HALF_W,
+  DAYEHAI_SPEC,
+  DEAD_END_MIST_POS,
+  NAV_TOWER_POS,
+  SHUOWOZI_CAMP_POS,
+  YAOWANG_POS,
+  samplePathDist,
+  sampleRidgeCenterX,
+  sampleTerrainHeight,
+  sampleTerrainNormal,
+  sampleZoneAt,
+  type Vec3,
+} from '@/game/aotai-map'
+import type { TrekState } from '@/game/trek-engine'
+
+export interface CanvasInfo {
+  height: number
+  left?: number
+  node: MiniappCanvas
+  top?: number
+  width: number
+}
+
+export interface AotaiThreeOptions {
+  getState: () => TrekState
+  getPhase: () => 'prep' | 'trekking' | 'summary'
+  getPaused: () => boolean
+  onTick: (dtSec: number, nowMs: number) => void
+}
+
+export interface AotaiThreeHandle {
+  THREE: ReturnType<typeof createScopedThreejs>
+  setSize: (info: CanvasInfo) => void
+  dispose: () => void
+}
+
+type ThreeNS = ReturnType<typeof createScopedThreejs>
+type MeshLike = InstanceType<ThreeNS['Mesh']>
+type MeshGeo = MeshLike['geometry']
+type GroupLike = InstanceType<ThreeNS['Group']>
+type InstancedLike = InstanceType<ThreeNS['InstancedMesh']>
+type MaterialLike = { dispose: () => void }
+type GeometryLike = { dispose: () => void }
+type TextureLike = { dispose: () => void }
+
+interface PrimitiveProto {
+  geometry: MeshGeo
+  material: InstanceType<ThreeNS['Material']>
+}
+
+interface SnowSeed {
+  ox: number
+  oy: number
+  oz: number
+  speed: number
+  phase: number
+  len: number
+}
+
+const TERRAIN_SEG_X = 112
+const TERRAIN_SEG_Z = 256
+const TERRAIN_Z_MIN = AOTAI_MAP_BOUNDS.minZ // -440
+const TERRAIN_Z_MAX = AOTAI_MAP_BOUNDS.maxZ // 20
+const TERRAIN_Z_SPAN = TERRAIN_Z_MAX - TERRAIN_Z_MIN // 460
+const TERRAIN_X_SPAN = CORRIDOR_RENDER_HALF_W * 2 // 170
+
+const SHADOW_W = 192
+const SHADOW_H = 384
+
+const SNOW_PARTICLE_COUNT = 720
+const EYE_HEIGHT_M = 1.65
+
+function clampNum(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v))
+}
+
+function lerpNum(a: number, b: number, t: number): number {
+  return a + (b - a) * t
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clampNum((x - edge0) / Math.max(1e-6, edge1 - edge0), 0, 1)
+  return t * t * (3 - 2 * t)
+}
+
+function makeRng(seed: number): () => number {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** 1x1 fallback DataTexture so shaders render rich natural tones before HTTP textures arrive. */
+function makeSolidTexture(
+  THREE: ThreeNS,
+  r: number,
+  g: number,
+  b: number,
+) {
+  const data = new Uint8Array([r, g, b, 255])
+  const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat)
+  tex.wrapS = THREE.ClampToEdgeWrapping
+  tex.wrapT = THREE.ClampToEdgeWrapping
+  tex.magFilter = THREE.LinearFilter
+  tex.minFilter = THREE.LinearFilter
+  tex.generateMipmaps = false
+  tex.colorSpace = THREE.NoColorSpace
+  tex.needsUpdate = true
+  return tex
+}
+
+function disposeObjectTree(root: { traverse: (cb: (obj: unknown) => void) => void }) {
+  root.traverse((obj) => {
+    const m = obj as {
+      isMesh?: boolean
+      geometry?: GeometryLike
+      material?: MaterialLike | MaterialLike[]
+    }
+    if (m.isMesh) {
+      m.geometry?.dispose()
+      if (Array.isArray(m.material)) m.material.forEach((mm) => mm.dispose())
+      else m.material?.dispose()
+    }
+  })
+}
+
+/**
+ * Offline raymarched ridge self-shadow + valley AO map baked once at startup.
+ * Stored in corridor-relative coordinates matching terrain UV (u=across ridge, v=along Z).
+ */
+function bakeRidgeShadowMap(THREE: ThreeNS, sunDir: Vec3) {
+  const data = new Uint8Array(SHADOW_W * SHADOW_H * 4)
+  const sx = sunDir.x
+  const sy = sunDir.y
+  const sz = sunDir.z
+  const sLen = Math.max(1e-4, Math.hypot(sx, sy, sz))
+  const dx = sx / sLen
+  const dy = sy / sLen
+  const dz = sz / sLen
+
+  for (let iy = 0; iy < SHADOW_H; iy++) {
+    const v = iy / (SHADOW_H - 1)
+    const z = lerpNum(TERRAIN_Z_MAX, TERRAIN_Z_MIN, v)
+    const cx = sampleRidgeCenterX(z)
+    for (let ix = 0; ix < SHADOW_W; ix++) {
+      const u = ix / (SHADOW_W - 1)
+      const x = cx + (u - 0.5) * TERRAIN_X_SPAN
+      const h0 = sampleTerrainHeight(x, z)
+
+      // Soft raymarched directional ridge shadow (14 steps spanning ~120m toward sun)
+      let occ = 0
+      let stepDist = 2.8
+      for (let s = 0; s < 14; s++) {
+        const px = x + dx * stepDist
+        const py = h0 + 0.35 + dy * stepDist
+        const pz = z + dz * stepDist
+        const th = sampleTerrainHeight(px, pz)
+        const diff = th - py
+        if (diff > 0) {
+          occ = Math.max(occ, clampNum(diff / (1.8 + stepDist * 0.08), 0, 1))
+        }
+        stepDist *= 1.24
+      }
+      const shadow = clampNum(1 - occ * 0.58, 0.42, 1)
+
+      // Multi-azimuth valley / gully Ambient Occlusion
+      let aoSum = 0
+      const rad1 = 4.5
+      const rad2 = 12.0
+      for (let k = 0; k < 4; k++) {
+        const ang = (k * Math.PI) / 2 + 0.4
+        const ax = Math.cos(ang)
+        const az = Math.sin(ang)
+        const h1 = sampleTerrainHeight(x + ax * rad1, z + az * rad1)
+        const h2 = sampleTerrainHeight(x + ax * rad2, z + az * rad2)
+        aoSum += clampNum((h1 - h0) / rad1, 0, 1.2) * 0.6 + clampNum((h2 - h0) / rad2, 0, 1.2) * 0.4
+      }
+      const ao = clampNum(1 - (aoSum / 4) * 0.42, 0.60, 1)
+
+      const idx = (iy * SHADOW_W + ix) * 4
+      data[idx] = Math.round(shadow * 255)
+      data[idx + 1] = Math.round(ao * 255)
+      data[idx + 2] = 255
+      data[idx + 3] = 255
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, SHADOW_W, SHADOW_H, THREE.RGBAFormat)
+  tex.wrapS = THREE.ClampToEdgeWrapping
+  tex.wrapT = THREE.ClampToEdgeWrapping
+  tex.magFilter = THREE.LinearFilter
+  tex.minFilter = THREE.LinearFilter
+  tex.colorSpace = THREE.NoColorSpace
+  tex.needsUpdate = true
+  return tex
+}
+
+/** Build winding-corridor terrain mesh strictly locked to sampleTerrainHeight(x, z). */
+function buildTerrainGeometry(THREE: ThreeNS) {
+  const cols = TERRAIN_SEG_X + 1
+  const rows = TERRAIN_SEG_Z + 1
+  const count = cols * rows
+  const positions = new Float32Array(count * 3)
+  const normals = new Float32Array(count * 3)
+  const uvs = new Float32Array(count * 2)
+  // x: pathDist, y: screeFactor, z: snowBase, w: elevationM
+  const terrainData = new Float32Array(count * 4)
+
+  let vi = 0
+  for (let iz = 0; iz <= TERRAIN_SEG_Z; iz++) {
+    const v = iz / TERRAIN_SEG_Z
+    const z = lerpNum(TERRAIN_Z_MAX, TERRAIN_Z_MIN, v)
+    const cx = sampleRidgeCenterX(z)
+    for (let ix = 0; ix <= TERRAIN_SEG_X; ix++) {
+      const u = ix / TERRAIN_SEG_X
+      const x = cx + (u - 0.5) * TERRAIN_X_SPAN
+      const y = sampleTerrainHeight(x, z)
+      const n = sampleTerrainNormal(x, z)
+      const pathDist = samplePathDist(x, z)
+      const zone = sampleZoneAt(x, z)
+      const elevM = 3100 + y * 12
+
+      positions[vi * 3] = x
+      positions[vi * 3 + 1] = y
+      positions[vi * 3 + 2] = z
+
+      normals[vi * 3] = n.x
+      normals[vi * 3 + 1] = n.y
+      normals[vi * 3 + 2] = n.z
+
+      uvs[vi * 2] = u
+      uvs[vi * 2 + 1] = v
+
+      terrainData[vi * 4] = pathDist
+      terrainData[vi * 4 + 1] = zone.screeFactor
+      terrainData[vi * 4 + 2] = zone.snowBase
+      terrainData[vi * 4 + 3] = elevM
+      vi++
+    }
+  }
+
+  const indices = new Uint16Array(TERRAIN_SEG_X * TERRAIN_SEG_Z * 6)
+  let ii = 0
+  for (let iz = 0; iz < TERRAIN_SEG_Z; iz++) {
+    for (let ix = 0; ix < TERRAIN_SEG_X; ix++) {
+      const a = iz * cols + ix
+      const b = a + 1
+      const c = a + cols
+      const d = c + 1
+      // Outward CCW winding facing +Y (z descends as iz grows)
+      indices[ii++] = a
+      indices[ii++] = b
+      indices[ii++] = c
+      indices[ii++] = b
+      indices[ii++] = d
+      indices[ii++] = c
+    }
+  }
+
+  const geom = new THREE.BufferGeometry()
+  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geom.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+  geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
+  geom.setAttribute('aTerrainData', new THREE.BufferAttribute(terrainData, 4))
+  geom.setIndex(new THREE.BufferAttribute(indices, 1))
+  geom.computeBoundingSphere()
+  return geom
+}
+
+function collectNamedPrimitives(
+  root: InstanceType<ThreeNS['Object3D']>,
+  name: string,
+): PrimitiveProto[] {
+  const node = root.getObjectByName(name)
+  if (!node) return []
+  const list: PrimitiveProto[] = []
+  node.updateWorldMatrix(true, true)
+  const rootInv = node.matrixWorld.clone().invert()
+  node.traverse((child) => {
+    const asMesh = child as unknown as {
+      isMesh?: boolean
+      geometry?: MeshGeo
+      material?: InstanceType<ThreeNS['Material']>
+      matrixWorld?: InstanceType<ThreeNS['Matrix4']>
+    }
+    if (asMesh.isMesh && asMesh.geometry && asMesh.material) {
+      const g = asMesh.geometry.clone()
+      if (asMesh.matrixWorld && child !== node) {
+        const localMat = rootInv.clone().multiply(asMesh.matrixWorld)
+        g.applyMatrix4(localMat)
+      }
+      const m = asMesh.material.clone()
+      // Ensure GLTF linear vertex color attribute drives surface albedo cleanly
+      const stdMat = m as unknown as {
+        vertexColors?: boolean
+        fog?: boolean
+        needsUpdate?: boolean
+      }
+      if (g.attributes.color) {
+        stdMat.vertexColors = true
+      }
+      stdMat.fog = true
+      stdMat.needsUpdate = true
+      list.push({ geometry: g, material: m })
+    }
+  })
+  return list
+}
+
+function cloneLandmarkGroup(
+  THREE: ThreeNS,
+  prims: PrimitiveProto[],
+): GroupLike {
+  const g = new THREE.Group()
+  for (const p of prims) {
+    const m = new THREE.Mesh(p.geometry, p.material)
+    g.add(m)
+  }
+  return g
+}
+
+function isNearExcludedArea(x: number, z: number, minPad = 0): boolean {
+  if (Math.hypot(x - NAV_TOWER_POS.x, z - NAV_TOWER_POS.z) < 5.2 + minPad) return true
+  if (Math.hypot(x - YAOWANG_POS.x, z - YAOWANG_POS.z) < 6.4 + minPad) return true
+  if (Math.hypot(x - BAXIAN_TEMPLE_POS.x, z - BAXIAN_TEMPLE_POS.z) < 7.2 + minPad) return true
+  if (Math.hypot(x - DAYEHAI_SPEC.center.x, z - DAYEHAI_SPEC.center.z) < DAYEHAI_SPEC.radius + 2.2 + minPad) return true
+  if (Math.hypot(x - BAIYUN_EXIT_POS.x, z - BAIYUN_EXIT_POS.z) < 4.5 + minPad) return true
+  for (const camp of AOTAI_CAMPS) {
+    if (Math.hypot(x - camp.pos.x, z - camp.pos.z) < 5.0 + minPad) return true
+  }
+  return false
+}
+
+/** Sun elevation/azimuth curve and atmospheric colors across a 24h Qinling alpine cycle. */
+function evaluateSkyPalette(
+  hourOfDay: number,
+  weather: TrekState['weather'],
+  fogDensity: number,
+) {
+  const h = ((hourOfDay % 24) + 24) % 24
+  // Sun height (-1 midnight .. +1 noon)
+  const sunArc = Math.sin(((h - 6) / 12) * Math.PI)
+  const isDay = sunArc > -0.18
+  const golden =
+    Math.exp(-Math.pow((h - 6.6) / 1.15, 2)) +
+    Math.exp(-Math.pow((h - 17.8) / 1.15, 2))
+  const goldenAmt = clampNum(golden, 0, 1)
+  const dayFactor = smoothstep(-0.18, 0.28, sunArc)
+  const nightFactor = 1 - dayFactor
+
+  const sunAzimuth = lerpNum(-1.05, 1.05, clampNum((h - 5.5) / 13.5, 0, 1))
+  const sunElev = Math.max(0.12, sunArc * 0.85 + 0.14)
+  const sunDir: Vec3 = {
+    x: Math.cos(sunElev) * Math.sin(sunAzimuth),
+    y: Math.sin(sunElev),
+    z: Math.cos(sunElev) * Math.cos(sunAzimuth) * -0.55 - 0.35,
+  }
+  const sdLen = Math.hypot(sunDir.x, sunDir.y, sunDir.z)
+  sunDir.x /= sdLen
+  sunDir.y /= sdLen
+  sunDir.z /= sdLen
+
+  const stormAmt =
+    weather === 'blizzard'
+      ? clampNum(0.86 + fogDensity * 0.14, 0, 1)
+      : weather === 'fog'
+        ? clampNum(0.54 + fogDensity * 0.32, 0, 1)
+        : clampNum(fogDensity * 0.35, 0, 1)
+
+  // Base sky / fog tints (crisp sunlit alpine morning)
+  let fogR = lerpNum(0.06, 0.62, dayFactor)
+  let fogG = lerpNum(0.10, 0.76, dayFactor)
+  let fogB = lerpNum(0.18, 0.90, dayFactor)
+  // Golden hour amber-rose glow ("日照金山")
+  fogR = lerpNum(fogR, 0.90, goldenAmt * 0.54)
+  fogG = lerpNum(fogG, 0.58, goldenAmt * 0.40)
+  fogB = lerpNum(fogB, 0.36, goldenAmt * 0.28)
+  // Storm / whiteout slate gray
+  const stormR = lerpNum(0.16, 0.62, dayFactor)
+  const stormG = lerpNum(0.20, 0.67, dayFactor)
+  const stormB = lerpNum(0.26, 0.73, dayFactor)
+  fogR = lerpNum(fogR, stormR, stormAmt * 0.88)
+  fogG = lerpNum(fogG, stormG, stormAmt * 0.88)
+  fogB = lerpNum(fogB, stormB, stormAmt * 0.88)
+
+  // Direct sunlight color
+  let sunR = lerpNum(0.32, 1.0, dayFactor)
+  let sunG = lerpNum(0.42, 0.96, dayFactor)
+  let sunB = lerpNum(0.68, 0.89, dayFactor)
+  sunR = lerpNum(sunR, 1.0, goldenAmt * 0.70)
+  sunG = lerpNum(sunG, 0.62, goldenAmt * 0.60)
+  sunB = lerpNum(sunB, 0.32, goldenAmt * 0.50)
+  const sunPower = lerpNum(0.28, 1.48, dayFactor) * lerpNum(1.0, 0.34, stormAmt)
+
+  const ambPower = lerpNum(0.26, 0.82, dayFactor) * lerpNum(1.0, 0.80, stormAmt)
+
+  return {
+    sunDir,
+    isDay,
+    goldenAmt,
+    dayFactor,
+    nightFactor,
+    stormAmt,
+    fogColor: [fogR, fogG, fogB] as [number, number, number],
+    sunColor: [sunR, sunG, sunB] as [number, number, number],
+    sunPower,
+    ambPower,
+  }
+}
+
+export function createAotaiThree(
+  api: MiniappRuntimeApi,
+  canvasInfo: CanvasInfo,
+  options: AotaiThreeOptions,
+): AotaiThreeHandle {
+  const { height, left = 0, node: canvas, top = 0, width } = canvasInfo
+  const THREE = createScopedThreejs(canvas, {
+    api,
+    displaySize: { height, left, top, width },
+  })
+
+  const geos: GeometryLike[] = []
+  const mats: MaterialLike[] = []
+  const texs: TextureLike[] = []
+  const insts: InstancedLike[] = []
+  let disposed = false
+
+  try {
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+    renderer.setPixelRatio(Math.min(THREE.pixelRatio, 2))
+    renderer.setSize(Math.max(1, width), Math.max(1, height), false)
+    renderer.outputColorSpace = THREE.SRGBColorSpace
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    renderer.toneMappingExposure = 1.08
+
+    const scene = new THREE.Scene()
+    scene.background = new THREE.Color(0x0b1014)
+    const fog = new THREE.FogExp2(0x889cb0, 0.0042)
+    scene.fog = fog
+
+    const camera = new THREE.PerspectiveCamera(62, Math.max(1, width) / Math.max(1, height), 0.15, 920)
+    scene.add(camera)
+
+    // Lighting for standard GLB materials (bright warm ground bounce so tree trunks & undersides read richly)
+    const hemiLight = new THREE.HemisphereLight(0xcfe2f5, 0x9b8e78, 1.25)
+    scene.add(hemiLight)
+    const sunLight = new THREE.DirectionalLight(0xfff2da, 1.85)
+    sunLight.position.set(-40, 80, -35)
+    scene.add(sunLight)
+    const rimLight = new THREE.DirectionalLight(0xbad2ec, 0.92)
+    rimLight.position.set(45, 55, 85)
+    scene.add(rimLight)
+
+    // First-person headlamp SpotLight attached to camera
+    const headlamp = new THREE.SpotLight(0xfff6e0, 0, 56, Math.PI * 0.24, 0.58, 1.25)
+    headlamp.position.set(0, 0.12, 0)
+    const headlampTarget = new THREE.Object3D()
+    headlampTarget.position.set(0, -0.3, -14)
+    camera.add(headlamp)
+    camera.add(headlampTarget)
+    headlamp.target = headlampTarget
+
+    // ---------------------------------------------------------------------
+    // Fallback textures (immediate frame-1 rendering, zero black screen!)
+    // ---------------------------------------------------------------------
+    const fallbackSkyClear = makeSolidTexture(THREE, 128, 158, 192)
+    const fallbackSkyStorm = makeSolidTexture(THREE, 92, 102, 114)
+    const fallbackMeadow = makeSolidTexture(THREE, 126, 104, 62)
+    const fallbackGranite = makeSolidTexture(THREE, 168, 164, 158)
+    const fallbackCliff = makeSolidTexture(THREE, 98, 92, 86)
+    const fallbackSnow = makeSolidTexture(THREE, 228, 236, 244)
+    const fallbackNorm = makeSolidTexture(THREE, 128, 128, 255)
+    texs.push(
+      fallbackSkyClear,
+      fallbackSkyStorm,
+      fallbackMeadow,
+      fallbackGranite,
+      fallbackCliff,
+      fallbackSnow,
+      fallbackNorm,
+    )
+
+    // Bake offline ridge self-shadow + valley AO once at startup
+    const bakedSunDir: Vec3 = { x: -0.62, y: 0.62, z: -0.48 }
+    const shadowTex = bakeRidgeShadowMap(THREE, bakedSunDir)
+    texs.push(shadowTex)
+
+    // ---------------------------------------------------------------------
+    // 1. Dual-weather 360° Sky Dome + twinkling night starfield
+    // ---------------------------------------------------------------------
+    const skyGeo = new THREE.SphereGeometry(620, 32, 18)
+    const skyUniforms = {
+      uClearMap: { value: fallbackSkyClear as unknown },
+      uStormMap: { value: fallbackSkyStorm as unknown },
+      uStormMix: { value: 0.0 },
+      uGolden: { value: 0.0 },
+      uDayFactor: { value: 1.0 },
+      uNightFactor: { value: 0.0 },
+      uTime: { value: 0.0 },
+      uFogColor: { value: new THREE.Color(0x9cb4c8) },
+      uSunDir: { value: new THREE.Vector3(-0.6, 0.55, -0.58) },
+      uDrift: { value: 0.0 },
+    }
+    const skyMat = new THREE.ShaderMaterial({
+      uniforms: skyUniforms,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      vertexShader: `
+        varying vec3 vWorldDir;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vWorldDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uClearMap;
+        uniform sampler2D uStormMap;
+        uniform float uStormMix;
+        uniform float uGolden;
+        uniform float uDayFactor;
+        uniform float uNightFactor;
+        uniform float uTime;
+        uniform vec3 uFogColor;
+        uniform vec3 uSunDir;
+        uniform float uDrift;
+        varying vec3 vWorldDir;
+        varying vec2 vUv;
+
+        float hashStar(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+
+        void main() {
+          vec3 d = normalize(vWorldDir);
+          vec2 pUv = vec2(fract(vUv.x + uDrift), vUv.y);
+          vec3 clearCol = texture2D(uClearMap, pUv).rgb;
+          vec3 stormCol = texture2D(uStormMap, vec2(fract(vUv.x + uDrift * 2.2), vUv.y)).rgb;
+          vec3 col = mix(clearCol, stormCol, uStormMix);
+
+          // Day / dusk / night grading (linear working space)
+          vec3 nightTint = vec3(0.012, 0.022, 0.055);
+          col = mix(col * vec3(0.08, 0.12, 0.24), col, uDayFactor);
+          col = mix(col, nightTint + col * 0.08, uNightFactor * 0.72);
+
+          // Sun disc & golden-hour scattering ("日照金山")
+          float sunDot = max(dot(d, normalize(uSunDir)), 0.0001);
+          float horizonBand = exp(-abs(d.y) * 5.2);
+          col += vec3(1.0, 0.32, 0.06) * pow(sunDot, 5.0) * uGolden * (1.0 - uStormMix * 0.75) * 0.92;
+          col += vec3(0.92, 0.26, 0.08) * horizonBand * uGolden * (1.0 - uStormMix * 0.7) * 0.38;
+          col += vec3(1.0, 0.88, 0.65) * smoothstep(0.9965, 0.9994, sunDot) * uDayFactor * (1.0 - uStormMix * 0.85) * 2.6;
+
+          // Subtle twinkling alpine stars when night & clear sky
+          if (uNightFactor > 0.12 && uStormMix < 0.75 && d.y > 0.04) {
+            vec2 sg = floor(d.xz / (d.y + 0.18) * 140.0);
+            float h = hashStar(sg);
+            if (h > 0.986) {
+              float tw = 0.65 + 0.35 * sin(uTime * (2.0 + h * 4.0) + h * 90.0);
+              float sVis = smoothstep(0.04, 0.25, d.y) * uNightFactor * (1.0 - uStormMix);
+              col += vec3(0.80, 0.88, 1.0) * tw * sVis * 1.15;
+            }
+          }
+
+          // Smooth horizon melt into atmospheric fog
+          float hFog = smoothstep(0.24, -0.04, d.y);
+          col = mix(col, uFogColor, hFog * 0.92);
+          vec3 x = max(col * 1.08, vec3(0.0001));
+          vec3 mapped = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0001, 1.0);
+          gl_FragColor = vec4(pow(mapped, vec3(1.0 / 2.2)), 1.0);
+        }
+      `,
+    })
+    const skyDome = new THREE.Mesh(skyGeo, skyMat)
+    skyDome.frustumCulled = false
+    scene.add(skyDome)
+    geos.push(skyGeo)
+    mats.push(skyMat)
+
+    // ---------------------------------------------------------------------
+    // 2. High-precision Corridor Terrain + 4-Layer PBR Splatting + Shadow/AO
+    // Strictly <= 7 sampler2D uniforms so WebGL1 MAX_TEXTURE_IMAGE_UNITS=8 never overflows!
+    // ---------------------------------------------------------------------
+    const terrainGeo = buildTerrainGeometry(THREE)
+    const terrainUniforms = {
+      uShadowMap: { value: shadowTex },
+      uMeadowDiff: { value: fallbackMeadow as unknown },
+      uGraniteDiff: { value: fallbackGranite as unknown },
+      uGraniteNorm: { value: fallbackNorm as unknown },
+      uCliffDiff: { value: fallbackCliff as unknown },
+      uCliffNorm: { value: fallbackNorm as unknown },
+      uSnowDiff: { value: fallbackSnow as unknown },
+      uSunDir: { value: new THREE.Vector3(-0.6, 0.55, -0.58) },
+      uSunColor: { value: new THREE.Color(0xfff1dc) },
+      uSunPower: { value: 1.48 },
+      uAmbPower: { value: 0.82 },
+      uFogColor: { value: new THREE.Color(0x9ec2e6) },
+      uFogDensity: { value: 0.0038 },
+      uSnowCover: { value: 0.18 },
+      uGolden: { value: 0.0 },
+      uCamPos: { value: new THREE.Vector3(0, 14, 0) },
+      uHeadlampPos: { value: new THREE.Vector3(0, 14, 0) },
+      uHeadlampDir: { value: new THREE.Vector3(0, 0, -1) },
+      uHeadlampPower: { value: 0.0 },
+    }
+    const terrainMat = new THREE.ShaderMaterial({
+      uniforms: terrainUniforms,
+      vertexShader: `
+        attribute vec4 aTerrainData;
+        varying vec3 vWorldPos;
+        varying vec3 vNormalW;
+        varying vec2 vShadowUv;
+        varying vec4 vData;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vNormalW = normalize(normal);
+          vShadowUv = uv;
+          vData = aTerrainData;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uShadowMap;
+        uniform sampler2D uMeadowDiff;
+        uniform sampler2D uGraniteDiff;
+        uniform sampler2D uGraniteNorm;
+        uniform sampler2D uCliffDiff;
+        uniform sampler2D uCliffNorm;
+        uniform sampler2D uSnowDiff;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform float uSunPower;
+        uniform float uAmbPower;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+        uniform float uSnowCover;
+        uniform float uGolden;
+        uniform vec3 uCamPos;
+        uniform vec3 uHeadlampPos;
+        uniform vec3 uHeadlampDir;
+        uniform float uHeadlampPower;
+
+        varying vec3 vWorldPos;
+        varying vec3 vNormalW;
+        varying vec2 vShadowUv;
+        varying vec4 vData;
+
+        vec3 blendDual(sampler2D tex, vec2 worldXZ, float f1, float f2, float m) {
+          return mix(texture2D(tex, worldXZ * f1).rgb, texture2D(tex, worldXZ * f2 + vec2(0.37, 0.71)).rgb, m);
+        }
+
+        void main() {
+          vec3 N = normalize(vNormalW);
+          vec2 wxz = vWorldPos.xz;
+          float pathDist = vData.x;
+          float screeF = vData.y;
+          float snowBase = vData.z;
+          float elevM = vData.w;
+
+          // Anti-tiling macro blend wave
+          float macroM = 0.5 + 0.5 * sin(wxz.x * 0.043 + cos(wxz.y * 0.039) * 1.9);
+          macroM = smoothstep(0.2, 0.8, macroM);
+
+          // Sample 4 PBR diffuse layers + 2 shared normal layers (7 samplers total <= WebGL1 limit 8!)
+          vec3 dMeadow = blendDual(uMeadowDiff, wxz, 0.14, 0.042, macroM);
+          vec3 dGranite = blendDual(uGraniteDiff, wxz, 0.16, 0.051, macroM);
+          vec3 dCliff = blendDual(uCliffDiff, wxz, 0.11, 0.036, macroM);
+          vec3 dSnow = blendDual(uSnowDiff, wxz, 0.13, 0.038, macroM);
+
+          vec3 nDetail = blendDual(uGraniteNorm, wxz, 0.15, 0.046, macroM) * 2.0 - 1.0;
+          vec3 nCliff = blendDual(uCliffNorm, wxz, 0.11, 0.036, macroM) * 2.0 - 1.0;
+
+          // Blend weights by slope, elevation, zone scree & worn trail centerline
+          float slopeW = smoothstep(0.84, 0.58, N.y);
+          float meadowElev = 1.0 - smoothstep(3340.0, 3495.0, elevM);
+          float meadowW = clamp(meadowElev * (1.0 - slopeW * 0.9) * (1.0 - screeF * 0.72), 0.0, 1.0);
+          float pathMask = 1.0 - smoothstep(0.8, 3.2, pathDist);
+
+          vec3 albedo = mix(dGranite, dMeadow, meadowW);
+          vec3 nBlend = mix(nDetail, nDetail * 0.55, meadowW);
+
+          // Subtle worn gravel trail tone along main spine so path reads intuitively in 3D
+          albedo = mix(albedo, dGranite * vec3(1.02, 0.92, 0.78), pathMask * 0.58);
+
+          // Steep cliff gneiss strata overrides flat materials
+          albedo = mix(albedo, dCliff, slopeW);
+          nBlend = mix(nBlend, nCliff, slopeW);
+
+          // Dynamic snow cover (altitude snowline + real-time blizzard buildup, slides off cliffs)
+          float snowHold = smoothstep(0.55, 0.86, N.y);
+          float snowLine = smoothstep(3360.0, 3680.0, elevM) * 0.55 + snowBase * 0.65;
+          float snowNoise = 0.5 + 0.5 * sin(wxz.x * 0.21 + wxz.y * 0.17 + macroM * 3.1);
+          float snowAmt = clamp((snowLine * 0.55 + uSnowCover * 0.95 + snowNoise * 0.26 - 0.30) * 1.45, 0.0, 1.0);
+          snowAmt *= mix(snowHold, 1.0, uSnowCover * 0.30);
+          snowAmt *= mix(1.0, 0.38, pathMask * (1.0 - uSnowCover * 0.65));
+
+          albedo = mix(albedo, dSnow, snowAmt);
+          nBlend = mix(nBlend, nDetail * 0.32, snowAmt * 0.70);
+
+          // Derivative-free tangent basis perturbation
+          vec3 upRef = abs(N.z) < 0.92 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+          vec3 T = normalize(cross(upRef, N));
+          vec3 B = normalize(cross(N, T));
+          vec3 pN = normalize(N + (T * nBlend.x + B * nBlend.y) * 0.42);
+
+          // Sample offline baked ridge self-shadow & valley AO
+          vec2 shadowAo = texture2D(uShadowMap, vShadowUv).rg;
+          float bakedShadow = max(shadowAo.r, 0.42);
+          float bakedAo = max(shadowAo.g, 0.60);
+
+          // Sun + hemisphere alpine ambient (linear working space)
+          vec3 L = normalize(uSunDir);
+          float ndl = max(dot(pN, L), 0.0);
+          vec3 skyAmb = mix(vec3(0.28, 0.40, 0.62), vec3(0.76, 0.40, 0.18), uGolden * 0.55);
+          vec3 gndAmb = vec3(0.14, 0.11, 0.08);
+          vec3 amb = mix(gndAmb, skyAmb, N.y * 0.5 + 0.5) * uAmbPower * bakedAo * 1.35;
+          vec3 direct = uSunColor * ndl * uSunPower * mix(0.40, 1.0, bakedShadow) * 1.25;
+
+          // Subtle crisp ice-crystal specular glint on snow / wet granite (safe pow!)
+          vec3 V = normalize(uCamPos - vWorldPos);
+          vec3 H = normalize(L + V);
+          float specPow = mix(18.0, 44.0, snowAmt);
+          float spec = pow(max(dot(pN, H), 0.0001), specPow) * mix(0.05, 0.28, snowAmt) * bakedShadow;
+
+          vec3 col = albedo * (amb + direct) + uSunColor * spec * uSunPower;
+
+          // First-person headlamp illumination directly in custom terrain shader
+          if (uHeadlampPower > 0.01) {
+            vec3 toFrag = vWorldPos - uHeadlampPos;
+            float hDist = length(toFrag);
+            if (hDist < 54.0) {
+              vec3 hDir = toFrag / max(hDist, 0.001);
+              float cone = smoothstep(0.68, 0.94, dot(hDir, normalize(uHeadlampDir)));
+              float atten = 1.0 / (1.0 + hDist * hDist * 0.018);
+              float hndl = max(dot(pN, -hDir), 0.0);
+              col += albedo * vec3(1.0, 0.90, 0.70) * cone * atten * (0.45 + 0.55 * hndl) * uHeadlampPower * 2.4;
+            }
+          }
+
+          // Height valley fog + exponential distance atmospheric haze
+          float camDist = max(length(uCamPos - vWorldPos), 0.001);
+          float distFog = 1.0 - exp(-pow(camDist * uFogDensity, 1.25));
+          float valleyFog = smoothstep(14.0, -8.0, vWorldPos.y) * smoothstep(22.0, 115.0, camDist) * 0.72;
+          float totalFog = clamp(max(distFog, valleyFog), 0.0, 1.0);
+          col = mix(col, uFogColor, totalFog);
+
+          vec3 x = max(col * 1.08, vec3(0.0001));
+          vec3 mapped = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0001, 1.0);
+          gl_FragColor = vec4(pow(mapped, vec3(1.0 / 2.2)), 1.0);
+        }
+      `,
+    })
+    const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat)
+    scene.add(terrainMesh)
+    geos.push(terrainGeo)
+    mats.push(terrainMat)
+
+    // ---------------------------------------------------------------------
+    // 3. Flowing Qinling Valley Cloud Sea (2 translucent drifting strata)
+    // ---------------------------------------------------------------------
+    const cloudGeo = new THREE.PlaneGeometry(780, 780, 1, 1)
+    cloudGeo.rotateX(-Math.PI / 2)
+    geos.push(cloudGeo)
+
+    const makeCloudLayer = (yLevel: number, speed: number, opacity: number, scale: number) => {
+      const uniforms = {
+        uTime: { value: 0.0 },
+        uSpeed: { value: speed },
+        uOpacity: { value: opacity },
+        uScale: { value: scale },
+        uColorLit: { value: new THREE.Color(0xeef3f8) },
+        uColorShade: { value: new THREE.Color(0x6d7d92) },
+      }
+      const mat = new THREE.ShaderMaterial({
+        uniforms,
+        transparent: true,
+        depthWrite: false,
+        fog: false,
+        vertexShader: `
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform float uSpeed;
+          uniform float uOpacity;
+          uniform float uScale;
+          uniform vec3 uColorLit;
+          uniform vec3 uColorShade;
+          varying vec3 vWorldPos;
+
+          float wave(vec2 p) {
+            return sin(p.x * 1.3 + sin(p.y * 0.9)) * 0.5 +
+                   cos(p.y * 1.7 - sin(p.x * 1.1)) * 0.32 +
+                   sin((p.x + p.y) * 2.4) * 0.18;
+          }
+
+          void main() {
+            vec2 p = vWorldPos.xz * uScale + vec2(uTime * uSpeed, uTime * uSpeed * 0.42);
+            float n = wave(p) * 0.55 + wave(p * 2.1 + vec2(3.1, -1.7)) * 0.32 + wave(p * 4.3) * 0.13;
+            float density = smoothstep(-0.35, 0.55, n);
+            float distEdge = smoothstep(380.0, 120.0, length(vWorldPos.xz - vec2(0.0, -200.0)));
+            vec3 col = mix(uColorShade, uColorLit, smoothstep(-0.2, 0.65, n));
+            float a = density * distEdge * uOpacity;
+            if (a < 0.01) discard;
+            gl_FragColor = vec4(col, a);
+          }
+        `,
+      })
+      const mesh = new THREE.Mesh(cloudGeo, mat)
+      mesh.position.set(0, yLevel, -200)
+      scene.add(mesh)
+      mats.push(mat)
+      return uniforms
+    }
+    const cloudLow = makeCloudLayer(-14.5, 0.045, 0.72, 0.018)
+    const cloudHigh = makeCloudLayer(-6.2, 0.072, 0.38, 0.025)
+
+    // ---------------------------------------------------------------------
+    // 4. Dayehai Deep-Blue Alpine Cirque Lake (大爷海冰斗湖)
+    // ---------------------------------------------------------------------
+    const lakeGeo = new THREE.CircleGeometry(DAYEHAI_SPEC.radius + 2.2, 36)
+    lakeGeo.rotateX(-Math.PI / 2)
+    const lakeUniforms = {
+      uTime: { value: 0.0 },
+      uSunDir: { value: new THREE.Vector3(-0.6, 0.55, -0.58) },
+      uSunColor: { value: new THREE.Color(0xfff1dc) },
+      uSkyColor: { value: new THREE.Color(0x6b95c4) },
+      uSnowCover: { value: 0.2 },
+      uDayFactor: { value: 1.0 },
+    }
+    const lakeMat = new THREE.ShaderMaterial({
+      uniforms: lakeUniforms,
+      vertexShader: `
+        varying vec3 vWorldPos;
+        varying vec2 vLocal;
+        void main() {
+          vLocal = position.xz;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform vec3 uSkyColor;
+        uniform float uSnowCover;
+        uniform float uDayFactor;
+        varying vec3 vWorldPos;
+        varying vec2 vLocal;
+
+        void main() {
+          vec2 p = vLocal;
+          float rNorm = length(p) / ${(DAYEHAI_SPEC.radius + 2.2).toFixed(2)};
+          float w1 = sin(p.x * 1.4 + uTime * 1.8) * cos(p.y * 1.1 - uTime * 1.3);
+          float w2 = cos(p.x * 2.6 - p.y * 2.1 + uTime * 2.4);
+          vec3 N = normalize(vec3((w1 + w2 * 0.5) * 0.06, 1.0, (w2 - w1 * 0.4) * 0.06));
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 3.0);
+
+          vec3 deepCol = mix(vec3(0.02, 0.08, 0.16), vec3(0.04, 0.20, 0.36), uDayFactor);
+          vec3 col = mix(deepCol, uSkyColor * 0.85, clamp(fresnel * 0.85 + 0.12, 0.0, 0.92));
+
+          vec3 H = normalize(normalize(uSunDir) + V);
+          float glint = pow(max(dot(N, H), 0.0001), 72.0) * uDayFactor * 1.8;
+          col += uSunColor * glint;
+
+          // Thin icy frost collar around cirque shoreline
+          float shoreIce = smoothstep(0.76, 0.96, rNorm) * clamp(0.45 + uSnowCover * 0.75, 0.0, 1.0);
+          col = mix(col, vec3(0.68, 0.80, 0.90), shoreIce * 0.72);
+          vec3 x = max(col * 1.08, vec3(0.0001));
+          vec3 mapped = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0001, 1.0);
+          gl_FragColor = vec4(pow(mapped, vec3(1.0 / 2.2)), 1.0);
+        }
+      `,
+    })
+    const lakeMesh = new THREE.Mesh(lakeGeo, lakeMat)
+    lakeMesh.position.set(DAYEHAI_SPEC.center.x, DAYEHAI_SPEC.waterLevelY, DAYEHAI_SPEC.center.z)
+    scene.add(lakeMesh)
+    geos.push(lakeGeo)
+    mats.push(lakeMat)
+
+    // ---------------------------------------------------------------------
+    // 5. Wind-driven slanted snow / sleet particle system (1 Draw Call)
+    // ---------------------------------------------------------------------
+    const snowGeo = new THREE.PlaneGeometry(0.055, 0.42)
+    const snowMat = new THREE.MeshBasicMaterial({
+      color: 0xeef5fc,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      fog: false,
+    })
+    const snowInst = new THREE.InstancedMesh(snowGeo, snowMat, SNOW_PARTICLE_COUNT)
+    snowInst.frustumCulled = false
+    scene.add(snowInst)
+    geos.push(snowGeo)
+    mats.push(snowMat)
+    insts.push(snowInst)
+
+    const snowRng = makeRng(202612)
+    const snowSeeds: SnowSeed[] = []
+    for (let i = 0; i < SNOW_PARTICLE_COUNT; i++) {
+      snowSeeds.push({
+        ox: (snowRng() - 0.5) * 32,
+        oy: (snowRng() - 0.5) * 18,
+        oz: (snowRng() - 0.5) * 32,
+        speed: 4.5 + snowRng() * 5.2,
+        phase: snowRng() * Math.PI * 2,
+        len: 0.55 + snowRng() * 1.15,
+      })
+    }
+
+    // ---------------------------------------------------------------------
+    // 6. First-person 3D equipment rig attached to camera (equipRig)
+    // ---------------------------------------------------------------------
+    const equipRig = new THREE.Group()
+    camera.add(equipRig)
+
+    const addPart = (
+      parent: GroupLike,
+      g: MeshGeo,
+      m: InstanceType<ThreeNS['Material']>,
+      px = 0,
+      py = 0,
+      pz = 0,
+      rx = 0,
+      ry = 0,
+      rz = 0,
+    ) => {
+      const mesh = new THREE.Mesh(g, m)
+      mesh.position.set(px, py, pz)
+      mesh.rotation.set(rx, ry, rz)
+      parent.add(mesh)
+      geos.push(g)
+      mats.push(m)
+      return mesh
+    }
+
+    // Sleek ultralight carbon-fiber trekking poles subtly framing bottom corners in 375x812 portrait
+    const polesGroup = new THREE.Group()
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x353b44, roughness: 0.38, metalness: 0.76 })
+    const gripMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.65, metalness: 0.08 })
+    const poleShaftL = new THREE.CylinderGeometry(0.0046, 0.0034, 0.58, 8)
+    const poleShaftR = new THREE.CylinderGeometry(0.0046, 0.0034, 0.58, 8)
+    const poleGripL = new THREE.CylinderGeometry(0.0086, 0.0074, 0.09, 8)
+    const poleGripR = new THREE.CylinderGeometry(0.0086, 0.0074, 0.09, 8)
+    const poleLeft = new THREE.Group()
+    poleLeft.position.set(-0.145, -0.355, -0.62)
+    poleLeft.rotation.set(0.36, 0.24, -0.18)
+    const pMeshSL = new THREE.Mesh(poleShaftL, poleMat); pMeshSL.position.set(0, -0.22, -0.09); pMeshSL.rotation.x = 0.22
+    const pMeshGL = new THREE.Mesh(poleGripL, gripMat); pMeshGL.position.set(0, 0.04, 0.01)
+    poleLeft.add(pMeshSL, pMeshGL)
+    const poleRight = new THREE.Group()
+    poleRight.position.set(0.145, -0.355, -0.62)
+    poleRight.rotation.set(0.36, -0.24, 0.18)
+    const pMeshSR = new THREE.Mesh(poleShaftR, poleMat); pMeshSR.position.set(0, -0.22, -0.09); pMeshSR.rotation.x = 0.22
+    const pMeshGR = new THREE.Mesh(poleGripR, gripMat); pMeshGR.position.set(0, 0.04, 0.01)
+    poleRight.add(pMeshSR, pMeshGR)
+    polesGroup.add(poleLeft, poleRight)
+    equipRig.add(polesGroup)
+    geos.push(poleShaftL, poleShaftR, poleGripL, poleGripR)
+    mats.push(poleMat, gripMat)
+
+    // GPS handheld tracker
+    const gpsGroup = new THREE.Group()
+    addPart(gpsGroup, new THREE.BoxGeometry(0.11, 0.19, 0.036), new THREE.MeshStandardMaterial({ color: 0xec5b16, roughness: 0.55 }))
+    addPart(gpsGroup, new THREE.BoxGeometry(0.088, 0.10, 0.008), new THREE.MeshStandardMaterial({ color: 0x102833, emissive: 0x22d3ee, emissiveIntensity: 0.9, roughness: 0.2 }), 0, 0.02, 0.019)
+    addPart(gpsGroup, new THREE.CylinderGeometry(0.01, 0.012, 0.08, 6), new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.6 }), -0.03, 0.13, 0)
+    equipRig.add(gpsGroup)
+
+    // Silver emergency thermal foil blanket
+    const foilGroup = new THREE.Group()
+    const foilMat = new THREE.MeshStandardMaterial({
+      color: 0xdce6f0,
+      metalness: 0.95,
+      roughness: 0.18,
+      emissive: 0x3a4858,
+      emissiveIntensity: 0.2,
+      side: THREE.DoubleSide,
+    })
+    addPart(foilGroup, new THREE.PlaneGeometry(0.95, 0.55, 6, 3), foilMat, 0, -0.24, -0.45, -0.35, 0, 0)
+    equipRig.add(foilGroup)
+
+    // Alpine titanium canister stove + pulsing blue flame
+    const stoveGroup = new THREE.Group()
+    addPart(stoveGroup, new THREE.CylinderGeometry(0.068, 0.068, 0.095, 10), new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.6, roughness: 0.4 }), 0, -0.11, 0)
+    addPart(stoveGroup, new THREE.CylinderGeometry(0.045, 0.025, 0.05, 8), new THREE.MeshStandardMaterial({ color: 0xb2bcc6, metalness: 0.85, roughness: 0.3 }), 0, -0.04, 0)
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.88 })
+    const flameMesh = addPart(stoveGroup, new THREE.ConeGeometry(0.038, 0.09, 8), flameMat, 0, 0.025, 0)
+    addPart(stoveGroup, new THREE.CylinderGeometry(0.072, 0.066, 0.075, 10), new THREE.MeshStandardMaterial({ color: 0x5c646d, metalness: 0.78, roughness: 0.35 }), 0, 0.085, 0)
+    equipRig.add(stoveGroup)
+
+    // Tent pitch flash rig
+    const tentRigGroup = new THREE.Group()
+    addPart(tentRigGroup, new THREE.PlaneGeometry(0.92, 0.44), new THREE.MeshStandardMaterial({ color: 0xf06e14, roughness: 0.48, side: THREE.DoubleSide }), 0, -0.18, -0.52, -0.4, 0, 0)
+    addPart(tentRigGroup, new THREE.CylinderGeometry(0.012, 0.012, 0.96, 6), new THREE.MeshStandardMaterial({ color: 0x1b2026, metalness: 0.85, roughness: 0.32 }), 0, -0.12, -0.49, 0, 0, 1.32)
+    equipRig.add(tentRigGroup)
+
+    // Stainless thermos flask
+    const thermosGroup = new THREE.Group()
+    addPart(thermosGroup, new THREE.CylinderGeometry(0.048, 0.046, 0.24, 10), new THREE.MeshStandardMaterial({ color: 0xbcc5cf, metalness: 0.86, roughness: 0.26 }))
+    addPart(thermosGroup, new THREE.CylinderGeometry(0.050, 0.050, 0.055, 10), new THREE.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.65 }), 0, 0.135, 0)
+    equipRig.add(thermosGroup)
+
+    // High-energy freeze-dried ration pack
+    const rationGroup = new THREE.Group()
+    addPart(rationGroup, new THREE.BoxGeometry(0.14, 0.19, 0.04), new THREE.MeshStandardMaterial({ color: 0x927c44, roughness: 0.62 }))
+    addPart(rationGroup, new THREE.BoxGeometry(0.142, 0.055, 0.042), new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.52 }), 0, 0.05, 0)
+    equipRig.add(rationGroup)
+
+    // Portable water filter cylinder
+    const filterGroup = new THREE.Group()
+    addPart(filterGroup, new THREE.CylinderGeometry(0.026, 0.026, 0.18, 8), new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.45 }))
+    addPart(filterGroup, new THREE.CylinderGeometry(0.012, 0.012, 0.06, 6), new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.5 }), 0, 0.12, 0)
+    equipRig.add(filterGroup)
+
+    const hideTempProps = () => {
+      gpsGroup.visible = false
+      foilGroup.visible = false
+      stoveGroup.visible = false
+      tentRigGroup.visible = false
+      thermosGroup.visible = false
+      rationGroup.visible = false
+      filterGroup.visible = false
+    }
+    hideTempProps()
+
+    // Dynamic player-pitched temporary storm tent slot (populated once GLB loads)
+    let playerTentGroup: GroupLike | null = null
+    let lastTentKey = ''
+
+    // ---------------------------------------------------------------------
+    // 7. Async CORS-safe asset loading (data: URI textures + Uncompressed GLBs)
+    // Fetch raw image bytes via api.request -> base64 data: URI -> canvas.createImage().onload
+    // so WebGL2 texSubImage2D never hits cross-origin SecurityError or premature TMA upload.
+    // ---------------------------------------------------------------------
+    const B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+    const arrayBufferToBase64 = (buf: ArrayBuffer): string => {
+      const bytes = new Uint8Array(buf)
+      const len = bytes.length
+      let out = ''
+      for (let i = 0; i < len; i += 3) {
+        const a = bytes[i]
+        const b = i + 1 < len ? bytes[i + 1] : 0
+        const c = i + 2 < len ? bytes[i + 2] : 0
+        const trip = (a << 16) | (b << 8) | c
+        out += B64_CHARS[(trip >> 18) & 63]
+        out += B64_CHARS[(trip >> 12) & 63]
+        out += i + 1 < len ? B64_CHARS[(trip >> 6) & 63] : '='
+        out += i + 2 < len ? B64_CHARS[trip & 63] : '='
+      }
+      return out
+    }
+    const sniffImageMime = (buf: ArrayBuffer): string => {
+      const bytes = new Uint8Array(buf)
+      if (bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50) return 'image/png'
+      if (
+        bytes.length >= 12 &&
+        bytes[0] === 0x52 &&
+        bytes[1] === 0x49 &&
+        bytes[8] === 0x57 &&
+        bytes[9] === 0x45
+      ) {
+        return 'image/webp'
+      }
+      return 'image/jpeg'
+    }
+    const applyTexConfig = (
+      t: InstanceType<ThreeNS['Texture']>,
+      isColor: boolean,
+      repeatWrap: boolean,
+    ) => {
+      if (repeatWrap) {
+        t.wrapS = THREE.RepeatWrapping
+        t.wrapT = THREE.RepeatWrapping
+      } else {
+        t.wrapS = THREE.RepeatWrapping
+        t.wrapT = THREE.ClampToEdgeWrapping
+      }
+      // Disable mipmaps across Canvas V2 WebGL so non-POT/async textures never sample black
+      t.generateMipmaps = false
+      t.minFilter = THREE.LinearFilter
+      t.magFilter = THREE.LinearFilter
+      t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace
+      t.needsUpdate = true
+    }
+
+    type RequestLike = (opts: {
+      url: string
+      responseType: 'arraybuffer'
+      success: (res: { statusCode?: number; data?: ArrayBuffer }) => void
+      fail: (err: unknown) => void
+    }) => void
+    type ImageLike = {
+      crossOrigin?: string
+      width: number
+      height: number
+      onload: (() => void) | null
+      onerror: ((err: unknown) => void) | null
+      src: string
+    }
+    const runtimeReq = (api as unknown as { request?: RequestLike }).request
+    const createCanvasImg = (canvas as unknown as { createImage?: () => ImageLike }).createImage
+    const texLoader = new THREE.TextureLoader()
+    texLoader.setCrossOrigin('anonymous')
+
+    const loadTex = (
+      url: string | undefined,
+      isColor: boolean,
+      repeatWrap: boolean,
+      onReady: (t: InstanceType<ThreeNS['Texture']>) => void,
+    ) => {
+      if (!url) return
+      const commitFromDataUri = (dataUri: string) => {
+        if (disposed || typeof createCanvasImg !== 'function') return
+        const img = createCanvasImg.call(canvas)
+        img.onload = () => {
+          if (disposed || !(img.width > 0 && img.height > 0)) return
+          const t = new THREE.Texture(img as unknown as HTMLImageElement)
+          applyTexConfig(t, isColor, repeatWrap)
+          texs.push(t)
+          onReady(t)
+        }
+        img.onerror = (err) => console.warn('[aotai-three] tex decode failed:', url, err)
+        img.src = dataUri
+      }
+
+      if (typeof runtimeReq === 'function' && typeof createCanvasImg === 'function') {
+        runtimeReq.call(api, {
+          url,
+          responseType: 'arraybuffer',
+          success: (res) => {
+            if (disposed) return
+            if (res.statusCode && res.statusCode >= 400) {
+              console.warn('[aotai-three] tex HTTP error:', res.statusCode, url)
+              return
+            }
+            if (!(res.data instanceof ArrayBuffer) || res.data.byteLength < 16) {
+              console.warn('[aotai-three] tex empty buffer:', url)
+              return
+            }
+            const mime = sniffImageMime(res.data)
+            const dataUri = `data:${mime};base64,${arrayBufferToBase64(res.data)}`
+            commitFromDataUri(dataUri)
+          },
+          fail: (err) => console.warn('[aotai-three] tex request failed:', url, err),
+        })
+        return
+      }
+
+      texLoader.load(
+        url,
+        (t) => {
+          if (disposed) {
+            t.dispose()
+            return
+          }
+          applyTexConfig(t, isColor, repeatWrap)
+          texs.push(t)
+          onReady(t)
+        },
+        undefined,
+        (err) => console.warn('[aotai-three] tex load failed:', url, err),
+      )
+    }
+
+    loadTex(AOTAI_ASSETS.skyClear, true, false, (t) => { skyUniforms.uClearMap.value = t })
+    loadTex(AOTAI_ASSETS.skyStorm, true, false, (t) => { skyUniforms.uStormMap.value = t })
+    loadTex(AOTAI_ASSETS.texMeadowDiff, true, true, (t) => { terrainUniforms.uMeadowDiff.value = t })
+    loadTex(AOTAI_ASSETS.texGraniteDiff, true, true, (t) => { terrainUniforms.uGraniteDiff.value = t })
+    loadTex(AOTAI_ASSETS.texGraniteNorm, false, true, (t) => { terrainUniforms.uGraniteNorm.value = t })
+    loadTex(AOTAI_ASSETS.texCliffDiff, true, true, (t) => { terrainUniforms.uCliffDiff.value = t })
+    loadTex(AOTAI_ASSETS.texCliffNorm, false, true, (t) => { terrainUniforms.uCliffNorm.value = t })
+    loadTex(AOTAI_ASSETS.texSnowDiff, true, true, (t) => { terrainUniforms.uSnowDiff.value = t })
+
+    const gltfLoader = new THREE.GLTFLoader()
+    const dummy = new THREE.Object3D()
+
+    const scatterInstanced = (
+      prims: PrimitiveProto[],
+      placements: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; ry: number; rx?: number; rz?: number }>,
+    ) => {
+      if (placements.length === 0 || prims.length === 0) return
+      for (const p of prims) {
+        const inst = new THREE.InstancedMesh(p.geometry, p.material, placements.length)
+        for (let i = 0; i < placements.length; i++) {
+          const pl = placements[i]
+          dummy.position.set(pl.x, pl.y, pl.z)
+          dummy.rotation.set(pl.rx ?? 0, pl.ry, pl.rz ?? 0)
+          dummy.scale.set(pl.sx, pl.sy, pl.sz)
+          dummy.updateMatrix()
+          inst.setMatrixAt(i, dummy.matrix)
+        }
+        inst.instanceMatrix.needsUpdate = true
+        inst.frustumCulled = false
+        scene.add(inst)
+        insts.push(inst)
+        geos.push(p.geometry)
+        mats.push(p.material)
+      }
+    }
+
+    const loadGlbPack = async (url: string | undefined, onLoaded: (sceneRoot: InstanceType<ThreeNS['Group']>) => void) => {
+      if (!url) return
+      try {
+        const gltf = await gltfLoader.loadAsync(url)
+        if (!disposed) {
+          onLoaded(gltf.scene)
+        }
+        // Always release uncloned source GLTF buffers (cloned prototypes remain tracked in geos/mats)
+        disposeObjectTree(gltf.scene)
+      } catch (err) {
+        console.warn('[aotai-three] GLB load failed:', url, err)
+      }
+    }
+
+    // 7a. Rocks (~660 instanced boulders & scree across 九重石海 / 万仙阵 / ridge flanks)
+    void loadGlbPack(AOTAI_ASSETS.glbRocks, (root) => {
+      const rockA = collectNamedPrimitives(root, 'Rock_Granite_A')
+      const rockB = collectNamedPrimitives(root, 'Rock_Granite_B')
+      const gneiss = collectNamedPrimitives(root, 'Rock_Gneiss_Slab')
+      const scree = collectNamedPrimitives(root, 'Rock_Scree_Cluster')
+
+      const rng = makeRng(4411)
+      const listA: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; ry: number; rx?: number; rz?: number }> = []
+      const listB: typeof listA = []
+      const listG: typeof listA = []
+      const listS: typeof listA = []
+
+      const tryRock = (target: typeof listA, zMin: number, zMax: number, xSpreadMin: number, xSpreadMax: number, scaleMin: number, scaleMax: number, sink: number) => {
+        for (let tries = 0; tries < 5; tries++) {
+          const z = lerpNum(zMin, zMax, rng())
+          const cx = sampleRidgeCenterX(z)
+          const side = rng() < 0.5 ? -1 : 1
+          const x = cx + side * lerpNum(xSpreadMin, xSpreadMax, rng())
+          const pd = samplePathDist(x, z)
+          if (pd < 2.2 || isNearExcludedArea(x, z)) continue
+          const y = sampleTerrainHeight(x, z)
+          const s = lerpNum(scaleMin, scaleMax, rng())
+          target.push({
+            x,
+            y: y - s * sink,
+            z,
+            sx: s * lerpNum(0.85, 1.25, rng()),
+            sy: s * lerpNum(0.75, 1.2, rng()),
+            sz: s * lerpNum(0.85, 1.25, rng()),
+            ry: rng() * Math.PI * 2,
+            rx: (rng() - 0.5) * 0.22,
+            rz: (rng() - 0.5) * 0.22,
+          })
+          return
+        }
+      }
+
+      // General corridor flanks & cliffs
+      for (let i = 0; i < 90; i++) tryRock(listA, -415, 12, 3.2, 52, 0.7, 2.1, 0.28)
+      for (let i = 0; i < 85; i++) tryRock(listB, -415, 12, 3.0, 48, 0.65, 1.9, 0.22)
+      for (let i = 0; i < 105; i++) tryRock(listG, -415, -45, 3.8, 56, 0.8, 2.5, 0.34)
+      for (let i = 0; i < 90; i++) tryRock(listS, -415, 10, 2.4, 38, 0.65, 1.5, 0.16)
+
+      // Dense iconic Nine-Tier Stone Sea (九重石海) & 万仙阵 boulders!
+      for (let i = 0; i < 75; i++) tryRock(listA, -398, -276, 2.4, 42, 0.75, 2.35, 0.26)
+      for (let i = 0; i < 75; i++) tryRock(listB, -398, -276, 2.4, 38, 0.75, 2.1, 0.22)
+      for (let i = 0; i < 45; i++) tryRock(listG, -398, -276, 4.0, 44, 0.9, 2.6, 0.32)
+      for (let i = 0; i < 85; i++) tryRock(listS, -398, -276, 2.2, 34, 0.7, 1.65, 0.14)
+
+      // Block marker boulder pile at the misty dead-end branch
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2 + 0.3
+        const bx = DEAD_END_MIST_POS.x + Math.cos(ang) * 2.1
+        const bz = DEAD_END_MIST_POS.z + Math.sin(ang) * 2.1
+        listA.push({ x: bx, y: sampleTerrainHeight(bx, bz) - 0.35, z: bz, sx: 1.4, sy: 1.35, sz: 1.3, ry: ang })
+      }
+
+      scatterInstanced(rockA, listA)
+      scatterInstanced(rockB, listB)
+      scatterInstanced(gneiss, listG)
+      scatterInstanced(scree, listS)
+    })
+
+    // 7b. Foliage & Cairns (~140 Taibai larches, ~120 shrubs, 37 trail cairns)
+    void loadGlbPack(AOTAI_ASSETS.glbFoliage, (root) => {
+      const larchGold = collectNamedPrimitives(root, 'Larch_Golden_A')
+      const larchFrost = collectNamedPrimitives(root, 'Larch_Frost_B')
+      const shrub = collectNamedPrimitives(root, 'Alpine_Shrub')
+      const cairn = collectNamedPrimitives(root, 'Cairn_Marker')
+
+      const rng = makeRng(7731)
+      const goldList: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; ry: number }> = []
+      const frostList: typeof goldList = []
+      const shrubList: typeof goldList = []
+
+      const tryTree = (target: typeof goldList, zMin: number, zMax: number, minX: number, maxX: number, sMin: number, sMax: number) => {
+        for (let tries = 0; tries < 6; tries++) {
+          const z = lerpNum(zMin, zMax, rng())
+          const cx = sampleRidgeCenterX(z)
+          const side = rng() < 0.5 ? -1 : 1
+          const x = cx + side * lerpNum(minX, maxX, rng())
+          // Keep starting Bonsai Garden overlook open so golden canopies frame the ridge instead of blocking eye level
+          if (z > -18 && Math.hypot(x, z) < 13.5) continue
+          if (samplePathDist(x, z) < (z > -24 ? 7.8 : 4.2) || isNearExcludedArea(x, z, 1.5)) continue
+          const n = sampleTerrainNormal(x, z)
+          if (n.y < 0.70) continue
+          const s = lerpNum(sMin, sMax, rng())
+          target.push({ x, y: sampleTerrainHeight(x, z) - 0.18, z, sx: s, sy: s * lerpNum(0.88, 1.18, rng()), sz: s, ry: rng() * Math.PI * 2 })
+          return
+        }
+      }
+
+      // Bonsai Garden golden Taibai larch forest (z: -62..14, framed wide around trailhead)
+      for (let i = 0; i < 62; i++) tryTree(goldList, -62, 14, 8.2, 46, 0.82, 1.32)
+      // Shuowozi sheltered forest basin (z: -272..-228)
+      for (let i = 0; i < 28; i++) tryTree(goldList, -272, -228, 4.8, 38, 0.82, 1.28)
+      // Timberline transition frosted krummholz larches
+      for (let i = 0; i < 32; i++) tryTree(frostList, -80, -44, 4.5, 42, 0.72, 1.14)
+      for (let i = 0; i < 22; i++) tryTree(frostList, -278, -224, 6.0, 44, 0.70, 1.08)
+
+      // Alpine shrubs along meadows & lower ridges
+      for (let i = 0; i < 120; i++) {
+        const z = i < 70 ? lerpNum(-168, 14, rng()) : lerpNum(-280, -220, rng())
+        const cx = sampleRidgeCenterX(z)
+        const side = rng() < 0.5 ? -1 : 1
+        const x = cx + side * lerpNum(2.5, 30, rng())
+        if (samplePathDist(x, z) < 2.2 || isNearExcludedArea(x, z)) continue
+        const s = lerpNum(0.75, 1.35, rng())
+        shrubList.push({ x, y: sampleTerrainHeight(x, z) - 0.06, z, sx: s, sy: s * 0.92, sz: s, ry: rng() * Math.PI * 2 })
+      }
+
+      // Exact trail cairn markers along Ao-Tai spine & Baiyun exit
+      const cairnList = AOTAI_CAIRNS.map((c, idx) => ({
+        x: c.x,
+        y: c.y - 0.05,
+        z: c.z,
+        sx: c.isWarning ? 1.18 : 1.0,
+        sy: c.isWarning ? 1.24 : 1.0,
+        sz: c.isWarning ? 1.18 : 1.0,
+        ry: idx * 1.7 + (c.side > 0 ? 0.3 : 2.6),
+      }))
+
+      scatterInstanced(larchGold, goldList)
+      scatterInstanced(larchFrost, frostList)
+      scatterInstanced(shrub, shrubList)
+      scatterInstanced(cairn, cairnList)
+    })
+
+    // 7c. Hero Landmarks & Permanent/Dynamic Expedition Storm Tents
+    void loadGlbPack(AOTAI_ASSETS.glbLandmarks, (root) => {
+      const navPrims = collectNamedPrimitives(root, 'Landmark_NavTower')
+      const yaowangPrims = collectNamedPrimitives(root, 'Landmark_YaowangRuins')
+      const baxianPrims = collectNamedPrimitives(root, 'Landmark_BaxianTemple')
+      const tentPrims = collectNamedPrimitives(root, 'Prop_StormTent')
+
+      if (navPrims.length) {
+        const g = cloneLandmarkGroup(THREE, navPrims)
+        g.position.set(NAV_TOWER_POS.x, sampleTerrainHeight(NAV_TOWER_POS.x, NAV_TOWER_POS.z) - 0.25, NAV_TOWER_POS.z)
+        g.rotation.y = 0.22
+        scene.add(g)
+      }
+      if (yaowangPrims.length) {
+        const g = cloneLandmarkGroup(THREE, yaowangPrims)
+        g.position.set(YAOWANG_POS.x, sampleTerrainHeight(YAOWANG_POS.x, YAOWANG_POS.z) - 0.22, YAOWANG_POS.z)
+        g.rotation.y = Math.PI + 0.15
+        scene.add(g)
+      }
+      if (baxianPrims.length) {
+        const g = cloneLandmarkGroup(THREE, baxianPrims)
+        g.position.set(BAXIAN_TEMPLE_POS.x, sampleTerrainHeight(BAXIAN_TEMPLE_POS.x, BAXIAN_TEMPLE_POS.z) - 0.24, BAXIAN_TEMPLE_POS.z)
+        g.rotation.y = Math.PI - 0.28
+        scene.add(g)
+      }
+      if (tentPrims.length) {
+        // Permanent basecamp expedition tent nestled at Shuowozi windbreak basin
+        const baseTent = cloneLandmarkGroup(THREE, tentPrims)
+        const tx = SHUOWOZI_CAMP_POS.x - 2.6
+        const tz = SHUOWOZI_CAMP_POS.z + 2.2
+        baseTent.position.set(tx, sampleTerrainHeight(tx, tz) - 0.04, tz)
+        baseTent.rotation.y = 0.55
+        scene.add(baseTent)
+
+        // Player-pitched temporary camp tent driven live by TrekState.tentPitched & tentPos
+        playerTentGroup = cloneLandmarkGroup(THREE, tentPrims)
+        playerTentGroup.visible = false
+        scene.add(playerTentGroup)
+        for (const p of tentPrims) {
+          geos.push(p.geometry)
+          mats.push(p.material)
+        }
+      }
+      for (const list of [navPrims, yaowangPrims, baxianPrims]) {
+        for (const p of list) {
+          geos.push(p.geometry)
+          mats.push(p.material)
+        }
+      }
+    })
+
+    // ---------------------------------------------------------------------
+    // 8. Main Animation Loop
+    // ---------------------------------------------------------------------
+    let lastMs = 0
+    let elapsedSec = 0
+
+    renderer.setAnimationLoop((nowMs) => {
+      if (disposed) return
+      const dtSec = lastMs > 0 ? clampNum((nowMs - lastMs) / 1000, 0.001, 0.05) : 0.016
+      lastMs = nowMs
+
+      const phase = options.getPhase()
+      const paused = options.getPaused()
+      if (!paused) {
+        elapsedSec += dtSec
+      }
+      if (phase === 'trekking' && !paused) {
+        options.onTick(dtSec, nowMs)
+      }
+
+      const state = options.getState()
+      const pal = evaluateSkyPalette(state.hourOfDay, state.weather, state.fogDensity)
+
+      // Update atmosphere & fog (convert sRGB palette values into Three.js linear working space)
+      const fogDensityWorld = lerpNum(0.0032, 0.021, clampNum(pal.stormAmt * 0.85 + state.fogDensity * 0.35, 0, 1))
+      fog.color.setRGB(pal.fogColor[0], pal.fogColor[1], pal.fogColor[2], THREE.SRGBColorSpace)
+      fog.density = fogDensityWorld
+      if (scene.background && 'copy' in scene.background) {
+        (scene.background as InstanceType<ThreeNS['Color']>).copy(fog.color)
+      }
+
+      skyUniforms.uStormMix.value = pal.stormAmt
+      skyUniforms.uGolden.value = pal.goldenAmt
+      skyUniforms.uDayFactor.value = pal.dayFactor
+      skyUniforms.uNightFactor.value = pal.nightFactor
+      skyUniforms.uTime.value = elapsedSec
+      skyUniforms.uFogColor.value.copy(fog.color)
+      skyUniforms.uSunDir.value.set(pal.sunDir.x, pal.sunDir.y, pal.sunDir.z)
+      skyUniforms.uDrift.value = elapsedSec * lerpNum(0.0018, 0.011, pal.stormAmt)
+
+      sunLight.color.setRGB(pal.sunColor[0], pal.sunColor[1], pal.sunColor[2], THREE.SRGBColorSpace)
+      sunLight.intensity = pal.sunPower * 1.55
+      sunLight.position.set(pal.sunDir.x * 160, pal.sunDir.y * 160, pal.sunDir.z * 160 - 200)
+      hemiLight.intensity = pal.ambPower * 1.65
+      hemiLight.color.setRGB(
+        lerpNum(0.32, 0.84, pal.dayFactor),
+        lerpNum(0.40, 0.90, pal.dayFactor),
+        lerpNum(0.58, 0.99, pal.dayFactor),
+        THREE.SRGBColorSpace,
+      )
+      hemiLight.groundColor.setRGB(
+        lerpNum(0.20, 0.62, pal.dayFactor),
+        lerpNum(0.18, 0.56, pal.dayFactor),
+        lerpNum(0.16, 0.46, pal.dayFactor),
+        THREE.SRGBColorSpace,
+      )
+      rimLight.intensity = lerpNum(0.25, 0.92, pal.dayFactor)
+
+      // Terrain shader sync
+      terrainUniforms.uSunDir.value.set(pal.sunDir.x, pal.sunDir.y, pal.sunDir.z)
+      terrainUniforms.uSunColor.value.copy(sunLight.color)
+      terrainUniforms.uSunPower.value = pal.sunPower
+      terrainUniforms.uAmbPower.value = pal.ambPower
+      terrainUniforms.uFogColor.value.copy(fog.color)
+      terrainUniforms.uFogDensity.value = fogDensityWorld
+      terrainUniforms.uSnowCover.value = clampNum(state.snowCover, 0, 1)
+      terrainUniforms.uGolden.value = pal.goldenAmt
+
+      // Cloud sea sunlit rim tinting
+      const cLitR = lerpNum(0.28, 0.94, pal.dayFactor)
+      const cLitG = lerpNum(0.34, 0.95, pal.dayFactor)
+      const cLitB = lerpNum(0.46, 0.98, pal.dayFactor)
+      const cShR = lerpNum(0.10, 0.48, pal.dayFactor)
+      const cShG = lerpNum(0.13, 0.55, pal.dayFactor)
+      const cShB = lerpNum(0.22, 0.66, pal.dayFactor)
+      for (const cu of [cloudLow, cloudHigh]) {
+        cu.uTime.value = elapsedSec
+        cu.uColorLit.value.setRGB(
+          lerpNum(cLitR, 1.0, pal.goldenAmt * 0.65),
+          lerpNum(cLitG, 0.72, pal.goldenAmt * 0.50),
+          lerpNum(cLitB, 0.48, pal.goldenAmt * 0.45),
+        )
+        cu.uColorShade.value.setRGB(cShR, cShG, cShB)
+      }
+
+      // Lake shader sync
+      lakeUniforms.uTime.value = elapsedSec
+      lakeUniforms.uSunDir.value.set(pal.sunDir.x, pal.sunDir.y, pal.sunDir.z)
+      lakeUniforms.uSunColor.value.copy(sunLight.color)
+      lakeUniforms.uSkyColor.value.copy(fog.color)
+      lakeUniforms.uSnowCover.value = clampNum(state.snowCover, 0, 1)
+      lakeUniforms.uDayFactor.value = pal.dayFactor
+
+      // Sync player temporary camp tent
+      if (playerTentGroup) {
+        if (state.tentPitched && state.tentPos) {
+          const k = `${state.tentPos.x.toFixed(2)},${state.tentPos.z.toFixed(2)},${state.tentYaw.toFixed(2)}`
+          if (k !== lastTentKey) {
+            lastTentKey = k
+            playerTentGroup.position.set(
+              state.tentPos.x,
+              sampleTerrainHeight(state.tentPos.x, state.tentPos.z) - 0.05,
+              state.tentPos.z,
+            )
+            playerTentGroup.rotation.y = state.tentYaw
+          }
+          playerTentGroup.visible = true
+        } else {
+          playerTentGroup.visible = false
+          lastTentKey = ''
+        }
+      }
+
+      // Camera placement (prep/summary cinematic cruise vs first-person trekking)
+      if (phase === 'prep' || phase === 'summary') {
+        const orbit = elapsedSec * 0.14
+        const cx = NAV_TOWER_POS.x + Math.sin(orbit) * 26.0 + 10.0
+        const cz = -58.0 + Math.cos(orbit * 0.72) * 38.0
+        const groundY = sampleTerrainHeight(cx, cz)
+        camera.position.set(cx, Math.max(groundY + 12.0, 38.5 + Math.sin(elapsedSec * 0.22) * 3.8), cz)
+        camera.lookAt(
+          NAV_TOWER_POS.x + Math.sin(elapsedSec * 0.18) * 3.5,
+          NAV_TOWER_POS.y + 4.2,
+          NAV_TOWER_POS.z,
+        )
+        headlamp.intensity = 0
+        terrainUniforms.uHeadlampPower.value = 0
+        equipRig.visible = false
+      } else {
+        // Walking head bob + cold shiver + gale shake
+        const bobAmp = state.isMoving ? 0.055 : 0.012
+        const bobFreq = state.isMoving ? 7.8 : 1.7
+        const bobY = Math.sin(elapsedSec * bobFreq) * bobAmp
+        const bobX = Math.cos(elapsedSec * bobFreq * 0.5) * bobAmp * 0.45
+
+        let shakeX = 0
+        let shakeY = 0
+        const trauma = clampNum(state.cameraShake * 0.65 + (state.nearCliffEdge ? 0.08 : 0), 0, 1)
+        if (trauma > 0.02) {
+          shakeX += Math.sin(elapsedSec * 37.3) * trauma * 0.042
+          shakeY += Math.cos(elapsedSec * 43.1) * trauma * 0.036
+        }
+        if (state.frostOverlay > 0.15) {
+          const shiv = state.frostOverlay * 0.012
+          shakeX += Math.sin(elapsedSec * 59.0) * shiv
+          shakeY += Math.cos(elapsedSec * 71.0) * shiv
+        }
+
+        const eyeY = state.pos.y + EYE_HEIGHT_M + bobY + shakeY
+        camera.position.set(state.pos.x + bobX + shakeX, eyeY, state.pos.z)
+        camera.rotation.order = 'YXZ'
+        camera.rotation.set(state.pitch, state.yaw, state.isMoving ? Math.sin(elapsedSec * 3.9) * 0.011 : 0)
+
+        // First-person headlamp (auto-on at dusk/night or manual toggle)
+        const hlPower = state.headlampOn && state.headlampBattery > 0 ? clampNum(0.4 + pal.nightFactor * 0.95 + pal.stormAmt * 0.45, 0.35, 1.35) : 0
+        headlamp.intensity = hlPower * 18.0
+        const fwdX = -Math.sin(state.yaw) * Math.cos(state.pitch)
+        const fwdY = Math.sin(state.pitch)
+        const fwdZ = -Math.cos(state.yaw) * Math.cos(state.pitch)
+        terrainUniforms.uHeadlampPos.value.copy(camera.position)
+        terrainUniforms.uHeadlampDir.value.set(fwdX, fwdY, fwdZ)
+        terrainUniforms.uHeadlampPower.value = hlPower
+
+        // Animate first-person handheld equipRig
+        equipRig.visible = true
+        hideTempProps()
+        const eq = state.activeEquipAnim
+        let showPoles = true
+        if (eq && eq.kind !== 'poles') {
+          const eMs = Date.now() - eq.startedAtMs
+          const p = clampNum(eMs / Math.max(1, eq.durationMs), 0, 1)
+          const active = eMs >= 0 && eMs <= eq.durationMs
+          if (active) {
+            showPoles = false
+            const swing = Math.sin(p * Math.PI)
+            if (eq.kind === 'gps') {
+              gpsGroup.visible = true
+              gpsGroup.position.set(0.08, -0.26 + swing * 0.14, -0.34)
+              gpsGroup.rotation.set(-0.35 + swing * 0.12, -0.18, 0.08)
+            } else if (eq.kind === 'foil') {
+              foilGroup.visible = true
+              foilGroup.position.set(0, -0.05 + swing * 0.12, 0.04)
+              foilGroup.rotation.set(0, 0, Math.sin(p * Math.PI * 3) * 0.04)
+            } else if (eq.kind === 'stove') {
+              stoveGroup.visible = true
+              stoveGroup.position.set(0, -0.29 + swing * 0.10, -0.44)
+              const fScale = 0.8 + Math.sin(elapsedSec * 28.0) * 0.25
+              flameMesh.scale.set(1, fScale, 1)
+            } else if (eq.kind === 'tent') {
+              tentRigGroup.visible = true
+              tentRigGroup.position.set(0, -0.10 + swing * 0.18, -0.05)
+              tentRigGroup.rotation.z = Math.sin(p * Math.PI * 2) * 0.08
+            } else if (eq.kind === 'thermos') {
+              thermosGroup.visible = true
+              thermosGroup.position.set(0.14, -0.28 + swing * 0.18, -0.32)
+              thermosGroup.rotation.set(0.45 * swing, -0.15, 0.28 * swing)
+            } else if (eq.kind === 'ration') {
+              rationGroup.visible = true
+              rationGroup.position.set(0.06, -0.24 + swing * 0.12, -0.32)
+              rationGroup.rotation.set(-0.2, 0.15, Math.sin(p * Math.PI * 2) * 0.06)
+            } else if (eq.kind === 'filter') {
+              filterGroup.visible = true
+              filterGroup.position.set(0.10, -0.25 + swing * 0.13, -0.32)
+              filterGroup.rotation.set(-0.18, 0, 0.2)
+            } else if (eq.kind === 'headlamp') {
+              showPoles = true
+            }
+          }
+        }
+        polesGroup.visible = showPoles
+        if (showPoles) {
+          const swingP = state.isMoving ? Math.sin(elapsedSec * 3.9) : Math.sin(elapsedSec * 1.4) * 0.06
+          poleLeft.rotation.x = 0.36 + swingP * 0.16
+          poleRight.rotation.x = 0.36 - swingP * 0.16
+          poleLeft.position.y = -0.355 + Math.abs(swingP) * 0.014
+          poleRight.position.y = -0.355 + Math.abs(swingP) * 0.014
+        }
+      }
+
+      // Keep sky dome & terrain camera uniforms locked to viewer
+      skyDome.position.set(camera.position.x, camera.position.y * 0.25, camera.position.z)
+      terrainUniforms.uCamPos.value.copy(camera.position)
+
+      // Update wind-driven slanted snow/sleet particles (clear mornings stay crisp with zero stray dashes)
+      const snowVis =
+        state.weather === 'blizzard'
+          ? 0.86
+          : state.weather === 'fog'
+            ? 0.30
+            : state.snowCover > 0.62
+              ? clampNum((state.snowCover - 0.62) * 0.45, 0, 0.22)
+              : 0.0
+      snowInst.visible = snowVis > 0.01
+      snowMat.opacity = phase === 'prep' ? snowVis * 0.6 : snowVis
+      const windX = lerpNum(1.2, 11.5, clampNum(state.windSpeedMs / 24, 0, 1))
+      for (let i = 0; i < SNOW_PARTICLE_COUNT; i++) {
+        const sp = snowSeeds[i]
+        const px = ((sp.ox + elapsedSec * windX * 0.6 + 16) % 32) - 16
+        const py = 9 - (((elapsedSec * sp.speed + sp.phase * 4) % 18 + 18) % 18)
+        const pz = ((sp.oz + elapsedSec * windX * 0.18 + 16) % 32) - 16
+        dummy.position.set(camera.position.x + px, camera.position.y + py, camera.position.z + pz)
+        dummy.rotation.set(0.18, state.yaw, -0.58 * clampNum(state.windSpeedMs / 18, 0.15, 1.0))
+        dummy.scale.set(state.weather === 'blizzard' ? 1.35 : 0.85, sp.len * (state.weather === 'blizzard' ? 1.45 : 0.72), 1)
+        dummy.updateMatrix()
+        snowInst.setMatrixAt(i, dummy.matrix)
+      }
+      snowInst.instanceMatrix.needsUpdate = true
+
+      renderer.render(scene, camera)
+    })
+
+    return {
+      THREE,
+      setSize(info: CanvasInfo) {
+        if (disposed) return
+        const nextW = Math.max(1, info.width)
+        const nextH = Math.max(1, info.height)
+        THREE.setDisplaySize({
+          width: nextW,
+          height: nextH,
+          left: info.left ?? 0,
+          top: info.top ?? 0,
+        })
+        camera.aspect = nextW / nextH
+        camera.updateProjectionMatrix()
+        renderer.setSize(nextW, nextH, false)
+      },
+      dispose() {
+        if (disposed) return
+        disposed = true
+        renderer.setAnimationLoop(null)
+        for (const inst of insts) inst.dispose()
+        for (const g of geos) g.dispose()
+        for (const m of mats) m.dispose()
+        for (const t of texs) t.dispose()
+        renderer.dispose()
+        THREE.dispose()
+      },
+    }
+  } catch (error) {
+    for (const inst of insts) inst.dispose()
+    for (const g of geos) g.dispose()
+    for (const m of mats) m.dispose()
+    for (const t of texs) t.dispose()
+    THREE.dispose()
+    throw error
+  }
+}
