@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | `midnight-bbq-stall/` | 深夜滋滋烤串摊 | `card_7722727665966664483_ext` |
 | `vintage-popcorn-popper/` | 村口老式爆米花 | `card_7723492847491582756_ext` |
+| `clarksville-cave-dive/` | 深潜克拉克斯洞 | `card_7723587248465824554_ext` |
 
 ## 标准协作工作流
 

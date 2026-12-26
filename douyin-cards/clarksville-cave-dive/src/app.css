@@ -1,0 +1,118 @@
+@import "weapp-tailwindcss";
+@import "@open-dy/vibecoding-sdk-taro/ui/tailwind.css";
+
+page {
+  background-color: #071317;
+  color: #f2fbfc;
+}
+
+.cave-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes cavePulse {
+  0%, 100% {
+    opacity: 0.74;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.cave-pulse {
+  animation: cavePulse 1.4s ease-in-out infinite;
+}
+
+@keyframes caveFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cave-fade-up {
+  animation: caveFadeUp 0.22s ease-out both;
+}
+
+@keyframes caveSwimPush {
+  0% {
+    transform: scale(1) translate(0, 0) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.08) translate(1.2%, -0.8%) rotate(0.6deg);
+  }
+  100% {
+    transform: scale(1) translate(0, 0) rotate(0deg);
+  }
+}
+
+@keyframes caveSwimFast {
+  0% {
+    transform: scale(1) translate(0, 0) rotate(-0.7deg);
+  }
+  50% {
+    transform: scale(1.13) translate(-1.8%, 1.2%) rotate(0.9deg);
+  }
+  100% {
+    transform: scale(1) translate(0, 0) rotate(-0.7deg);
+  }
+}
+
+@keyframes caveReturnGlide {
+  0% {
+    transform: scale(1.09) translate(0, 0);
+  }
+  50% {
+    transform: scale(1.01) translate(-0.8%, 0.6%);
+  }
+  100% {
+    transform: scale(1.09) translate(0, 0);
+  }
+}
+
+.cave-scene-img {
+  position: absolute;
+  top: -6%;
+  right: -6%;
+  bottom: -6%;
+  left: -6%;
+  width: 112%;
+  height: 112%;
+  transition: opacity 0.9s ease-in-out;
+}
+
+.cave-scene-img.is-visible {
+  opacity: 1;
+}
+
+.cave-scene-img.is-hidden {
+  opacity: 0;
+}
+
+.cave-scene-img.is-swim {
+  animation: caveSwimPush 7s ease-in-out infinite;
+}
+
+.cave-scene-img.is-swim-slow {
+  animation: caveSwimPush 11s ease-in-out infinite;
+}
+
+.cave-scene-img.is-swim-fast {
+  animation: caveSwimFast 3.6s ease-in-out infinite;
+}
+
+.cave-scene-img.is-return {
+  animation: caveReturnGlide 6.8s ease-in-out infinite;
+}
+
+.cave-scene-img.is-return-fast {
+  animation: caveReturnGlide 3.8s ease-in-out infinite;
+}
+
+.cave-scene-img.is-hover {
+  transform: scale(1.03);
+}
