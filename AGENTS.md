@@ -1,13 +1,22 @@
 # CineForge（影铸）— Antigravity (`agy`) 操作守则与标准制片工作流
 
-本项目专供 Antigravity (`agy`) 执行“故事创意讨论 → 定制生图提示词手册 → 素材逐像素质检归档 → 本地 Blender 3D 预演（可选） → 多镜头防穿帮精修分镜与人工终审 → 双引擎云端生成视频（Google Colab GPU MiniMax-H3 或火山方舟 Seedance/Seedream API） → 视觉质检与母带/高能开场切片交付”。
+本项目专供 Antigravity (`agy`) 执行“创意构思与多引擎选型路由 → 定制生图提示词手册 → 素材逐像素质检归档 → 本地 Blender 3D 预演（可选） → 多镜头防穿帮精修分镜与人工终审 → 多引擎生成视频（Google Colab 远程 GPU（MiniMax-H3 / Wan2.2）、火山方舟 Seedance/Seedream、Google Flow、可灵 Kling） → 视觉质检与母带/高能开场切片交付”。
+
+---
+
+## 零、多引擎视频资产选型路由（构思创意 / 询问方案推荐时优先执行）
+
+每当用户提出新的视频/抖音爆款创意、询问“建议用哪种方式/哪个工具做”，或评估不同引擎的可行性、画质、时长与积分/算力成本时：
+- **必须先阅读 `.agents/skills/video-engine-router/SKILL.md`**，再给出推荐方案或创建任务。
+- 回复时须按该 Skill 的标准结构输出：**推荐引擎或分阶段混合方案、对比理由、硬边界与避坑提醒（如 Flow 不支持外部音频驱动口型、Seedance 2.x 拒收本地真人脸直传）、免费/计费拆解、最低成本试跑步骤**。
+- `video-engine-router/SKILL.md` 中标记为 `待接入` 的 Google Colab 远程 GPU 后续扩展槽位（如专用音频驱动口型数字人模型）仅作规划占位，**严禁在上线更新状态前作为可执行后端直接调用**；后续新增引擎或 Colab 模型时，统一更新该文件作为唯一事实来源。
 
 ---
 
 ## 标准八步制片工作流（收到新短剧/故事需求后必须严格按序推进）
 
 ### 1. 第一步：故事创意讨论与总体方案定调（先聊透再动手）
-- **盘点既有 IP 资产与必读技能**：先检索仓库内可复用的角色与声音母带（如咕咕嘎嘎实拍清洗人脸垫图 `gugugaga_ref_01_finger.png` / `gugugaga_ref_02_thinking.png`、固定暖萌童声参考 `gugugaga_voice_warm_ref.mp4`、通用片尾等），并阅读 `.agents/skills/h3-screenplay-methodology/SKILL.md` 与 `.agents/skills/h3-story-director/SKILL.md`（`colab_h3` 必读 `.agents/skills/h3-prompt-writing/SKILL.md`；`volcengine` 必读 `.agents/skills/volcengine-ark-video/SKILL.md`）。
+- **盘点既有 IP 资产与必读技能**：先检索仓库内可复用的角色与声音母带（如咕咕嘎嘎实拍清洗人脸垫图 `gugugaga_ref_01_finger.png` / `gugugaga_ref_02_thinking.png`、固定暖萌童声参考 `gugugaga_voice_warm_ref.mp4`、通用片尾等），并阅读 `.agents/skills/video-engine-router/SKILL.md`、`.agents/skills/h3-screenplay-methodology/SKILL.md` 与 `.agents/skills/h3-story-director/SKILL.md`（`colab_h3` 必读 `.agents/skills/h3-prompt-writing/SKILL.md`；`volcengine` 必读 `.agents/skills/volcengine-ark-video/SKILL.md`）。
 - **与用户对齐核心创作设定**：通过对话确认**画幅比例**（`9:16` 竖屏或 `16:9` 横屏）、**整体影调氛围**（如全程温暖治愈 35mm 胶片调）、**幕次与镜头体量方案**（提供 2–3 套不同节奏/镜头数的方案供用户选择）、**角色随季节/剧情的换装需求**、**是否需要片头黄金高能冷开场（Cold-Open Hook）**以及**最终交付边界**（如交付无配乐纯净同期声母带供《剪映》后期配乐，或本地 FFmpeg 混音压字幕）。
 - 在用户拍板故事方案与总体规格前，不提前进入大规模分镜代码构建或云端调用。
 
@@ -72,3 +81,11 @@
 
 ### 8. 第八步：Python 环境与工程约定
 - 所有命令统一通过 `uv run ...` 执行（`pyproject.toml` 锁定 Python `>=3.12`），**禁止**使用系统自带的 `/usr/bin/python3`（3.9.6）。
+
+---
+
+### 附：外部 MCP 产出的统一入库规范（Local-First CAS + SQLite Catalog）
+- 凡通过外部 MCP（`flow`、`kling-ai-cn_kling-ai`、`gemini-media`）生成并确认定稿的图像、视频或云端角色/音色 ID，应统一登记入本地只读 CAS 与 SQLite 目录（`data/blobs/` + `data/catalog.db`），沉淀跨引擎 Takes 血缘与成本账本：
+  - **定稿素材入库**（角色/场景/道具/关键帧）：`uv run --no-sync cineforge asset-ingest <path> --kind <kind> --provider <flow|kling|gemini_media> [--model <model_id>] [--cost <amount> --cost-unit <unit>]`
+  - **生成镜头 Take 入库**（自动创建资产 + `generation_jobs` 记录）：`uv run --no-sync cineforge take-import <path> --project <story_id> --shot <shot_id> --provider <flow|kling|gemini_media> [--model <model_id>] [--remote-id <task_id>] [--cost <amount> --cost-unit <unit>]`
+  - **跨平台云端 ID 绑定**（防重复上传并按内容哈希自动失鲜）：`uv run --no-sync cineforge asset-bind <asset_id> --provider <flow|kling|volcengine> --remote-kind <remote_kind> --remote-id <remote_id>`

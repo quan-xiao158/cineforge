@@ -11,6 +11,18 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from cineforge.assets.cas import LocalCAS
+from cineforge.assets.pack import export_cfpack, import_cfpack
+from cineforge.assets.registry import AssetRegistry
+from cineforge.assets.store.sqlite import SQLiteStore
+from cineforge.assets.vault.local_path import LocalPathVault
+from cineforge.assets.vault.sync import pull_from_vault, push_to_vault
+from cineforge.core.capabilities import RouteQuery
+from cineforge.core.config import get_catalog_db_path, get_data_dir, get_vault_dir
+from cineforge.core.doctor import run_doctor, setup_component
+from cineforge.providers.router import recommend_providers
+from cineforge.workflows.backfill import backfill_workspace_to_catalog
+from cineforge.workflows.post_presets import HookOutroPresetConfig, run_hook_and_outro_preset
 from h3studio.audio_studio import (
     clone_voice_line,
     dub_video_clip,
@@ -1047,7 +1059,7 @@ def ui_cmd(
     port: int = typer.Option(8765, "--port", help="Bind TCP port."),
     no_open: bool = typer.Option(False, "--no-open", help="Do not automatically open the browser."),
 ) -> None:
-    """Launch CineForge Web Studio for multi-story review, assets, 3D previs, live GPU progress, and post-production."""
+    """Launch the pure-Python CineForge dashboard for Colab/render monitoring, workspace asset browsing, and shot review."""
     resolved_stories_dir = stories_dir
     if resolved_stories_dir is None:
         env_dir = os.environ.get("CINEFORGE_STORIES_DIR", "").strip()
@@ -1622,3 +1634,391 @@ def face_swap(
         console.print(f"  Side-by-side compare: {res['compare_mp4']}")
     if res.get("contact_png"):
         console.print(f"  QC contact sheet:     {res['contact_png']}")
+
+
+# ---------------------------------------------------------------------------
+# CineForge v2 commands (Local-First CAS, Vault, routing, doctor/setup, post)
+# ---------------------------------------------------------------------------
+
+
+def _resolve_cli_vault_dir(vault_dir: Optional[Path]) -> Path:
+    resolved = vault_dir.expanduser() if vault_dir is not None else get_vault_dir()
+    if resolved is None:
+        console.print("[red]ERROR:[/red] Set CINEFORGE_VAULT_DIR or pass --vault-dir.")
+        raise typer.Exit(code=2)
+    return resolved
+
+
+@app.command("doctor")
+def doctor_cmd() -> None:
+    """Run zero-side-effect environment checks (required vs optional)."""
+    report = run_doctor()
+    table = Table(title="CineForge Doctor")
+    table.add_column("Scope")
+    table.add_column("Component")
+    table.add_column("Status")
+    table.add_column("Detail")
+    for scope, key in (("required", "required"), ("optional", "optional")):
+        for item in report[key]:
+            style = "green" if item["ok"] else ("red" if scope == "required" else "yellow")
+            table.add_row(scope, item["name"], f"[{style}]{item['status']}[/{style}]", item["detail"])
+    console.print(table)
+    if not report["ok"]:
+        raise typer.Exit(code=1)
+
+
+@app.command("setup")
+def setup_cmd(
+    component: str = typer.Argument(..., help="Component to initialize or inspect: vault, flow, audio-models."),
+) -> None:
+    """Scaffold vault directories or print actionable setup commands."""
+    try:
+        res = setup_component(component)
+    except ValueError as exc:
+        console.print(f"[red]ERROR:[/red] {exc}")
+        raise typer.Exit(code=2)
+    console.print(f"{res['component']}: {res['status']} — {res['message']}")
+    if res.get("command"):
+        console.print(f"  Command: {res['command']}")
+    if not res["ok"] and res["status"] != "manual_action_required":
+        raise typer.Exit(code=1)
+
+
+@app.command("route")
+def route_cmd(
+    task: str = typer.Option("t2v", "--task", help="Task type: t2v, i2v, fl2v, ref2v, char_swap, video_edit, lip_sync, image_gen."),
+    aspect: str = typer.Option("9:16", "--aspect", help="Aspect ratio (e.g. 9:16, 16:9, 1:1)."),
+    duration: float = typer.Option(5.0, "--duration", help="Shot duration in seconds."),
+    real_face: bool = typer.Option(False, "--real-face", help="Input contains local real-face photos."),
+    has_ark_asset: bool = typer.Option(False, "--has-ark-asset", help="Private Volcengine asset:// URI is available."),
+    lip_sync: bool = typer.Option(False, "--lip-sync", help="Requires external audio-driven lip-sync."),
+    ref_voice: bool = typer.Option(False, "--ref-voice", help="Requires reference voice timbre binding."),
+    control_3d: bool = typer.Option(False, "--control-3d", help="Requires 3D depth ControlNet blocking."),
+    fl_and_ref: bool = typer.Option(False, "--fl-and-ref", help="Requires first/last frame AND reference images together."),
+    as_json: bool = typer.Option(False, "--json", help="Emit JSON output."),
+) -> None:
+    """Recommend eligible video/image providers using deterministic capability rules."""
+    query = RouteQuery(
+        task_type=task,
+        duration_sec=duration,
+        aspect=aspect,
+        uses_local_real_face=real_face,
+        has_ark_private_asset=has_ark_asset,
+        needs_first_last_frame=fl_and_ref,
+        needs_ref_images=fl_and_ref,
+        needs_audio_lip_sync=lip_sync,
+        needs_ref_voice_binding=ref_voice,
+        needs_3d_control=control_3d,
+    )
+    recs = recommend_providers(query)
+    if as_json:
+        typer.echo(json.dumps([r.model_dump(mode="json") for r in recs], ensure_ascii=False, indent=2))
+        return
+    table = Table(title=f"Provider Route ({task}, {aspect}, {duration:g}s)")
+    table.add_column("Provider")
+    table.add_column("Mode")
+    table.add_column("Eligible")
+    table.add_column("Score")
+    table.add_column("Est. Cost")
+    table.add_column("Reasons / Blockers")
+    for rec in recs:
+        cost = f"{rec.estimated_cost.amount:g} {rec.estimated_cost.unit}" if rec.estimated_cost else "-"
+        note = "; ".join(rec.reasons if rec.eligible else rec.blockers)
+        elig = "[green]yes[/green]" if rec.eligible else "[red]no[/red]"
+        table.add_row(rec.provider_id, rec.execution_mode, elig, f"{rec.score:g}", cost, note)
+    console.print(table)
+
+
+@app.command("asset-ingest")
+def asset_ingest_cmd(
+    path: Path = typer.Argument(..., help="Local file path to ingest into CAS + SQLite."),
+    kind: str = typer.Option(..., "--kind", help="Asset kind: character, location, prop, voice, lora, keyframe, video_clip, previs, deliverable."),
+    asset_id: Optional[str] = typer.Option(None, "--id", help="Optional logical asset_id."),
+    title: Optional[str] = typer.Option(None, "--title", help="Optional display title."),
+    ip: Optional[str] = typer.Option(None, "--ip", help="Optional IP pack ID."),
+    project: Optional[str] = typer.Option(None, "--project", help="Optional story_id or job_id."),
+    provider: str = typer.Option("local", "--provider", help="Source provider (local, volcengine, colab_h3, flow, kling, gemini_media)."),
+    sync_tier: str = typer.Option("hot", "--sync-tier", help="Vault sync tier: hot, warm, or local_only."),
+    model: Optional[str] = typer.Option(None, "--model", help="Optional model ID to record in generation_jobs."),
+    cost: Optional[float] = typer.Option(None, "--cost", help="Optional cost amount to record in generation_jobs."),
+    cost_unit: Optional[str] = typer.Option(None, "--cost-unit", help="Optional cost unit to record in generation_jobs."),
+) -> None:
+    """Ingest a local file into the read-only CAS and SQLite catalog."""
+    registry = AssetRegistry()
+    if ip and registry.store.get_ip_pack(ip) is None:
+        registry.store.upsert_ip_pack({"ip_id": ip, "name": ip})
+    asset = registry.ingest_asset(
+        path,
+        kind=kind,
+        asset_id=asset_id,
+        title=title,
+        ip_id=ip,
+        project_id=project,
+        source_provider=provider,
+        sync_tier=sync_tier,
+    )
+    job = None
+    if model is not None or cost is not None or cost_unit is not None:
+        job = registry.record_job(
+            task_type="image_gen" if kind in ("character", "location", "prop", "keyframe") else "video_gen",
+            provider=provider,
+            status="succeeded",
+            project_id=project,
+            model_id=model or "",
+            cost_amount=cost,
+            cost_unit=cost_unit,
+            output_asset_id=asset["asset_id"],
+        )
+    console.print(f"[green]Ingested:[/green] asset://{asset['asset_id']} (sha256={asset['sha256'][:12]}, tier={asset['sync_tier']})")
+    if job is not None:
+        console.print(f"  Job recorded: {job['job_id']} ({job['provider']} / {job['model_id'] or '-'})")
+
+
+@app.command("asset-list")
+def asset_list_cmd(
+    kind: Optional[str] = typer.Option(None, "--kind", help="Filter by asset kind."),
+    ip: Optional[str] = typer.Option(None, "--ip", help="Filter by IP pack ID."),
+    project: Optional[str] = typer.Option(None, "--project", help="Filter by project_id."),
+    provider: Optional[str] = typer.Option(None, "--provider", help="Filter by source_provider."),
+    q: Optional[str] = typer.Option(None, "--q", help="Search asset_id, title, or semantic metadata."),
+    sync_tier: Optional[str] = typer.Option(None, "--sync-tier", help="Filter by sync_tier."),
+    as_json: bool = typer.Option(False, "--json", help="Emit JSON output."),
+) -> None:
+    """List assets in the local SQLite catalog."""
+    rows = AssetRegistry().store.list_assets(
+        kind=kind,
+        ip_id=ip,
+        project_id=project,
+        provider=provider,
+        q=q,
+        sync_tier=sync_tier,
+    )
+    if as_json:
+        typer.echo(json.dumps(rows, ensure_ascii=False, indent=2))
+        return
+    table = Table(title=f"Catalog Assets ({len(rows)})")
+    table.add_column("Asset ID")
+    table.add_column("Kind")
+    table.add_column("Provider")
+    table.add_column("Project")
+    table.add_column("Tier")
+    table.add_column("SHA256")
+    for row in rows:
+        table.add_row(
+            row["asset_id"],
+            row["kind"],
+            row["source_provider"],
+            row.get("project_id") or "-",
+            row["sync_tier"],
+            row["sha256"][:12],
+        )
+    console.print(table)
+
+
+@app.command("asset-bind")
+def asset_bind_cmd(
+    asset_id: str = typer.Argument(..., help="Logical asset_id in catalog.db."),
+    provider: str = typer.Option(..., "--provider", help="Remote provider (volcengine, kling, flow, etc.)."),
+    remote_kind: str = typer.Option(..., "--remote-kind", help="Remote identifier kind (ark_asset, kling_element, flow_character, etc.)."),
+    remote_id: str = typer.Option(..., "--remote-id", help="Remote ID or URI."),
+    account_scope: str = typer.Option("default", "--account-scope", help="Account/region scope."),
+    expires_at: Optional[str] = typer.Option(None, "--expires-at", help="Optional ISO-8601 expiry timestamp."),
+) -> None:
+    """Bind a local asset to a remote platform ID stamped with the current content SHA-256."""
+    try:
+        binding = AssetRegistry().bind_remote(
+            asset_id,
+            provider=provider,
+            remote_kind=remote_kind,
+            remote_id=remote_id,
+            account_scope=account_scope,
+            expires_at=expires_at,
+        )
+    except KeyError as exc:
+        console.print(f"[red]ERROR:[/red] {exc}")
+        raise typer.Exit(code=1)
+    console.print(
+        f"[green]Bound:[/green] {binding['asset_id']} -> {binding['provider']}:{binding['remote_kind']}={binding['remote_id']} "
+        f"(sha256={binding['sha256'][:12]})"
+    )
+
+
+@app.command("asset-verify")
+def asset_verify_cmd() -> None:
+    """Re-hash every blob in LocalCAS and report integrity status."""
+    report = LocalCAS(get_data_dir()).verify_all()
+    console.print(
+        f"CAS verify: checked={report['checked']} ok={report['ok']} corrupted={len(report['corrupted'])}"
+    )
+    for item in report["corrupted"]:
+        console.print(f"  [red]CORRUPTED:[/red] {item}")
+    if report["corrupted"]:
+        raise typer.Exit(code=1)
+
+
+@app.command("asset-backfill")
+def asset_backfill_cmd(
+    workspace_dir: Optional[Path] = typer.Option(None, "--workspace-dir", help="Workspace root containing library/, stories/, swaps/."),
+    stories_dir: Optional[Path] = typer.Option(None, "--stories-dir", help="Optional custom stories directory."),
+    default_sync_tier: Optional[str] = typer.Option(None, "--default-sync-tier", help="Override inferred sync_tier for newly ingested assets."),
+) -> None:
+    """Idempotently backfill library/, stories/, and swaps/ media into LocalCAS + SQLite."""
+    ws_root = (workspace_dir or Path.cwd()).resolve()
+    res = backfill_workspace_to_catalog(
+        ws_root,
+        get_data_dir(ws_root),
+        stories_root=stories_dir,
+        default_sync_tier=default_sync_tier,
+    )
+    console.print(
+        f"[green]Backfill complete:[/green] scanned={res['scanned']} ingested={res['ingested']} "
+        f"deduplicated={res['deduplicated']} skipped={res['skipped']} total_assets={res['total_assets']}"
+    )
+
+
+@app.command("take-import")
+def take_import_cmd(
+    path: Path = typer.Argument(..., help="Generated take file to import."),
+    project: str = typer.Option(..., "--project", help="Story or job ID."),
+    shot: str = typer.Option(..., "--shot", help="Shot ID."),
+    provider: str = typer.Option(..., "--provider", help="Provider name (colab_h3, volcengine, flow, kling, etc.)."),
+    model: str = typer.Option("", "--model", help="Optional model ID."),
+    remote_id: Optional[str] = typer.Option(None, "--remote-id", help="Optional remote task ID."),
+    cost: Optional[float] = typer.Option(None, "--cost", help="Optional cost amount."),
+    cost_unit: Optional[str] = typer.Option(None, "--cost-unit", help="Optional cost unit."),
+    prompt_hash: str = typer.Option("", "--prompt-hash", help="Optional prompt hash."),
+    sync_tier: str = typer.Option("warm", "--sync-tier", help="Vault sync tier (hot, warm, local_only)."),
+) -> None:
+    """Import a generated shot take into CAS + SQLite with job and cost tracking."""
+    res = AssetRegistry().import_take(
+        path,
+        project_id=project,
+        shot_id=shot,
+        provider=provider,
+        model_id=model,
+        remote_task_id=remote_id,
+        cost_amount=cost,
+        cost_unit=cost_unit,
+        prompt_hash=prompt_hash,
+        sync_tier=sync_tier,
+    )
+    console.print(
+        f"[green]Take imported:[/green] asset://{res['asset']['asset_id']} "
+        f"job={res['job']['job_id']} sha256={res['asset']['sha256'][:12]}"
+    )
+
+
+@app.command("sync-push")
+def sync_push_cmd(
+    vault_dir: Optional[Path] = typer.Option(None, "--vault-dir", help="Local Vault path (defaults to CINEFORGE_VAULT_DIR)."),
+    include_warm: bool = typer.Option(False, "--include-warm", help="Also push warm-tier assets."),
+    ip: Optional[str] = typer.Option(None, "--ip", help="Filter by IP pack ID."),
+    project: Optional[str] = typer.Option(None, "--project", help="Filter by project_id."),
+) -> None:
+    """Push eligible CAS blobs and split JSON manifests to the Vault."""
+    data_dir = get_data_dir()
+    vault = LocalPathVault(_resolve_cli_vault_dir(vault_dir))
+    res = push_to_vault(
+        LocalCAS(data_dir),
+        SQLiteStore(get_catalog_db_path(data_dir)),
+        vault,
+        include_warm=include_warm,
+        ip_id=ip,
+        project_id=project,
+    )
+    console.print(
+        f"[green]Sync push complete:[/green] assets={res['assets_pushed']} "
+        f"blobs_uploaded={res['blobs_uploaded']} blobs_skipped={res['blobs_skipped']} "
+        f"ips={res['ips_pushed']} lineage={res['lineage_pushed']} skipped_tier={res['skipped_tier']}"
+    )
+
+
+@app.command("sync-pull")
+def sync_pull_cmd(
+    vault_dir: Optional[Path] = typer.Option(None, "--vault-dir", help="Local Vault path (defaults to CINEFORGE_VAULT_DIR)."),
+    ip: Optional[str] = typer.Option(None, "--ip", help="Filter by IP pack ID."),
+    project: Optional[str] = typer.Option(None, "--project", help="Filter by project_id."),
+) -> None:
+    """Pull CAS blobs and split JSON manifests from the Vault into the local catalog."""
+    data_dir = get_data_dir()
+    vault = LocalPathVault(_resolve_cli_vault_dir(vault_dir))
+    res = pull_from_vault(
+        LocalCAS(data_dir),
+        SQLiteStore(get_catalog_db_path(data_dir)),
+        vault,
+        ip_id=ip,
+        project_id=project,
+    )
+    console.print(
+        f"[green]Sync pull complete:[/green] assets={res['assets_pulled']} "
+        f"blobs_downloaded={res['blobs_downloaded']} blobs_skipped={res['blobs_skipped']} "
+        f"ips={res['ips_pulled']} lineage_added={res['lineage_added']}"
+    )
+
+
+@app.command("pack-export")
+def pack_export_cmd(
+    out: Path = typer.Option(..., "--out", "-o", help="Output .cfpack.zip archive path."),
+    ip: Optional[str] = typer.Option(None, "--ip", help="Filter by IP pack ID."),
+    project: Optional[str] = typer.Option(None, "--project", help="Filter by project_id."),
+) -> None:
+    """Export non-local_only assets, IP packs, lineage, and blobs to an offline .cfpack.zip."""
+    data_dir = get_data_dir()
+    res = export_cfpack(
+        LocalCAS(data_dir),
+        SQLiteStore(get_catalog_db_path(data_dir)),
+        out,
+        ip_id=ip,
+        project_id=project,
+    )
+    console.print(
+        f"[green]Pack exported:[/green] {out} "
+        f"(assets={res['assets_exported']}, blobs={res['blobs_exported']}, ips={res['ip_packs_exported']}, lineage={res['lineage_exported']})"
+    )
+
+
+@app.command("pack-import")
+def pack_import_cmd(
+    zip_path: Path = typer.Argument(..., help="Input .cfpack.zip archive path."),
+) -> None:
+    """Import an offline .cfpack.zip archive (deduplicates blobs and strips private bindings)."""
+    data_dir = get_data_dir()
+    res = import_cfpack(
+        LocalCAS(data_dir),
+        SQLiteStore(get_catalog_db_path(data_dir)),
+        zip_path,
+    )
+    console.print(
+        f"[green]Pack imported:[/green] assets={res['assets_imported']} "
+        f"blobs_imported={res['blobs_imported']} blobs_skipped={res['blobs_skipped']} "
+        f"bindings_stripped={res['bindings_stripped']}"
+    )
+
+
+@app.command("post-preset")
+def post_preset_cmd(
+    master_mp4: Path = typer.Argument(..., help="Source master MP4 file."),
+    hook_start: float = typer.Option(..., "--hook-start", help="Cold-open hook start time in seconds."),
+    hook_duration: float = typer.Option(..., "--hook-duration", help="Cold-open hook duration in seconds."),
+    out_dir: Path = typer.Option(..., "--out-dir", help="Output directory for hook and hooked master MP4s."),
+    name_prefix: str = typer.Option("master", "--name-prefix", help="Output filename prefix."),
+    black_gap: float = typer.Option(0.35, "--black-gap", help="Silent black transition gap in seconds."),
+    tail_fade: float = typer.Option(0.8, "--tail-fade", help="Tail audio+video fade-out duration in seconds."),
+    outro: Optional[Path] = typer.Option(None, "--outro", help="Optional outro MP4 normalized and concatenated at the end."),
+) -> None:
+    """Run the reusable hook_and_outro post-production preset."""
+    cfg = HookOutroPresetConfig(
+        master_mp4=master_mp4,
+        hook_start_sec=hook_start,
+        hook_duration_sec=hook_duration,
+        out_dir=out_dir,
+        name_prefix=name_prefix,
+        black_gap_sec=black_gap,
+        tail_fade_sec=tail_fade,
+        outro_mp4=outro,
+    )
+    res = run_hook_and_outro_preset(cfg)
+    console.print(
+        f"[green]Post preset complete:[/green] hook={res['hook_mp4']} master={res['master_mp4']} "
+        f"(duration={res['duration_sec']}s)"
+    )
