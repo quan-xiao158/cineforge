@@ -1,0 +1,25 @@
+{
+  "AppID": "tt5a772ccac43d6bdd01",
+  "CardAppID": "ttba71cccc243b8bd922",
+  "PlanName": "信息流推荐 - 极地冰河渔场大亨",
+  "TemplateType": 5,
+  "TemplateStyleType": 6,
+  "DataFetchMode": "dynamic",
+  "CardBackgroundUrl": "https://lf-aihub.douyinpic.com/obj/developer/card_7722907433546844968_ext/imagex-q75/b67c6770516e.png",
+  "BgMusicUrl": "https://p9-dy.byteimg.com/obj/592c0008939ecf3a46bc",
+  "Button": "开网捕鱼",
+  "RecommendReasonPrefix": "极地渔场",
+  "RecommendReasonSuffix": "拉网大亨",
+  "PrimaryColor": "#0d3455",
+  "ContentInfoList": [
+    {
+      "PageIndex": "pages/index/index",
+      "PageURL": "https://www.iesdouyin.com/share/microapp/?token=Rjc2QjRDQTI4NkIzNzZqdm04dGV1&share_channel=copy"
+    }
+  ],
+  "BgmConfig": {
+    "auto_play": true,
+    "landing_behavior": "pause",
+    "bgm_ducking_volume": 0.2
+  }
+}

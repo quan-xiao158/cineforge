@@ -1,0 +1,88 @@
+@import "weapp-tailwindcss";
+@import "@open-dy/vibecoding-sdk-taro/ui/tailwind.css";
+
+.polar-surface {
+  background: linear-gradient(180deg, #0B2239 0%, #10304C 52%, #081829 100%);
+  color: #F4FAFF;
+}
+
+.polar-font-brand {
+  font-family: "DouYin Sans", "PingFang SC", -apple-system, sans-serif;
+}
+
+.polar-font-num {
+  font-family: "DIN Alternate", "Helvetica Neue", Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.polar-cta-warm {
+  background: linear-gradient(180deg, #FFAB4A 0%, #FF9636 60%, #E57417 100%);
+  color: #1D1206;
+  box-shadow: 0 6px 20px rgba(255, 150, 54, 0.42), inset 0 1px 0 rgba(255, 240, 200, 0.72);
+}
+
+.polar-card-glass {
+  background: rgba(16, 48, 76, 0.86);
+  border: 1px solid rgba(147, 213, 245, 0.28);
+}
+
+.polar-hero-top-vignette {
+  background: linear-gradient(180deg, rgba(8, 24, 41, 0.78) 0%, rgba(8, 24, 41, 0.14) 46%, rgba(8, 24, 41, 0) 100%);
+}
+
+.polar-hero-bottom-fade {
+  background: linear-gradient(180deg, rgba(11, 34, 57, 0) 0%, rgba(11, 34, 57, 0.62) 52%, #0B2239 100%);
+}
+
+.polar-title-shadow {
+  text-shadow: 0 3px 0 #072038, 0 0 18px rgba(255, 209, 92, 0.45);
+}
+
+.polar-title-gold {
+  background: linear-gradient(180deg, #FFFDF5 0%, #FFE49E 58%, #FFB84D 100%);
+  -webkit-background-clip: text;
+  color: #FFF4D4;
+  text-shadow: 0 3px 0 #072038, 0 0 18px rgba(255, 196, 92, 0.5);
+}
+
+.polar-hud-frost {
+  background: rgba(11, 34, 57, 0.72);
+  border: 1px solid rgba(169, 210, 234, 0.34);
+  backdrop-filter: blur(8px);
+}
+
+.polar-cash-shadow {
+  text-shadow: 0 2px 0 #073822, 0 0 12px rgba(46, 229, 139, 0.48);
+}
+
+/* 一屏游戏布局类（零滚动条） */
+.game-one-screen {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.game-stage {
+  position: relative;
+  width: 100%;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.game-canvas-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.game-overlay-pass-through {
+  pointer-events: none;
+}
+
+.game-overlay-interactive {
+  pointer-events: auto;
+}

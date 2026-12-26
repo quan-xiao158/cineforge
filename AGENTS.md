@@ -1,6 +1,8 @@
 # CineForge（影铸）— Antigravity (`agy`) 操作守则与标准制片工作流
 
-本项目专供 Antigravity (`agy`) 执行“创意构思与多引擎选型路由 → 定制生图提示词手册 → 素材逐像素质检归档 → 本地 Blender 3D 预演（可选） → 多镜头防穿帮精修分镜与人工终审 → 多引擎生成视频（Google Colab 远程 GPU（MiniMax-H3 / Wan2.2）、火山方舟 Seedance/Seedream、Google Flow、可灵 Kling） → 视觉质检与母带/高能开场切片交付”。
+本项目包含两条核心分支：
+1. **AI 视频制片工坊**：专供 Antigravity (`agy`) 执行“创意构思与多引擎选型路由 → 定制生图提示词手册 → 素材逐像素质检归档 → 本地 Blender 3D 预演（可选） → 多镜头防穿帮精修分镜与人工终审 → 多引擎生成视频（Google Colab 远程 GPU（MiniMax-H3 / Wan2.2）、火山方舟 Seedance/Seedream、Google Flow、可灵 Kling） → 视觉质检与母带/高能开场切片交付”。
+2. **抖音兴趣卡（个人页作品）工坊（`douyin-cards/`）**：统一管理各独立兴趣卡与个人页作品工程（含兴趣卡与兴趣卡落地页），规范见文末「附二」。
 
 ---
 
@@ -89,3 +91,11 @@
   - **定稿素材入库**（角色/场景/道具/关键帧）：`uv run --no-sync cineforge asset-ingest <path> --kind <kind> --provider <flow|kling|gemini_media> [--model <model_id>] [--cost <amount> --cost-unit <unit>]`
   - **生成镜头 Take 入库**（自动创建资产 + `generation_jobs` 记录）：`uv run --no-sync cineforge take-import <path> --project <story_id> --shot <shot_id> --provider <flow|kling|gemini_media> [--model <model_id>] [--remote-id <task_id>] [--cost <amount> --cost-unit <unit>]`
   - **跨平台云端 ID 绑定**（防重复上传并按内容哈希自动失鲜）：`uv run --no-sync cineforge asset-bind <asset_id> --provider <flow|kling|volcengine> --remote-kind <remote_kind> --remote-id <remote_id>`
+
+---
+
+## 附二：抖音兴趣卡（个人页作品）分支工作流（`douyin-cards/`）
+
+- 所有抖音兴趣卡 / 个人页作品工程统一收口在 `douyin-cards/<card-slug>/` 目录下管理（详见 `douyin-cards/README.md`）。
+- 收到兴趣卡新建、拉取、改造、预览或发布需求时，**必须先读取全局 Skill `douyin-interest-card-cli`**，并严格遵守其中的版本检查（`interest-card-cli upgrade --check --json`）、主题准入校验、受保护脚本禁改（`scripts/`、`server/scripts/`）与 CLI 同步发布流程。
+- Git 提交时仅提交源码、配置、`DESIGN.md` 与锁文件，**不提交**被 `.gitignore` 忽略的 `.dycard/`、`.agents/`、`.claude/`、`.cursor/`、`.workbuddy/`、`.artifacts/`、`.tmp/`、`node_modules/`、`dist*/` 等本地运行态与缓存文件。

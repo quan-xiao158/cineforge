@@ -1,6 +1,6 @@
 # CineForge (影铸)
 
-> 由 Antigravity (`agy`) 自动化导演与执行的双引擎 AI 视频工坊：本地 Blender 3D 预演 + 火山引擎 Seedance/Seedream API + Google Colab GPU MiniMax-H3。
+> 由 Antigravity (`agy`) 自动化导演与执行的双引擎 AI 视频工坊：本地 Blender 3D 预演 + 火山引擎 Seedance/Seedream API + Google Colab GPU MiniMax-H3；同时内置**抖音兴趣卡（个人页作品）工坊（`douyin-cards/`）**分支。
 
 面向 Antigravity (`agy`) 自动化导演与执行的**双引擎**故事生成视频工作台，支持 **Google Colab GPU（MiniMax-H3）** 与 **火山引擎火山方舟 API（Seedance / Seedream 及任意自定义 `ep-` 接入点）**。你只需告诉 `agy` 你的故事想法，并提供人物图、场景图或参考素材，`agy` 会自动完成：
 1. 分析素材、规划多镜头分镜（`storyboard.json`）并按所选引擎编写提示词；
@@ -158,6 +158,14 @@ uv run --no-sync cineforge char-swap-init --video ref.mp4 --character hero.png -
 uv run --no-sync cineforge char-swap --job swaps/viral_01/swap_job.json --gpu G4 --auto-stop
 ```
 
+### 4.3 抖音兴趣卡 / 个人页作品工坊（`douyin-cards/`）
+
+独立管理抖音兴趣卡与个人页作品（含兴趣卡与兴趣卡落地页），通过全局 `interest-card-cli` 完成同步、校验、封面制作与发布，详见 [douyin-cards/README.md](douyin-cards/README.md)。
+
+当前已纳入的作品工程：
+- `douyin-cards/midnight-bbq-stall/`：深夜滋滋烤串摊
+- `douyin-cards/polar-fishing-tycoon/`：极地冰河渔场大亨
+
 *(提示：若 `.venv` 中同时装有 `douyin_pipeline` 所需的 `playwright`，建议统一使用 `uv run --no-sync ...` 运行命令以免重新同步环境时移出未写入主依赖的包。)*
 
 ---
@@ -174,6 +182,7 @@ uv run --no-sync cineforge char-swap --job swaps/viral_01/swap_job.json --gpu G4
   - `renders/`：云端下载回来的单镜 `.mp4`
   - `review/`：绑定 `SHA-256` 的单镜审片拼图（`*_contact.png`）、接缝对比图（`seam_*.png`）与 `review_report.json`
   - `final/`：`ffmpeg` 拼接后的完整成片与 `render_manifest.json`
+- `douyin-cards/`：抖音兴趣卡（个人页作品）工坊，包含各独立作品工程（兴趣卡、兴趣卡落地页、配置与 `DESIGN.md`）
 - `.agents/skills/`：`agy` 专用的故事导演、MiniMax-H3 提示词规范与 Colab CLI 技能
 
 ---

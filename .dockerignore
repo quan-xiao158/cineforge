@@ -6,6 +6,7 @@ stories
 swaps
 models
 douyin_pipeline
+douyin-cards
 __pycache__
 *.py[cod]
 .pytest_cache
