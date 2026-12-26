@@ -147,6 +147,9 @@ def test_generated_vace_scripts_parse_and_contain_key_logic() -> None:
     assert "masks_soft" in worker_code
     assert "VACE_SWAP_DONE=" in runner
     assert 'json.dumps(json.loads(RESULT_PATH.read_text(encoding="utf-8")))' in runner
+    assert '"poll_window_sec": 20' in runner
+    assert "/content/comfyui_vace.log" in runner
+    assert '"comfy_progress"' in runner
 
 
 def test_parse_marker_json_single_and_multiline() -> None:
