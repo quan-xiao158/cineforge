@@ -311,7 +311,7 @@ export function calcPopResult(params: {
     titleId = "early";
     donenessScore = Math.round(8 + (pressure / EARLY_THRESHOLD) * 28);
     donenessLabel = "火力不足·夹生";
-    headline = `本局定格气压：${pressure.toFixed(1)}（距炸炉仅差 ${deltaFromBoom.toFixed(1)} · 火力不够没熟！）`;
+    headline = `定格气压：${pressure.toFixed(1)}（差炸炉 ${deltaFromBoom.toFixed(1)} · 火力不够没熟）`;
   } else {
     if (pressure >= ing.godMin) {
       donenessScore = Math.round(

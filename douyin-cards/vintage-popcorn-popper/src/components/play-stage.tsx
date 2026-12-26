@@ -1,7 +1,7 @@
 import { Text, View } from '@tarojs/components'
 import { useDidHide, useDidShow, useUnload } from '@tarojs/taro'
 import { Button } from '@open-dy/vibecoding-sdk-taro/ui/button'
-import { Flame, RotateCw, Sparkles, Volume2, VolumeX } from '@open-dy/lucide-taro'
+import { Flame, RotateCw, Sparkles, Volume2, VolumeX, X } from '@open-dy/lucide-taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ASSETS } from '@/assets/manifest'
 import { SafeImage } from '@/components/safe-image'
@@ -121,6 +121,7 @@ export function PlayStage({
   const isScorchingRef = useRef(false)
   const warnPlayedRef = useRef(false)
   const scorchVoicePlayedRef = useRef(false)
+  const revealOpenedAtRef = useRef(0)
   const goodStreakRef = useRef(0)
   const feverArmedRef = useRef(false)
 
@@ -188,6 +189,7 @@ export function PlayStage({
   const concludeCurrentPot = useCallback(
     (finalPressure: number) => {
       if (phaseRef.current !== 'playing' || finishedRef.current) return
+      revealOpenedAtRef.current = Date.now()
       phaseRef.current = 'reveal'
       setPhase('reveal')
       setIsScorching(false)
@@ -433,6 +435,7 @@ export function PlayStage({
   }
 
   const handleNextPot = () => {
+    if (Date.now() - revealOpenedAtRef.current < 350) return
     const nextIdx = potIndexRef.current + 1
     if (nextIdx >= POTS_PER_SHIFT) {
       finishShift()
@@ -860,10 +863,18 @@ export function PlayStage({
         </Text>
       </View>
 
-      {/* ===== 每炉自动开炮 / 炸炉 结算揭晓浮层 ===== */}
+      {/* ===== 每炉自动开炮 / 炸炉 结算揭晓浮层（仅右上角 × 可关闭，防底栏误触） ===== */}
       {phase === 'reveal' && revealState ? (
         <View className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#120C08]/94 px-4">
-          <View className="pop-anim-reveal flex w-full flex-col items-center">
+          <View className="pop-anim-reveal relative flex w-full max-w-[340px] flex-col items-center rounded-2xl border border-[#FFC65C]/45 bg-[#1D130D] px-4 pb-4 pt-5 shadow-2xl">
+            <View
+              className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-[#FFC65C]/70 bg-[#3B2618] active:opacity-80"
+              ariaLabel="关闭结算卡片"
+              onClick={handleNextPot}
+            >
+              <X size={18} color="#FFF4E0" strokeWidth={2.6} />
+            </View>
+
             <View className="rounded-full border border-[#FFC65C]/35 bg-[#2B1D14] px-3 py-0.5">
               <Text className="pop-font-num block text-xs font-semibold leading-4 text-[#FFE08E]">
                 第 {revealState.potIndex + 1}/{POTS_PER_SHIFT} 炉 · {potQueueRef.current[revealState.potIndex].displayName}
@@ -956,16 +967,13 @@ export function PlayStage({
               {revealState.result.quote}
             </Text>
 
-            <Button
-              className="pop-cta-red pop-font-brand mt-5 flex h-12 w-full items-center justify-center rounded-xl border-0 py-0 text-base font-bold"
-              onClick={handleNextPot}
-            >
-              <Text className="pop-font-brand block text-base font-bold leading-5 text-[#FFF7E8]">
+            <View className="mt-4 w-full rounded-xl border border-[#FFC65C]/22 bg-[#2A1C13]/80 px-3 py-2.5 text-center">
+              <Text className="block text-xs font-medium leading-4 text-[#FFE8C6]/78">
                 {revealState.potIndex + 1 >= POTS_PER_SHIFT
-                  ? '查看本场收摊结算'
-                  : `下一炉 (${revealState.potIndex + 2}/${POTS_PER_SHIFT})`}
+                  ? '点击右上角 × 关闭卡片 · 查看本场收摊结算'
+                  : `点击右上角 × 关闭卡片 · 进入第 ${revealState.potIndex + 2}/${POTS_PER_SHIFT} 炉`}
               </Text>
-            </Button>
+            </View>
           </View>
         </View>
       ) : null}
