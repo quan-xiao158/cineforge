@@ -38,7 +38,7 @@ description: Route new video, Douyin viral, and visual asset ideas to the optima
 | 创意 / 抖音爆款场景 | 推荐引擎与编排 | 成本特征 | 核心避坑提示 |
 | :--- | :--- | :--- | :--- |
 | **强反差首尾帧变形 / 一镜到底视觉奇观**（废墟变豪宅、穿越、四季/昼夜切换） | Flow 免费 2K 出首尾图 + Flow `first_frame` + `last_frame`（或 Seedance `fl2va` / Kling I2V） | 图片 0 积分；仅中间 4–8s 动态视频扣费 | Flow 与 Seedance 普通模式下，**首尾帧与参考图互斥** |
-| **解压 / 治愈 / ASMR 原生环境音短片**（8–15s） | Flow Omni 1.2 Flash（原生环境音 + 1080p 免费超分 + 本地免费去水印/`-14 LUFS`）或 Seedance 2.5 | 720p 10s 约 30 积分，无需额外配音 | 需避免模型烧录乱码字幕（Flow 默认已禁 `on_screen_text`） |
+| **解压 / 治愈 / ASMR 原生环境音短片**（8–15s） | Flow Omni 1.2 Flash（原生环境音 + 1080p 免费超分 + 本地免费去水印/`-14 LUFS`）或 Seedance 2.5（反差切物系列见 [flow-asmr-contrast-series](../flow-asmr-contrast-series/SKILL.md)） | 720p 10s 约 30 积分，无需额外配音 | 需避免模型烧录乱码字幕（Flow 默认已禁 `on_screen_text`） |
 | **固定 IP / 萌宠 / 抽象角色系列短剧** | 轻量日更：Flow `flow_character`（0 积分锁形象）+ 本地配音/旁白 + `flow_assemble`/`flow_captions`；写实长剧情 + 专属音色：`colab_h3`（可混编 `volcengine` 空镜） | 轻量路线成本极低；写实路线耗 Colab CU | 确认是否需要精准口型驱动；Flow 侧重表情动作+旁白或原生短台词 |
 | **动态漫 / 故事悬疑 / 科普解说混剪**（高性价比日更） | Flow `flow_agent_images` 免费批量 2K 一致性分镜（占 ~70% 画面）+ 仅前 3 秒钩子与高潮镜转视频 + 本地中文配音 + `flow_assemble(duck_music)` + `flow_captions(language="zh")` | 全片大部分画面 0 积分，性价比最高 | 避免整片全程文生视频浪费积分；重点保住黄金前 3 秒动态钩子 |
 | **画中画口播 / 产品种草 / 干货拆解** | 已有主播视频 + Flow `flow_presenter`（免费圆框/全屏切换 + B-roll 切入）+ Flow / Seedance / Kling 生成吸睛 B-roll | 合成封装 0 积分；仅按需为 B-roll 付视频费用 | 主播源视频需提前准备好；Flow 不负责用音频生成新口播人脸 |
