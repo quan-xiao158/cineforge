@@ -17,8 +17,10 @@ from h3studio.character_swap import (
     build_swap_review_artifacts,
     mux_original_audio,
     normalize_character_image,
+    normalize_voice_reference,
     prepare_source_video,
 )
+from h3studio.wan_remote_payloads import generate_wan_voice_swap_script
 from h3studio.colab_bridge import (
     ColabAuthRequiredError,
     ColabCommandError,
@@ -90,6 +92,12 @@ class WanVaceFaceSwapConfig(BaseModel):
     head_expand_h: float = Field(default=1.55, ge=1.0, le=2.5)
     feather_px: int = Field(default=10, ge=0, le=40)
     keep_audio: bool = True
+    voice_ref: Optional[str] = None
+    voice_keep_bg: bool = True
+    voice_steps: int = Field(default=25, ge=5, le=100)
+    voice_cfg_rate: float = Field(default=0.7, ge=0.0, le=2.0)
+    voice_pitch_shift: int = Field(default=0, ge=-12, le=12)
+    voice_f0_condition: bool = False
     side_by_side: bool = True
 
     @field_validator("job_id")
@@ -905,6 +913,11 @@ def run_wan_vace_face_swap(
     lora_path = Path(cfg.lora_path).resolve()
     if not dry_run and not lora_path.is_file():
         raise FileNotFoundError(f"LoRA file not found: {lora_path}")
+    voice_ref_path: Optional[Path] = None
+    if cfg.voice_ref is not None:
+        voice_ref_path = Path(cfg.voice_ref).resolve()
+        if not voice_ref_path.is_file():
+            raise FileNotFoundError(f"Voice reference file not found: {voice_ref_path}")
 
     job_dir = swaps_root.resolve() / cfg.job_id
     inputs_dir = job_dir / "inputs"
@@ -936,6 +949,24 @@ def run_wan_vace_face_swap(
     remote_video_name = f"vace_src_{cfg.job_id}.mp4"
     remote_ref_name = f"vace_ref_{cfg.job_id}.png"
     remote_lora_name = lora_path.name if lora_path.suffix == ".safetensors" else f"{cfg.job_id}.safetensors"
+    remote_voice_path = f"/content/ComfyUI/input/vace_{cfg.job_id}_voice_ref.wav"
+
+    voice_swap_py: Optional[Path] = None
+    if voice_ref_path is not None:
+        voice_swap_py = build_dir / "wan_voice_swap.py"
+        voice_swap_py.write_text(
+            generate_wan_voice_swap_script(
+                cfg.job_id,
+                remote_video_name=remote_video_name,
+                remote_voice_ref_path=remote_voice_path,
+                keep_bg=cfg.voice_keep_bg,
+                steps=cfg.voice_steps,
+                cfg_rate=cfg.voice_cfg_rate,
+                pitch_shift=cfg.voice_pitch_shift,
+                f0_condition=cfg.voice_f0_condition,
+            ),
+            encoding="utf-8",
+        )
 
     bootstrap_py = build_dir / "vace_bootstrap.py"
     bootstrap_py.write_text(generate_vace_bootstrap_script(), encoding="utf-8")
@@ -987,6 +1018,7 @@ def run_wan_vace_face_swap(
             "bootstrap_script": str(bootstrap_py),
             "graph_json": str(graph_json),
             "runner_script": str(runner_py),
+            "voice_swap_script": str(voice_swap_py) if voice_swap_py else None,
         }
 
     auth = check_auth_nonblocking()
@@ -1006,9 +1038,22 @@ def run_wan_vace_face_swap(
         duration_sec=cfg.duration_sec,
     )
 
+    will_swap_voice = bool(voice_ref_path is not None and prep["has_audio"])
+    prepared_voice_ref_path: Optional[Path] = None
+    if voice_ref_path is not None and not prep["has_audio"]:
+        console.print("[yellow]WARN: Source video has no audio track; skipping Colab voice swap.[/yellow]")
+    elif will_swap_voice:
+        prepared_voice_ref_path = inputs_dir / f"{cfg.job_id}_voice_ref.wav"
+        normalize_voice_reference(
+            voice_ref_path,
+            prepared_voice_ref_path,
+            sample_rate=44100 if cfg.voice_f0_condition else 24000,
+        )
+
     t0 = time.time()
     raw_out_mp4 = renders_dir / f"{cfg.job_id}_raw.mp4"
     mask_preview_local = review_dir / f"{cfg.job_id}_head_mask_preview.png"
+    swapped_audio_wav: Optional[Path] = None
     final_mp4 = final_dir / f"{cfg.job_id}.mp4"
 
     with ColabSessionGuard(
@@ -1080,7 +1125,25 @@ def run_wan_vace_face_swap(
         if done_info.get("mask_preview_png"):
             download_file(session_name, str(done_info["mask_preview_png"]), mask_preview_local)
 
-    mux_original_audio(raw_out_mp4, prepared_mp4, final_mp4, keep_audio=cfg.keep_audio)
+        if will_swap_voice and prepared_voice_ref_path is not None and voice_swap_py is not None:
+            upload_file(session_name, prepared_voice_ref_path, remote_voice_path)
+            console.print("[cyan]Running one-stop Colab GPU voice swap (Demucs + Seed-VC)...[/cyan]")
+            v_res = exec_python_file(session_name, voice_swap_py, timeout=900)
+            remote_audio_out = _parse_marker_value(v_res.stdout, "WAN_VOICE_SWAP_DONE=")
+            if not remote_audio_out:
+                raise ColabCommandError(
+                    f"Colab voice swap did not emit WAN_VOICE_SWAP_DONE.\nSTDOUT:\n{v_res.stdout}\nSTDERR:\n{v_res.stderr}"
+                )
+            swapped_audio_wav = renders_dir / f"{cfg.job_id}_swapped_audio.wav"
+            download_file(session_name, remote_audio_out, swapped_audio_wav)
+
+    mux_original_audio(
+        raw_out_mp4,
+        prepared_mp4,
+        final_mp4,
+        keep_audio=cfg.keep_audio,
+        override_audio=swapped_audio_wav,
+    )
     review_artifacts = build_swap_review_artifacts(
         prepared_mp4,
         final_mp4,
@@ -1097,6 +1160,7 @@ def run_wan_vace_face_swap(
         "vace_stats": done_info,
         "final_mp4": str(final_mp4),
         "raw_mp4": str(raw_out_mp4),
+        "swapped_audio_wav": str(swapped_audio_wav) if swapped_audio_wav else None,
         "head_mask_preview_png": str(mask_preview_local) if mask_preview_local.is_file() else None,
         "compare_mp4": str(review_artifacts["compare_mp4"]) if review_artifacts.get("compare_mp4") else None,
         "contact_png": str(review_artifacts["contact_png"]) if review_artifacts.get("contact_png") else None,

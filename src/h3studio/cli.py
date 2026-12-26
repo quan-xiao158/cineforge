@@ -1566,6 +1566,11 @@ def face_swap(
     lora_strength: float = typer.Option(0.9, "--lora-strength", help="LoRA strength_model."),
     head_expand_w: float = typer.Option(1.45, "--head-expand-w", help="Horizontal head mask expansion ratio."),
     head_expand_h: float = typer.Option(1.55, "--head-expand-h", help="Vertical head mask expansion ratio."),
+    voice_ref: Optional[Path] = typer.Option(None, "--voice-ref", help="Optional target voice reference audio/video for Colab GPU Demucs+Seed-VC voice swap."),
+    voice_keep_bg: bool = typer.Option(True, "--voice-keep-bg/--voice-no-bg", help="Separate vocals with Demucs and preserve original BGM/SFX."),
+    voice_steps: int = typer.Option(25, "--voice-steps", help="Seed-VC diffusion steps."),
+    voice_pitch: int = typer.Option(0, "--voice-pitch", help="Seed-VC semitone pitch shift."),
+    voice_f0: bool = typer.Option(False, "--voice-singing/--voice-speech", help="Use F0 44kHz singing model instead of 22kHz speech model."),
     swaps_dir: Optional[Path] = typer.Option(None, "--swaps-dir", help="Root directory for swap jobs (defaults to swaps/)."),
     gpu: str = typer.Option("A100", "--gpu", help="Preferred Colab GPU type: A100, G4, or H100."),
     high_mem: bool = typer.Option(True, "--high-mem/--no-high-mem", help="Request high-RAM Colab runtime."),
@@ -1593,6 +1598,11 @@ def face_swap(
         target_point=pt,
         head_expand_w=head_expand_w,
         head_expand_h=head_expand_h,
+        voice_ref=str(voice_ref.resolve()) if voice_ref is not None else None,
+        voice_keep_bg=voice_keep_bg,
+        voice_steps=voice_steps,
+        voice_pitch_shift=voice_pitch,
+        voice_f0_condition=voice_f0,
     )
     root = swaps_dir or _default_swaps_root()
     try:
@@ -1621,6 +1631,8 @@ def face_swap(
         console.print(f"  Graph JSON:      {res['graph_json']}")
         console.print(f"  Bootstrap:       {res['bootstrap_script']}")
         console.print(f"  Runner script:   {res['runner_script']}")
+        if res.get("voice_swap_script"):
+            console.print(f"  Voice swap script: {res['voice_swap_script']}")
         return
 
     stats = res.get("vace_stats") or {}
@@ -1628,6 +1640,8 @@ def face_swap(
         f"[bold green]VACE face-swap complete:[/bold green] {res['final_mp4']} "
         f"(tracked={stats.get('tracked_frames')}/{stats.get('total_frames')} frames, chunks={stats.get('chunks')})"
     )
+    if res.get("swapped_audio_wav"):
+        console.print(f"  Swapped audio WAV:    {res['swapped_audio_wav']}")
     if res.get("head_mask_preview_png"):
         console.print(f"  Head mask preview:    {res['head_mask_preview_png']}")
     if res.get("compare_mp4"):
