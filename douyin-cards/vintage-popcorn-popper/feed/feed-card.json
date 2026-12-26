@@ -19,7 +19,7 @@
   ],
   "BgmConfig": {
     "auto_play": true,
-    "landing_behavior": "pause",
+    "landing_behavior": "continue",
     "bgm_ducking_volume": 0.2
   }
 }
