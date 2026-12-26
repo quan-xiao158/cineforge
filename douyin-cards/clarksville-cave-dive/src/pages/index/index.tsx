@@ -1,10 +1,10 @@
 import { Image, ScrollView, Text, View } from '@tarojs/components'
-import Taro, { useDidHide, useDidShow, useLoad, useShareAppMessage, useUnload } from '@tarojs/taro'
+import Taro, { useDidHide, useLoad, useShareAppMessage, useUnload } from '@tarojs/taro'
 import { Button } from '@open-dy/vibecoding-sdk-taro/ui/button'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CustomNavSpace } from '@/components/custom-nav-space'
-import { FirstPersonCaveCanvas } from '@/components/FirstPersonCaveCanvas'
-import { CAVE_ASSETS } from '@/assets/manifest'
+import { Cave3DViewport } from '@/components/Cave3DViewport'
+import { WristMinimap } from '@/components/WristMinimap'
 import {
   ALL_ENDING_IDS,
   DIVE_ENDINGS,
@@ -13,8 +13,6 @@ import {
   GEAR_MAP,
   RECOMMENDED_MAX_WEIGHT_KG,
   REQUIRED_GEAR_IDS,
-  getDepthByProgress,
-  getSegmentByProgress,
   type DiveEvent,
   type DiveEventChoice,
   type DiveOutcomeId,
@@ -28,15 +26,23 @@ import {
   createDefaultLoadout,
   createDiveSession,
   createEmptyLoadout,
-  stepDiveState,
   type DiveDirection,
+  type DiveMoveInput,
   type DiveState,
   type GearLoadout,
   type LightSource,
-  type SpeedMode,
+  type PlacedArrow,
 } from '@/game/dive-engine'
 
 type PagePhase = 'prep' | 'diving' | 'summary'
+type MoveBtnKey = keyof DiveMoveInput
+
+type TouchLike = { identifier?: number }
+type TouchEventLike = {
+  changedTouches?: TouchLike[]
+  touches?: TouchLike[]
+  stopPropagation?: () => void
+}
 
 type SavedRecord = {
   bestDepthM: number
@@ -79,6 +85,24 @@ function formatDuration(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
 }
 
+function getTouchId(e: TouchEventLike): number | null {
+  const touch = e.changedTouches?.[0] ?? e.touches?.[0]
+  return touch && typeof touch.identifier === 'number' ? touch.identifier : null
+}
+
+function eventHasTouchId(e: TouchEventLike, targetId: number): boolean {
+  const list = e.changedTouches
+  if (!list || list.length === 0) return true
+  for (let i = 0; i < list.length; i++) {
+    if (list[i]?.identifier === targetId) return true
+  }
+  return false
+}
+
+function stopTouch(e: TouchEventLike) {
+  e.stopPropagation?.()
+}
+
 function SegmentedBar({
   pct,
   activeColorClass,
@@ -117,14 +141,11 @@ function SegmentedBar({
 
 interface HudSnapshot {
   progressPct: number
+  distanceM: number
   depthM: number
-  segmentIndex: number
-  segmentName: string
-  sceneKey: keyof typeof CAVE_ASSETS
+  zoneName: string
   direction: DiveDirection
   paused: boolean
-  speedMode: SpeedMode
-  hovering: boolean
   airBar: number
   maxAirBar: number
   airPct: number
@@ -139,20 +160,22 @@ interface HudSnapshot {
   activeEvent: DiveEvent | null
   inventory: GearLoadout
   reachedCathedral: boolean
+  pos: { x: number; z: number }
+  yaw: number
+  exploredKeys: string[]
+  placedArrows: PlacedArrow[]
+  inDeadEnd: boolean
+  hasComputer: boolean
 }
 
 function snapshotFromState(s: DiveState): HudSnapshot {
-  const seg = getSegmentByProgress(s.progressPct)
   return {
     progressPct: s.progressPct,
-    depthM: getDepthByProgress(s.progressPct),
-    segmentIndex: seg.index,
-    segmentName: seg.name,
-    sceneKey: seg.sceneKey,
+    distanceM: Math.round(s.totalDistanceM),
+    depthM: s.depthM,
+    zoneName: s.zoneName,
     direction: s.direction,
     paused: s.paused,
-    speedMode: s.speedMode,
-    hovering: s.hovering,
     airBar: Math.round(s.airBar),
     maxAirBar: Math.round(s.maxAirBar),
     airPct: Math.round((s.airBar / Math.max(1, s.maxAirBar)) * 100),
@@ -167,6 +190,12 @@ function snapshotFromState(s: DiveState): HudSnapshot {
     activeEvent: s.activeEvent,
     inventory: { ...s.inventory },
     reachedCathedral: s.reachedCathedral,
+    pos: { x: s.pos.x, z: s.pos.z },
+    yaw: s.yaw,
+    exploredKeys: [...s.exploredKeys],
+    placedArrows: [...s.placedArrows],
+    inDeadEnd: s.inDeadEnd,
+    hasComputer: (s.inventory.computer || 0) > 0,
   }
 }
 
@@ -180,9 +209,22 @@ export default function Index() {
   const [preselectId, setPreselectId] = useState<GearId | null>(null)
   const [loadout, setLoadout] = useState<GearLoadout>(() => createDefaultLoadout('reel'))
   const [showBag, setShowBag] = useState(false)
+  const [mapExpanded, setMapExpanded] = useState(false)
   const [record, setRecord] = useState<SavedRecord>(() => loadRecord())
+  const [pressedBtns, setPressedBtns] = useState<DiveMoveInput>({
+    forward: false,
+    left: false,
+    right: false,
+  })
 
   const simRef = useRef<DiveState>(DEFAULT_FALLBACK_SESSION)
+  const inputRef = useRef<DiveMoveInput>({ forward: false, left: false, right: false })
+  const btnTouchIdsRef = useRef<Record<MoveBtnKey, number | null>>({
+    forward: null,
+    left: null,
+    right: null,
+  })
+
   const [hud, setHud] = useState<HudSnapshot>(() => snapshotFromState(DEFAULT_FALLBACK_SESSION))
   const [summaryData, setSummaryData] = useState<{
     outcome: DiveOutcomeId
@@ -194,9 +236,27 @@ export default function Index() {
     logs: string[]
   } | null>(null)
 
-  const hiddenRef = useRef(false)
-  const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const lastTickTsRef = useRef<number>(Date.now())
+  const clearInputs = useCallback(() => {
+    inputRef.current.forward = false
+    inputRef.current.left = false
+    inputRef.current.right = false
+    btnTouchIdsRef.current.forward = null
+    btnTouchIdsRef.current.left = null
+    btnTouchIdsRef.current.right = null
+    setPressedBtns((prev) =>
+      prev.forward || prev.left || prev.right
+        ? { forward: false, left: false, right: false }
+        : prev,
+    )
+  }, [])
+
+  const handleHaptic = useCallback((kind: 'light' | 'medium') => {
+    try {
+      Taro.vibrateShort({ type: kind })
+    } catch {
+      // ignore unsupported haptic errors
+    }
+  }, [])
 
   useShareAppMessage(({ from }) =>
     from === 'button'
@@ -216,17 +276,12 @@ export default function Index() {
     }
   })
 
-  const stopSimTimer = useCallback(() => {
-    if (tickTimerRef.current !== null) {
-      clearInterval(tickTimerRef.current)
-      tickTimerRef.current = null
-    }
-  }, [])
-
   const finishDiveIfNeeded = useCallback(() => {
     const s = simRef.current
     if (s.phase !== 'summary' || !s.outcome) return false
-    stopSimTimer()
+    clearInputs()
+    setShowBag(false)
+    setMapExpanded(false)
     const ending = DIVE_ENDINGS[s.outcome]
     setSummaryData({
       outcome: s.outcome,
@@ -254,55 +309,43 @@ export default function Index() {
     })
     setPhase('summary')
     return true
-  }, [stopSimTimer])
+  }, [clearInputs])
 
-  const startSimTimer = useCallback(() => {
-    stopSimTimer()
-    lastTickTsRef.current = Date.now()
-    tickTimerRef.current = setInterval(() => {
-      if (hiddenRef.current) return
-      const now = Date.now()
-      const dt = Math.min(0.25, Math.max(0.05, (now - lastTickTsRef.current) / 1000))
-      lastTickTsRef.current = now
-      const s = simRef.current
-      if (s.phase !== 'diving' || s.paused || s.activeEvent) return
-      stepDiveState(s, dt)
-      if (!finishDiveIfNeeded()) {
-        setHud(snapshotFromState(s))
-      }
-    }, 180)
-  }, [finishDiveIfNeeded, stopSimTimer])
+  const handleHudSync = useCallback(() => {
+    setHud(snapshotFromState(simRef.current))
+  }, [])
+
+  const handleDiveFinished = useCallback(() => {
+    finishDiveIfNeeded()
+  }, [finishDiveIfNeeded])
+
+  // Clear held movement whenever phase switches or an event modal interrupts
+  useEffect(() => {
+    clearInputs()
+  }, [phase, clearInputs])
 
   useEffect(() => {
-    if (phase === 'diving' && !hiddenRef.current) {
-      startSimTimer()
-    } else {
-      stopSimTimer()
+    if (hud.activeEvent) {
+      clearInputs()
     }
-    return stopSimTimer
-  }, [phase, startSimTimer, stopSimTimer])
+  }, [hud.activeEvent, clearInputs])
 
   useDidHide(() => {
-    hiddenRef.current = true
-    stopSimTimer()
-  })
-
-  useDidShow(() => {
-    hiddenRef.current = false
-    if (phase === 'diving') {
-      lastTickTsRef.current = Date.now()
-      startSimTimer()
-    }
+    clearInputs()
   })
 
   useUnload(() => {
-    stopSimTimer()
+    clearInputs()
   })
 
   const metrics = useMemo(() => calcLoadoutMetrics(loadout), [loadout])
   const categoryItems = useMemo(
     () => GEAR_ITEMS.filter((item) => item.category === activeCat),
     [activeCat],
+  )
+  const bagCount = useMemo(
+    () => BAG_CONSUMABLES.reduce((sum, id) => sum + (hud.inventory[id] || 0), 0),
+    [hud.inventory],
   )
 
   const handleAdjustQty = useCallback((id: GearId, delta: number) => {
@@ -332,116 +375,136 @@ export default function Index() {
       })
       return
     }
+    clearInputs()
     const session = createDiveSession(loadout)
     simRef.current = session
     setHud(snapshotFromState(session))
     setShowBag(false)
+    setMapExpanded(false)
     setPhase('diving')
-  }, [loadout, metrics])
-
-  const handleSetSpeed = useCallback((mode: SpeedMode) => {
-    const s = simRef.current
-    s.hovering = false
-    s.speedMode = mode
-    setHud(snapshotFromState(s))
-  }, [])
-
-  const handleToggleHover = useCallback(() => {
-    const s = simRef.current
-    s.hovering = !s.hovering
-    if (s.hovering) {
-      s.log = '已切入悬停稳流：控呼吸降低耗气，等待淤泥沉降。'
-    }
-    setHud(snapshotFromState(s))
-  }, [])
+  }, [clearInputs, loadout, metrics])
 
   const handleTurnBack = useCallback(() => {
     const s = simRef.current
-    if (s.direction !== 'outbound') return
     s.direction = 'return'
-    s.hovering = false
-    s.log = '你已主动确认折返，沿着黄色引导绳向入口湖厅撤离！'
+    const distXZ = Math.hypot(s.pos.x, s.pos.z)
+    s.yaw = distXZ > 0.2 ? Math.atan2(s.pos.x, s.pos.z) : Math.PI
+    s.log = '已标记返程并朝向入口湖厅，按住「前进」沿引导绳撤离。'
+    handleHaptic('light')
     setHud(snapshotFromState(s))
-  }, [])
+  }, [handleHaptic])
 
   const handleTogglePause = useCallback(() => {
+    clearInputs()
     const s = simRef.current
     s.paused = !s.paused
-    lastTickTsRef.current = Date.now()
     setHud(snapshotFromState(s))
-  }, [])
+  }, [clearInputs])
+
+  const handleToggleBag = useCallback(() => {
+    clearInputs()
+    setShowBag((prev) => !prev)
+  }, [clearInputs])
+
+  const handleMapExpandChange = useCallback(
+    (expanded: boolean) => {
+      if (expanded) clearInputs()
+      setMapExpanded(expanded)
+    },
+    [clearInputs],
+  )
 
   const handleEventChoice = useCallback(
     (choice: DiveEventChoice) => {
       const s = simRef.current
       if (choice.requiresGear && (s.inventory[choice.requiresGear] || 0) <= 0) return
       applyEventChoice(s, choice)
-      lastTickTsRef.current = Date.now()
+      handleHaptic('medium')
       if (!finishDiveIfNeeded()) {
         setHud(snapshotFromState(s))
       }
     },
-    [finishDiveIfNeeded],
+    [finishDiveIfNeeded, handleHaptic],
   )
 
-  const handleUseBagItem = useCallback((id: GearId) => {
-    const s = simRef.current
-    if (applyConsumableItem(s, id)) {
-      setHud(snapshotFromState(s))
-    }
-  }, [])
+  const handleUseBagItem = useCallback(
+    (id: GearId) => {
+      const s = simRef.current
+      if (applyConsumableItem(s, id)) {
+        handleHaptic('medium')
+        setShowBag(false)
+        setHud(snapshotFromState(s))
+      }
+    },
+    [handleHaptic],
+  )
 
   const handleBackToPrep = useCallback(() => {
-    stopSimTimer()
+    clearInputs()
     setShowBag(false)
+    setMapExpanded(false)
     setPhase('prep')
-  }, [stopSimTimer])
+  }, [clearInputs])
+
+  const handleBtnTouchStart = useCallback(
+    (key: MoveBtnKey) => (e: TouchEventLike) => {
+      e.stopPropagation?.()
+      const touchId = getTouchId(e)
+      btnTouchIdsRef.current[key] = touchId
+      inputRef.current[key] = true
+      setPressedBtns((prev) => (prev[key] ? prev : { ...prev, [key]: true }))
+    },
+    [],
+  )
+
+  const handleBtnTouchEnd = useCallback(
+    (key: MoveBtnKey) => (e: TouchEventLike) => {
+      e.stopPropagation?.()
+      const activeId = btnTouchIdsRef.current[key]
+      if (activeId !== null && !eventHasTouchId(e, activeId)) return
+      btnTouchIdsRef.current[key] = null
+      inputRef.current[key] = false
+      setPressedBtns((prev) => (prev[key] ? { ...prev, [key]: false } : prev))
+    },
+    [],
+  )
 
   const endingInfo = summaryData ? DIVE_ENDINGS[summaryData.outcome] : null
   const isOverweight = metrics.weightKg > RECOMMENDED_MAX_WEIGHT_KG
+  const viewportPaused = hud.paused || showBag || mapExpanded
 
   return (
     <View className="relative flex h-screen w-full flex-col overflow-hidden bg-[#071317] text-[#f2fbfc]">
-      {/* ========== FULL-BLEED BACKGROUND / 1ST-PERSON CANVAS ========== */}
-      {phase === 'diving' ? (
-        <FirstPersonCaveCanvas
+      {/* ========== UNCONDITIONAL FULL-BLEED 3D VIEWPORT (FRAME 1) ========== */}
+      <View className="absolute inset-0 z-0">
+        <Cave3DViewport
           simRef={simRef}
-          active
-          sceneKey={hud.sceneKey}
-          progressPct={hud.progressPct}
-          visibility={hud.visibility}
-          warmth={hud.warmth}
-          airPct={hud.airPct}
-          lightSource={hud.lightSource}
-          direction={hud.direction}
-          hovering={hud.hovering}
-          speedMode={hud.speedMode}
+          inputRef={inputRef}
+          phase={phase}
+          paused={viewportPaused}
+          onHudSync={handleHudSync}
+          onDiveFinished={handleDiveFinished}
+          onHaptic={handleHaptic}
         />
-      ) : (
-        <View className="absolute inset-0 z-0 overflow-hidden bg-[#061116]">
-          <Image
-            src={
-              phase === 'summary' && summaryData?.reachedCathedral
-                ? CAVE_ASSETS.sceneCathedral
-                : phase === 'summary'
-                  ? CAVE_ASSETS.sceneLakeSump
-                  : CAVE_ASSETS.cardHero
-            }
-            mode="aspectFill"
-            className="h-full w-full opacity-45"
-          />
-          <View
-            className="absolute inset-0"
-            style={{
-              backgroundImage:
-                'linear-gradient(180deg, rgba(6,17,22,0.58) 0%, rgba(6,17,22,0.78) 42%, rgba(5,14,18,0.95) 100%)',
-            }}
-          />
-        </View>
-      )}
+      </View>
+
+      {/* Light translucent scrim over live 3D lake entrance in prep/summary for crisp text */}
+      {phase !== 'diving' ? (
+        <View
+          className="absolute inset-0 z-[1]"
+          style={{
+            pointerEvents: 'none',
+            backgroundImage:
+              'linear-gradient(180deg, rgba(4,12,16,0.40) 0%, rgba(5,14,18,0.66) 44%, rgba(4,11,15,0.88) 100%)',
+          }}
+        />
+      ) : null}
 
       {/* ========== FOREGROUND CONTENT LAYER (UNCONDITIONAL CustomNavSpace) ========== */}
-      <View className="relative z-10 flex min-h-0 flex-1 flex-col">
+      <View
+        className="relative z-10 flex min-h-0 flex-1 flex-col"
+        style={{ pointerEvents: phase === 'diving' ? 'none' : 'auto' }}
+      >
         <CustomNavSpace />
 
         {/* ----- PHASE 1: DIVE PREP ----- */}
@@ -456,7 +519,7 @@ export default function Index() {
                 <Text className="block text-2xl font-bold leading-8 text-[#f2fbfc]">下潜整备</Text>
               </View>
               <View
-                className="rounded-md border border-[#2ee6d6]/50 bg-[#102c34]/80 px-2.5 py-1.5"
+                className="rounded-md border border-[#2ee6d6]/50 bg-[#102c34]/75 px-2.5 py-1.5"
                 onClick={() => setShowHydro((prev) => !prev)}
               >
                 <Text className="block text-xs font-semibold text-[#2ee6d6]">
@@ -466,7 +529,7 @@ export default function Index() {
             </View>
 
             {showHydro ? (
-              <View className="cave-fade-up mb-2.5 rounded-xl border border-[#2ee6d6]/30 bg-[#09181e]/90 px-3 py-2.5">
+              <View className="cave-fade-up mb-2.5 rounded-xl border border-[#2ee6d6]/30 bg-[#09181e]/82 px-3 py-2.5">
                 <View className="mb-1.5 flex flex-row justify-between">
                   <View className="flex flex-col gap-0.5">
                     <Text className="block text-xs text-cyan-100/65">水温</Text>
@@ -482,7 +545,7 @@ export default function Index() {
                   </View>
                 </View>
                 <Text className="block text-xs leading-4 text-cyan-100/80">
-                  往返铁律「三分法则」：去程消耗不超过总气量 1/3，留足 1/3 返程与 1/3 应急余气，安全游回湖厅才算通关。
+                  往返铁律「三分法则」：去程消耗不超过总气量 1/3，留足 1/3 返程与 1/3 应急余气，自由探索分岔暗道后游回湖厅才算通关。
                 </Text>
               </View>
             ) : null}
@@ -496,7 +559,7 @@ export default function Index() {
             ) : null}
 
             {/* 3-Column Metrics */}
-            <View className="mb-2 flex flex-row items-center rounded-xl border border-cyan-100/20 bg-[#08161c]/90 px-3 py-2.5">
+            <View className="mb-2 flex flex-row items-center rounded-xl border border-cyan-100/20 bg-[#08161c]/78 px-3 py-2.5">
               <View className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <Text className="block text-xs text-cyan-100/70">当前负重</Text>
                 <View className="flex flex-row items-baseline gap-1">
@@ -535,7 +598,7 @@ export default function Index() {
             </View>
 
             {/* Required Gear Quick Add Bar */}
-            <View className="mb-2.5 flex flex-row items-center justify-between gap-1.5 rounded-lg border border-cyan-100/15 bg-[#08161c]/80 px-2.5 py-1.5">
+            <View className="mb-2.5 flex flex-row items-center justify-between gap-1.5 rounded-lg border border-cyan-100/15 bg-[#08161c]/72 px-2.5 py-1.5">
               <Text className="block whitespace-nowrap text-xs text-cyan-100/75">最低条件</Text>
               <View className="flex flex-row flex-wrap justify-end gap-1.5">
                 {REQUIRED_GEAR_IDS.map((id) => {
@@ -576,8 +639,8 @@ export default function Index() {
                     key={cat.id}
                     className={
                       isActive
-                        ? 'flex flex-1 items-center justify-center rounded-md border border-[#2ee6d6] bg-[#12383e]/95 px-1 py-2'
-                        : 'flex flex-1 items-center justify-center rounded-md border border-cyan-100/15 bg-[#09171d]/85 px-1 py-2'
+                        ? 'flex flex-1 items-center justify-center rounded-md border border-[#2ee6d6] bg-[#12383e]/90 px-1 py-2'
+                        : 'flex flex-1 items-center justify-center rounded-md border border-cyan-100/15 bg-[#09171d]/76 px-1 py-2'
                     }
                     onClick={() => setActiveCat(cat.id)}
                   >
@@ -615,8 +678,8 @@ export default function Index() {
                         key={item.id}
                         className={
                           qty > 0
-                            ? 'flex flex-row items-center gap-2.5 rounded-xl border border-[#2ee6d6]/50 bg-[#0d1b21]/95 p-2.5'
-                            : 'flex flex-row items-center gap-2.5 rounded-xl border border-cyan-100/15 bg-[#0d1b21]/90 p-2.5'
+                            ? 'flex flex-row items-center gap-2.5 rounded-xl border border-[#2ee6d6]/50 bg-[#0d1b21]/84 p-2.5'
+                            : 'flex flex-row items-center gap-2.5 rounded-xl border border-cyan-100/15 bg-[#0d1b21]/78 p-2.5'
                         }
                       >
                         <View className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#0d1b21]">
@@ -675,14 +738,14 @@ export default function Index() {
                 className="absolute bottom-0 left-0 right-0 h-6"
                 style={{
                   backgroundImage:
-                    'linear-gradient(180deg, rgba(5,14,18,0) 0%, rgba(5,14,18,0.94) 100%)',
+                    'linear-gradient(180deg, rgba(5,14,18,0) 0%, rgba(5,14,18,0.88) 100%)',
                   pointerEvents: 'none',
                 }}
               />
             </View>
 
             {/* Fixed Bottom Action Bar */}
-            <View className="flex flex-col gap-2 border-t border-cyan-100/15 bg-[#050e12]/95 pb-5 pt-2">
+            <View className="flex flex-col gap-2 border-t border-cyan-100/15 bg-[#050e12]/84 pb-5 pt-2">
               {!metrics.canStart ? (
                 <View className="rounded-md border border-[#f5c451]/35 bg-[#f5c451]/10 px-2.5 py-1.5">
                   <Text className="block text-xs text-[#f5c451]">
@@ -698,14 +761,14 @@ export default function Index() {
               ) : (
                 <View className="rounded-md border border-[#2ee6d6]/35 bg-[#2ee6d6]/10 px-2.5 py-1.5">
                   <Text className="block text-xs text-[#2ee6d6]">
-                    必备安全装备齐全 · 点击确认下潜进入第一人称溶洞
+                    必备安全装备齐全 · 进入实时 3D 溶洞自由双指潜行
                   </Text>
                 </View>
               )}
 
               <View className="flex flex-row gap-2.5">
                 <Button
-                  className="h-11 flex-1 rounded-lg border border-cyan-100/25 bg-[#0e1e24]/95 text-sm font-semibold text-cyan-50"
+                  className="h-11 flex-1 rounded-lg border border-cyan-100/25 bg-[#0e1e24]/90 text-sm font-semibold text-cyan-50"
                   onClick={handleResetLoadout}
                 >
                   重置配装
@@ -725,25 +788,33 @@ export default function Index() {
           </View>
         ) : null}
 
-        {/* ----- PHASE 2: FIRST-PERSON DIVE HUD ----- */}
+        {/* ----- PHASE 2: REAL-TIME 3D FIRST-PERSON DIVE HUD ----- */}
         {phase === 'diving' ? (
           <View className="flex min-h-0 flex-1 flex-col px-2.5 pb-4">
             {/* Compact Frosted Top HUD */}
-            <View className="mt-1 flex flex-col gap-1.5 rounded-xl border border-cyan-100/20 bg-[#061218]/85 p-2.5">
-              <View className="flex flex-row items-center justify-between">
-                <View className="flex flex-row items-center gap-1.5">
+            <View
+              className="mt-1 flex flex-col gap-1.5 rounded-xl border border-cyan-100/20 bg-[#061218]/80 p-2"
+              style={{ pointerEvents: 'auto' }}
+              onTouchStart={stopTouch}
+              onTouchMove={stopTouch}
+              onTouchEnd={stopTouch}
+            >
+              <View className="flex flex-row items-center justify-between gap-2">
+                <View className="flex min-w-0 flex-1 flex-row items-center gap-1.5">
                   <Text
                     className={
                       hud.direction === 'return'
-                        ? 'block rounded border border-[#f5c451] bg-[#f5c451] px-1.5 py-0.5 text-xs font-bold text-[#041316]'
-                        : 'block rounded border border-[#2ee6d6]/50 bg-[#2ee6d6]/20 px-1.5 py-0.5 text-xs font-bold text-[#f2fbfc]'
+                        ? 'block shrink-0 rounded border border-[#f5c451] bg-[#f5c451] px-1.5 py-0.5 text-xs font-bold text-[#041316]'
+                        : 'block shrink-0 rounded border border-[#2ee6d6]/50 bg-[#2ee6d6]/20 px-1.5 py-0.5 text-xs font-bold text-[#f2fbfc]'
                     }
                   >
-                    {hud.direction === 'return' ? '返程' : `第0${hud.segmentIndex}段`}
+                    {hud.direction === 'return' ? '返程' : '深入'}
                   </Text>
-                  <Text className="block text-sm font-bold text-[#f2fbfc]">{hud.segmentName}</Text>
+                  <Text className="block min-w-0 flex-1 truncate text-sm font-bold text-[#f2fbfc]">
+                    {hud.zoneName}
+                  </Text>
                 </View>
-                <View className="flex flex-row items-center gap-2">
+                <View className="flex shrink-0 flex-row items-center gap-2">
                   <Text className="cave-tabular block text-xs font-semibold text-cyan-200">
                     {`水深 ${hud.depthM.toFixed(1)}m`}
                   </Text>
@@ -758,7 +829,7 @@ export default function Index() {
                 </View>
               </View>
 
-              {/* 4 Segmented Vitals (cold abyssal tactical palette) */}
+              {/* 4 Segmented Vitals */}
               <View className="flex flex-row gap-1.5">
                 <View className="flex min-w-0 flex-1 flex-col gap-1">
                   <View className="flex flex-row items-baseline justify-between">
@@ -819,12 +890,12 @@ export default function Index() {
                 </View>
               </View>
 
-              {/* Bidirectional Track */}
-              <View className="flex flex-row items-center justify-between">
+              {/* Progress / Distance Readout */}
+              <View className="flex flex-row items-center justify-between gap-2">
                 <Text className="cave-tabular block text-xs font-medium text-cyan-50/90">
                   {hud.direction === 'outbound'
-                    ? `深入进度 ${Math.round(hud.progressPct)}% · 目标秘境`
-                    : `撤离进度 ${Math.round(100 - hud.progressPct)}% · 返回湖厅水面`}
+                    ? `纵深 ${Math.round(hud.progressPct)}% · 累计 ${hud.distanceM}m`
+                    : `撤离返程 ${Math.round(100 - hud.progressPct)}% · 累计 ${hud.distanceM}m`}
                 </Text>
                 <Text className="cave-tabular block text-xs text-cyan-100/80">
                   {`余气 ${hud.airBar}/${hud.maxAirBar} bar`}
@@ -850,106 +921,178 @@ export default function Index() {
             </View>
 
             {/* Single-line Narrative Ticker */}
-            <View className="mt-1.5 flex flex-row items-center gap-1.5 rounded-md border border-cyan-100/15 bg-[#061218]/80 px-2.5 py-1.5">
-              <View className="h-3.5 w-0.5 shrink-0 rounded bg-[#2ee6d6]" />
-              <Text className="block whitespace-nowrap text-xs font-bold text-[#2ee6d6]">潜行记录</Text>
+            <View
+              className="mt-1.5 flex flex-row items-center gap-1.5 rounded-md border border-cyan-100/15 bg-[#061218]/78 px-2.5 py-1"
+              style={{ pointerEvents: 'auto' }}
+              onTouchStart={stopTouch}
+              onTouchMove={stopTouch}
+              onTouchEnd={stopTouch}
+            >
+              <View className="h-3 w-0.5 shrink-0 rounded bg-[#2ee6d6]" />
+              <Text className="block whitespace-nowrap text-xs font-bold text-[#2ee6d6]">记录</Text>
               <Text className="block min-w-0 flex-1 truncate text-xs text-cyan-50">{hud.log}</Text>
             </View>
 
-            {hud.direction === 'outbound' && hud.airPct <= 68 && !hud.activeEvent ? (
-              <View
-                className="cave-pulse mt-1.5 flex justify-center rounded-md border border-[#f5c451]/65 bg-[#f5c451]/20 px-2.5 py-1.5"
-                onClick={handleTurnBack}
-              >
-                <Text className="block text-center text-xs font-bold text-[#f5c451]">
-                  已触三分法则 2/3 气量线 · 点击立即折返撤离 ›
-                </Text>
-              </View>
-            ) : null}
-
-            {/* Open 1st-Person Viewport */}
-            <View className="min-h-0 flex-1" />
-
-            {/* Bottom Control Bar */}
-            <View className="flex flex-col gap-2 rounded-xl border border-cyan-100/20 bg-[#061218]/85 p-2.5">
-              <View className="flex flex-row items-center justify-between">
-                <Text className="block text-xs text-cyan-100/80">
-                  {hud.hovering
-                    ? '当前状态：悬停稳流（淤泥沉降中）'
-                    : hud.direction === 'return'
-                      ? '撤离速度（沿黄绳返回水面）'
-                      : '潜行速度'}
-                </Text>
-                {hud.direction === 'outbound' ? (
+            {/* Banners (left) + Fog-of-war WristMinimap (top-right, non-overlapping) */}
+            <View className="mt-1.5 flex flex-row items-start justify-between gap-2">
+              <View className="flex min-w-0 flex-1 flex-col gap-1.5">
+                {hud.direction === 'outbound' && hud.airPct <= 68 && !hud.activeEvent ? (
                   <View
-                    className="rounded border border-[#f5c451]/60 bg-[#f5c451]/20 px-2 py-0.5"
+                    className="cave-pulse rounded-md border border-[#f5c451]/65 bg-[#f5c451]/20 px-2.5 py-1.5"
+                    style={{ pointerEvents: 'auto' }}
+                    onTouchStart={stopTouch}
+                    onTouchMove={stopTouch}
+                    onTouchEnd={stopTouch}
                     onClick={handleTurnBack}
                   >
-                    <Text className="block text-xs font-bold text-[#f5c451]">↩ 立即折返</Text>
+                    <Text className="block text-xs font-bold leading-4 text-[#f5c451]">
+                      余气触及 2/3 折返线 · 点击转向返回湖厅 ›
+                    </Text>
                   </View>
-                ) : (
-                  <Text className="block text-xs font-bold text-[#f5c451]">返程撤离中</Text>
-                )}
+                ) : null}
+
+                {hud.inDeadEnd && !hud.activeEvent ? (
+                  <View
+                    className="rounded-md border border-red-400/55 bg-red-950/65 px-2.5 py-1.5"
+                    style={{ pointerEvents: 'auto' }}
+                  >
+                    <Text className="block text-xs font-bold leading-4 text-red-200">
+                      塌方死胡同 · 请转身沿来路退回岔口
+                    </Text>
+                  </View>
+                ) : null}
               </View>
 
-              <View className="flex flex-row items-center gap-1.5">
+              <View className="shrink-0">
+                <WristMinimap
+                  exploredKeys={hud.exploredKeys}
+                  pos={hud.pos}
+                  yaw={hud.yaw}
+                  placedArrows={hud.placedArrows}
+                  hasComputer={hud.hasComputer}
+                  airPct={hud.airPct}
+                  direction={hud.direction}
+                  depthM={hud.depthM}
+                  zoneName={hud.zoneName}
+                  onToggleExpand={handleMapExpandChange}
+                />
+              </View>
+            </View>
+
+            {/* Open Touch-Look 3D Viewport */}
+            <View className="min-h-0 flex-1" />
+
+            {/* Bottom Dual-Thumb CF-Mobile Controls */}
+            <View className="flex flex-row items-end justify-between gap-2 pb-1">
+              {/* Left: Inverted-T Movement Pad (NO backward button) */}
+              <View
+                className="cave-ctrl-pad flex flex-col items-center gap-2"
+                style={{ pointerEvents: 'auto' }}
+                onTouchStart={stopTouch}
+                onTouchMove={stopTouch}
+                onTouchEnd={stopTouch}
+                onTouchCancel={stopTouch}
+              >
                 <View
                   className={
-                    !hud.hovering && hud.speedMode === 'slow'
-                      ? 'flex h-11 flex-1 items-center justify-center rounded-lg border border-[#2ee6d6] bg-[#123c40]/95'
-                      : 'flex h-11 flex-1 items-center justify-center rounded-lg border border-cyan-100/20 bg-[#0c1c22]/90'
+                    pressedBtns.forward
+                      ? 'cave-ctrl-btn is-pressed flex h-13 w-[74px] items-center justify-center rounded-xl'
+                      : 'cave-ctrl-btn flex h-13 w-[74px] items-center justify-center rounded-xl'
                   }
-                  onClick={() => handleSetSpeed('slow')}
+                  onTouchStart={handleBtnTouchStart('forward')}
+                  onTouchMove={stopTouch}
+                  onTouchEnd={handleBtnTouchEnd('forward')}
+                  onTouchCancel={handleBtnTouchEnd('forward')}
                 >
-                  <Text className="block whitespace-nowrap text-xs font-semibold text-[#f2fbfc]">
-                    慢游 1x
+                  <Text className="block whitespace-nowrap text-xs font-bold text-[#f2fbfc]">
+                    ▲ 前进
                   </Text>
                 </View>
-                <View
-                  className={
-                    !hud.hovering && hud.speedMode === 'normal'
-                      ? 'flex h-11 flex-1 items-center justify-center rounded-lg border border-[#2ee6d6] bg-[#123c40]/95'
-                      : 'flex h-11 flex-1 items-center justify-center rounded-lg border border-cyan-100/20 bg-[#0c1c22]/90'
-                  }
-                  onClick={() => handleSetSpeed('normal')}
-                >
-                  <Text className="block whitespace-nowrap text-xs font-semibold text-[#f2fbfc]">
-                    巡航 2x
-                  </Text>
+
+                <View className="flex flex-row items-center gap-2">
+                  <View
+                    className={
+                      pressedBtns.left
+                        ? 'cave-ctrl-btn is-pressed flex h-13 w-[68px] items-center justify-center rounded-xl'
+                        : 'cave-ctrl-btn flex h-13 w-[68px] items-center justify-center rounded-xl'
+                    }
+                    onTouchStart={handleBtnTouchStart('left')}
+                    onTouchMove={stopTouch}
+                    onTouchEnd={handleBtnTouchEnd('left')}
+                    onTouchCancel={handleBtnTouchEnd('left')}
+                  >
+                    <Text className="block whitespace-nowrap text-xs font-bold text-[#f2fbfc]">
+                      ◀ 左移
+                    </Text>
+                  </View>
+
+                  <View
+                    className={
+                      pressedBtns.right
+                        ? 'cave-ctrl-btn is-pressed flex h-13 w-[68px] items-center justify-center rounded-xl'
+                        : 'cave-ctrl-btn flex h-13 w-[68px] items-center justify-center rounded-xl'
+                    }
+                    onTouchStart={handleBtnTouchStart('right')}
+                    onTouchMove={stopTouch}
+                    onTouchEnd={handleBtnTouchEnd('right')}
+                    onTouchCancel={handleBtnTouchEnd('right')}
+                  >
+                    <Text className="block whitespace-nowrap text-xs font-bold text-[#f2fbfc]">
+                      ▶ 右移
+                    </Text>
+                  </View>
                 </View>
-                <View
-                  className={
-                    !hud.hovering && hud.speedMode === 'fast'
-                      ? 'flex h-11 flex-1 items-center justify-center rounded-lg border border-[#f5c451] bg-[#4a2c10]/95'
-                      : 'flex h-11 flex-1 items-center justify-center rounded-lg border border-cyan-100/20 bg-[#0c1c22]/90'
-                  }
-                  onClick={() => handleSetSpeed('fast')}
-                >
-                  <Text className="block whitespace-nowrap text-xs font-semibold text-[#f2fbfc]">
-                    加速 3x
-                  </Text>
-                </View>
-                <View className="mx-0.5 h-6 w-px shrink-0 bg-cyan-100/20" />
-                <View
-                  className={
-                    hud.hovering
-                      ? 'flex h-11 w-12 shrink-0 items-center justify-center rounded-lg border border-[#2ee6d6] bg-[#2ee6d6]/25'
-                      : 'flex h-11 w-12 shrink-0 items-center justify-center rounded-lg border border-cyan-100/25 bg-[#0c1c22]/90'
-                  }
-                  onClick={handleToggleHover}
-                >
-                  <Text className="block whitespace-nowrap text-xs font-bold text-[#f2fbfc]">悬停</Text>
-                </View>
+              </View>
+
+              {/* Right: Return cue + Gear Bag + Swipe-Look Tip */}
+              <View
+                className="flex flex-col items-end gap-2"
+                style={{ pointerEvents: 'auto' }}
+                onTouchStart={stopTouch}
+                onTouchMove={stopTouch}
+                onTouchEnd={stopTouch}
+                onTouchCancel={stopTouch}
+              >
+                {hud.direction === 'outbound' ? (
+                  <View
+                    className="rounded-lg border border-[#f5c451]/60 bg-[#3a240c]/82 px-3 py-2"
+                    onClick={handleTurnBack}
+                  >
+                    <Text className="block whitespace-nowrap text-xs font-bold text-[#f5c451]">
+                      ↩ 标记返程
+                    </Text>
+                  </View>
+                ) : (
+                  <View className="rounded-lg border border-[#f5c451]/45 bg-[#3a240c]/65 px-3 py-2">
+                    <Text className="block whitespace-nowrap text-xs font-bold text-[#f5c451]">
+                      返程撤离中
+                    </Text>
+                  </View>
+                )}
+
                 <View
                   className={
                     showBag
-                      ? 'flex h-11 w-12 shrink-0 items-center justify-center rounded-lg border border-[#2ee6d6] bg-[#2ee6d6]/25'
-                      : 'flex h-11 w-12 shrink-0 items-center justify-center rounded-lg border border-cyan-100/25 bg-[#0c1c22]/90'
+                      ? 'relative flex h-12 min-w-[78px] items-center justify-center rounded-xl border border-[#2ee6d6] bg-[#164448]/95 px-3'
+                      : 'relative flex h-12 min-w-[78px] items-center justify-center rounded-xl border border-cyan-100/25 bg-[#08161c]/86 px-3'
                   }
-                  onClick={() => setShowBag((prev) => !prev)}
+                  onClick={handleToggleBag}
                 >
-                  <Text className="block whitespace-nowrap text-xs font-bold text-[#f2fbfc]">装备</Text>
+                  <Text className="block whitespace-nowrap text-xs font-bold text-[#f2fbfc]">
+                    装备
+                  </Text>
+                  {bagCount > 0 ? (
+                    <View className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border border-[#041316] bg-[#2ee6d6] px-1">
+                      <Text className="cave-tabular block text-xs font-extrabold leading-none text-[#041316]">
+                        {String(bagCount)}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
+
+                <Text className="block whitespace-nowrap text-right text-xs text-cyan-100/65">
+                  划屏环顾 / 俯仰调深
+                </Text>
               </View>
             </View>
           </View>
@@ -959,7 +1102,7 @@ export default function Index() {
         {phase === 'summary' && summaryData && endingInfo ? (
           <View className="flex min-h-0 flex-1 flex-col px-3.5 pb-5">
             <ScrollView scrollY className="min-h-0 w-full flex-1">
-              <View className="cave-fade-up mt-2 flex flex-col gap-3 rounded-2xl border border-[#2ee6d6]/35 bg-[#08161c]/95 p-4">
+              <View className="cave-fade-up mt-2 flex flex-col gap-3 rounded-2xl border border-[#2ee6d6]/35 bg-[#08161c]/86 p-4">
                 <View className="flex flex-row items-center gap-3">
                   <View
                     className={
@@ -986,25 +1129,25 @@ export default function Index() {
                 <Text className="block text-sm leading-5 text-cyan-50/90">{endingInfo.summary}</Text>
 
                 <View className="grid grid-cols-2 gap-2">
-                  <View className="flex flex-col gap-0.5 rounded-lg border border-cyan-100/15 bg-[#0c1e26]/90 px-3 py-2.5">
+                  <View className="flex flex-col gap-0.5 rounded-lg border border-cyan-100/15 bg-[#0c1e26]/86 px-3 py-2.5">
                     <Text className="block text-xs text-cyan-100/70">最远潜深</Text>
                     <Text className="cave-tabular block text-lg font-bold text-[#f2fbfc]">
                       {`${summaryData.maxDepthM}m`}
                     </Text>
                   </View>
-                  <View className="flex flex-col gap-0.5 rounded-lg border border-cyan-100/15 bg-[#0c1e26]/90 px-3 py-2.5">
+                  <View className="flex flex-col gap-0.5 rounded-lg border border-cyan-100/15 bg-[#0c1e26]/86 px-3 py-2.5">
                     <Text className="block text-xs text-cyan-100/70">往返总程</Text>
                     <Text className="cave-tabular block text-lg font-bold text-[#f2fbfc]">
                       {`${summaryData.distanceM}m`}
                     </Text>
                   </View>
-                  <View className="flex flex-col gap-0.5 rounded-lg border border-cyan-100/15 bg-[#0c1e26]/90 px-3 py-2.5">
+                  <View className="flex flex-col gap-0.5 rounded-lg border border-cyan-100/15 bg-[#0c1e26]/86 px-3 py-2.5">
                     <Text className="block text-xs text-cyan-100/70">出水余气</Text>
                     <Text className="cave-tabular block text-lg font-bold text-[#2ee6d6]">
                       {`${summaryData.airLeftBar} bar`}
                     </Text>
                   </View>
-                  <View className="flex flex-col gap-0.5 rounded-lg border border-cyan-100/15 bg-[#0c1e26]/90 px-3 py-2.5">
+                  <View className="flex flex-col gap-0.5 rounded-lg border border-cyan-100/15 bg-[#0c1e26]/86 px-3 py-2.5">
                     <Text className="block text-xs text-cyan-100/70">总耗时</Text>
                     <Text className="cave-tabular block text-lg font-bold text-[#f2fbfc]">
                       {formatDuration(summaryData.elapsedSec)}
@@ -1065,7 +1208,12 @@ export default function Index() {
 
       {/* ========== MODALS OVER DIVE VIEW ========== */}
       {phase === 'diving' && hud.activeEvent ? (
-        <View className="absolute inset-0 z-30 flex items-center justify-center bg-[#02080c]/70 p-5">
+        <View
+          className="absolute inset-0 z-30 flex items-center justify-center bg-[#02080c]/70 p-5"
+          onTouchStart={stopTouch}
+          onTouchMove={stopTouch}
+          onTouchEnd={stopTouch}
+        >
           <View className="cave-fade-up flex w-full flex-col gap-2.5 rounded-xl border border-[#2ee6d6]/45 bg-[#08161c]/95 p-4">
             <Text className="block text-xs font-bold text-[#f5c451]">水下突发情况</Text>
             <Text className="block text-lg font-bold text-[#f2fbfc]">{hud.activeEvent.title}</Text>
@@ -1116,6 +1264,9 @@ export default function Index() {
       {phase === 'diving' && showBag && !hud.activeEvent ? (
         <View
           className="absolute inset-0 z-30 flex items-center justify-center bg-[#02080c]/70 p-5"
+          onTouchStart={stopTouch}
+          onTouchMove={stopTouch}
+          onTouchEnd={stopTouch}
           onClick={() => setShowBag(false)}
         >
           <View
@@ -1149,7 +1300,11 @@ export default function Index() {
                       if (qty > 0) handleUseBagItem(id)
                     }}
                   >
-                    <Image src={def.icon} mode="aspectFit" className="h-10 w-10 shrink-0 rounded-md bg-[#0b1519]" />
+                    <Image
+                      src={def.icon}
+                      mode="aspectFit"
+                      className="h-10 w-10 shrink-0 rounded-md bg-[#0b1519]"
+                    />
                     <View className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <Text className="block text-sm font-bold text-[#f2fbfc]">{def.name}</Text>
                       <Text className="block text-xs text-cyan-100/75">{def.desc}</Text>
@@ -1172,7 +1327,12 @@ export default function Index() {
       ) : null}
 
       {phase === 'diving' && hud.paused && !hud.activeEvent && !showBag ? (
-        <View className="absolute inset-0 z-30 flex items-center justify-center bg-[#02080c]/70 p-5">
+        <View
+          className="absolute inset-0 z-30 flex items-center justify-center bg-[#02080c]/70 p-5"
+          onTouchStart={stopTouch}
+          onTouchMove={stopTouch}
+          onTouchEnd={stopTouch}
+        >
           <View className="cave-fade-up flex w-full flex-col gap-3 rounded-xl border border-[#2ee6d6]/45 bg-[#08161c]/95 p-4">
             <Text className="block text-lg font-bold text-[#f2fbfc]">已暂停潜行</Text>
             <Text className="block text-sm text-cyan-50/85">

@@ -38,6 +38,7 @@
   "author": "",
   "dependencies": {
     "@open-dy/lucide-taro": "^0.1.19",
+    "@open-dy/threejs": "^0.1.1",
     "@open-dy/vibecoding-sdk-taro": "^0.1.33",
     "@tarojs/components": "4.2.0",
     "@tarojs/plugin-framework-react": "4.2.0",

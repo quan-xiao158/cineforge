@@ -38,81 +38,25 @@ page {
   animation: caveFadeUp 0.22s ease-out both;
 }
 
-@keyframes caveSwimPush {
-  0% {
-    transform: scale(1) translate(0, 0) rotate(0deg);
-  }
-  50% {
-    transform: scale(1.08) translate(1.2%, -0.8%) rotate(0.6deg);
-  }
-  100% {
-    transform: scale(1) translate(0, 0) rotate(0deg);
-  }
+.cave-ctrl-pad {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-@keyframes caveSwimFast {
-  0% {
-    transform: scale(1) translate(0, 0) rotate(-0.7deg);
-  }
-  50% {
-    transform: scale(1.13) translate(-1.8%, 1.2%) rotate(0.9deg);
-  }
-  100% {
-    transform: scale(1) translate(0, 0) rotate(-0.7deg);
-  }
+.cave-ctrl-btn {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  border: 1px solid rgba(186, 230, 236, 0.3);
+  background-color: rgba(8, 22, 28, 0.72);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  transition: transform 0.08s ease-out, background-color 0.08s ease-out, border-color 0.08s ease-out;
 }
 
-@keyframes caveReturnGlide {
-  0% {
-    transform: scale(1.09) translate(0, 0);
-  }
-  50% {
-    transform: scale(1.01) translate(-0.8%, 0.6%);
-  }
-  100% {
-    transform: scale(1.09) translate(0, 0);
-  }
-}
-
-.cave-scene-img {
-  position: absolute;
-  top: -6%;
-  right: -6%;
-  bottom: -6%;
-  left: -6%;
-  width: 112%;
-  height: 112%;
-  transition: opacity 0.9s ease-in-out;
-}
-
-.cave-scene-img.is-visible {
-  opacity: 1;
-}
-
-.cave-scene-img.is-hidden {
-  opacity: 0;
-}
-
-.cave-scene-img.is-swim {
-  animation: caveSwimPush 7s ease-in-out infinite;
-}
-
-.cave-scene-img.is-swim-slow {
-  animation: caveSwimPush 11s ease-in-out infinite;
-}
-
-.cave-scene-img.is-swim-fast {
-  animation: caveSwimFast 3.6s ease-in-out infinite;
-}
-
-.cave-scene-img.is-return {
-  animation: caveReturnGlide 6.8s ease-in-out infinite;
-}
-
-.cave-scene-img.is-return-fast {
-  animation: caveReturnGlide 3.8s ease-in-out infinite;
-}
-
-.cave-scene-img.is-hover {
-  transform: scale(1.03);
+.cave-ctrl-btn.is-pressed {
+  transform: scale(0.94);
+  border-color: #2ee6d6;
+  background-color: rgba(22, 82, 88, 0.9);
+  box-shadow: 0 0 12px rgba(46, 230, 214, 0.35);
 }
