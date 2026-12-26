@@ -999,6 +999,15 @@ def main():
     }}
 
     print("[wan-voice] Running Seed-VC zero-shot voice conversion on GPU...")
+    bigvgan_py = SEED_VC_DIR / "modules" / "bigvgan" / "bigvgan.py"
+    if bigvgan_py.is_file():
+        src = bigvgan_py.read_text(encoding="utf-8")
+        patched = (
+            src.replace("proxies: Optional[Dict],", "proxies: Optional[Dict] = None,")
+            .replace("resume_download: bool,", "resume_download: bool = False,")
+        )
+        if patched != src:
+            bigvgan_py.write_text(patched, encoding="utf-8")
     vc_cmd = [
         sys.executable,
         str(SEED_VC_DIR / "inference.py"),
