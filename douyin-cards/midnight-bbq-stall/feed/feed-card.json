@@ -1,0 +1,25 @@
+{
+  "AppID": "tt68881e35f6fd3f0801",
+  "CardAppID": "tta8fcde413689ff7022",
+  "PlanName": "深夜滋滋烤串摊 - 炭火烤串挑战投放计划",
+  "TemplateType": 5,
+  "TemplateStyleType": 6,
+  "DataFetchMode": "dynamic",
+  "CardBackgroundUrl": "https://lf-aihub.douyinpic.com/obj/developer/card_7722727665966664483_ext/imagex-q75/340b0723404d.png",
+  "BgMusicUrl": "https://p9-dy.byteimg.com/obj/f17f0006e9e688d17c6d",
+  "Button": "开摊营业",
+  "RecommendReasonPrefix": "深夜烤串",
+  "RecommendReasonSuffix": "火候大师",
+  "PrimaryColor": "#0f1225",
+  "ContentInfoList": [
+    {
+      "PageIndex": "pages/index/index?from=feed",
+      "PageURL": "https://www.iesdouyin.com/share/microapp/?token=Q0UxMzMxREM0RTI5NzZqdmxwcXpx&share_channel=copy"
+    }
+  ],
+  "BgmConfig": {
+    "auto_play": true,
+    "landing_behavior": "pause",
+    "bgm_ducking_volume": 0.2
+  }
+}

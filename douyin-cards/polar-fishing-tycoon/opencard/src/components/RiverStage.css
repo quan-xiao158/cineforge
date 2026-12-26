@@ -1,0 +1,531 @@
+.river-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+  width: 100%;
+  min-height: 0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.stage-bg-layer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+}
+
+.stage-bg-img {
+  width: 100%;
+  height: 100%;
+}
+
+.stage-bg-fallback {
+  width: 100%;
+  height: 100%;
+  background-image: linear-gradient(
+    135deg,
+    #164B7A 0%,
+    #1B6A9C 42%,
+    #10416B 68%,
+    #4E3B2B 100%
+  );
+}
+
+.stage-bg-scrim {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background-image: linear-gradient(
+    180deg,
+    rgba(6, 20, 36, 0.34) 0%,
+    rgba(6, 20, 36, 0) 20%,
+    rgba(6, 20, 36, 0.08) 78%,
+    rgba(6, 20, 36, 0.3) 100%
+  );
+}
+
+/* Sleek floating top tension strip */
+.tension-bar-row {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 0;
+  flex-shrink: 0;
+  flex-basis: auto;
+  height: 18px;
+  padding: 2px 7px;
+  gap: 6px;
+  background-color: rgba(6, 22, 40, 0.56);
+}
+
+.tension-label {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 14px;
+  color: #E3F5FF;
+  text-shadow: 0 1px 0 #05182B;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tension-track {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+  height: 6px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+}
+
+.tension-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: #6ED4FF;
+  transition: width 180ms ease-out;
+}
+
+.tension-fill.is-upgraded {
+  background-color: #FFF3A1;
+}
+
+.tension-fill.is-danger {
+  background-color: #FF5722;
+  animation: dangerBlink 320ms ease-in-out infinite;
+}
+
+.tension-val {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 14px;
+  color: #FFFFFF;
+  text-shadow: 0 1px 0 #05182B;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tension-val.is-danger {
+  color: #FF8E66;
+}
+
+/* Seamless full-width stage columns (ZERO dividing line, ZERO boxes!) */
+.stage-columns {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+  min-height: 0;
+  width: 100%;
+}
+
+.river-zone {
+  position: relative;
+  flex-grow: 0;
+  flex-shrink: 0;
+  flex-basis: 56%;
+  width: 56%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.waterfall-mist {
+  position: absolute;
+  left: -12px;
+  bottom: -10px;
+  width: 78px;
+  height: 50px;
+  border-radius: 999px;
+  background-image: radial-gradient(
+    ellipse at center,
+    rgba(232, 250, 255, 0.62) 0%,
+    rgba(147, 213, 245, 0.2) 56%,
+    rgba(147, 213, 245, 0) 80%
+  );
+  z-index: 1;
+}
+
+/* Grounded elliptical contact shadows */
+.ground-shadow {
+  position: absolute;
+  border-radius: 999px;
+  background-color: rgba(4, 18, 32, 0.42);
+  z-index: 0;
+}
+
+.stake-shadow {
+  bottom: 1px;
+  width: 28px;
+  height: 8px;
+}
+
+.hero-shadow {
+  bottom: 2px;
+  left: 50%;
+  margin-left: -16px;
+  width: 32px;
+  height: 9px;
+}
+
+.citizen-shadow {
+  bottom: 1px;
+  left: 50%;
+  margin-left: -14px;
+  width: 28px;
+  height: 8px;
+}
+
+/* Swimming fish */
+.swim-fish {
+  position: absolute;
+  width: 32px;
+  height: 22px;
+  margin-left: -16px;
+  margin-top: -11px;
+  z-index: 2;
+}
+
+.swim-fish-img {
+  width: 100%;
+  height: 100%;
+}
+
+.swim-fish-fallback {
+  width: 24px;
+  height: 11px;
+  border-radius: 999px;
+  background-image: linear-gradient(90deg, #E8F8FF 0%, #7CC8F8 100%);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+}
+
+/* Braided glowing fishing net ribbon + cork beads */
+.net-ribbon {
+  position: absolute;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 999px;
+  background-color: rgba(176, 242, 255, 0.88);
+  background-image: repeating-linear-gradient(
+    60deg,
+    rgba(255, 255, 255, 0.92) 0px,
+    rgba(255, 255, 255, 0.92) 4px,
+    rgba(92, 198, 240, 0.6) 4px,
+    rgba(92, 198, 240, 0.6) 9px
+  );
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 2px 8px rgba(110, 212, 255, 0.85);
+  transform-origin: 0% 50%;
+  z-index: 3;
+}
+
+.net-ribbon.is-upgraded {
+  height: 10px;
+  margin-top: -5px;
+  background-color: #FFF3A1;
+  background-image: repeating-linear-gradient(
+    60deg,
+    #FFFDF0 0px,
+    #FFFDF0 5px,
+    #FFD15C 5px,
+    #FFD15C 10px
+  );
+  border: 1px solid #FFF9D6;
+  box-shadow: 0 0 12px rgba(255, 243, 161, 0.95);
+}
+
+.net-ribbon.is-danger {
+  background-color: #FF5722;
+  background-image: repeating-linear-gradient(
+    60deg,
+    #FFD15C 0px,
+    #FFD15C 4px,
+    #FF3B30 4px,
+    #FF3B30 9px
+  );
+  border: 1px solid #FFE08A;
+  box-shadow: 0 0 14px rgba(255, 87, 34, 0.95);
+  animation: dangerBlink 240ms ease-in-out infinite;
+}
+
+.net-ribbon.is-recoiling {
+  opacity: 0.9;
+  animation: netSnapFlash 220ms ease-in-out infinite;
+}
+
+.net-cork {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 999px;
+  background-color: #FFF4C2;
+  border: 1px solid #C96A18;
+}
+
+.net-cork-a {
+  left: 34%;
+}
+
+.net-cork-b {
+  left: 68%;
+}
+
+/* Trapped shimmering fish + water splash inside active net */
+.trapped-fish-cluster {
+  position: absolute;
+  left: 38%;
+  top: 64%;
+  width: 34px;
+  height: 26px;
+  margin-left: -17px;
+  margin-top: -13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 4;
+}
+
+.trapped-fish-img {
+  position: relative;
+  z-index: 2;
+  width: 30px;
+  height: 22px;
+  animation: fishWiggle 420ms ease-in-out infinite;
+}
+
+.net-splash-ring {
+  position: absolute;
+  width: 34px;
+  height: 22px;
+  border-radius: 999px;
+  border: 2px solid rgba(232, 250, 255, 0.85);
+  z-index: 1;
+  animation: rippleExpand 900ms ease-out infinite;
+}
+
+/* Left stake */
+.left-stake {
+  position: absolute;
+  width: 42px;
+  margin-left: -21px;
+  margin-top: -32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 4;
+}
+
+.left-stake.is-recoiling {
+  animation: stakeRecoilSpin 320ms linear infinite;
+}
+
+.stake-img {
+  position: relative;
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+}
+
+.stake-fallback {
+  width: 22px;
+  height: 26px;
+  border-radius: 4px;
+  background-color: #9A6438;
+  border: 2px solid #E5C18A;
+}
+
+.stake-tag {
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 13px;
+  color: #FFF7E0;
+  background-color: rgba(8, 28, 48, 0.78);
+  border: 1px solid rgba(147, 213, 245, 0.45);
+  padding: 0 5px;
+  border-radius: 999px;
+  white-space: nowrap;
+  margin-bottom: 1px;
+}
+
+.left-stake.is-upgraded .stake-tag {
+  color: #FFF3A1;
+  border: 1px solid rgba(255, 243, 161, 0.72);
+}
+
+/* Fisherman hero */
+.hero-wrap {
+  position: absolute;
+  width: 52px;
+  height: 52px;
+  margin-left: -26px;
+  margin-top: -34px;
+  z-index: 6;
+  transition: left 200ms ease-out, top 200ms ease-out;
+}
+
+.hero-wrap.is-compact {
+  width: 38px;
+  height: 38px;
+  margin-left: -19px;
+  margin-top: -25px;
+}
+
+.hero-wrap.is-recoiling {
+  transition: left 420ms cubic-bezier(0.2, 0.9, 0.3, 1.15), top 420ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+.hero-img {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+}
+
+.hero-fallback {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background-color: #2B84C4;
+  border: 2px solid #F4FAFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hero-fallback-text {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+/* Diegetic glowing water buoy markers (>= 48x48px hit targets) */
+.wp-hit {
+  position: absolute;
+  width: 52px;
+  height: 52px;
+  margin-left: -26px;
+  margin-top: -26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+}
+
+.wp-hit.is-compact {
+  width: 48px;
+  height: 48px;
+  margin-left: -24px;
+  margin-top: -24px;
+}
+
+.wp-ripple-outer {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 2px solid rgba(110, 255, 200, 0.85);
+  animation: rippleExpand 1100ms ease-out infinite;
+}
+
+.wp-hit.is-overload .wp-ripple-outer {
+  border: 2px solid rgba(255, 110, 64, 0.92);
+}
+
+.wp-buoy {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-image: radial-gradient(
+    circle at 35% 30%,
+    rgba(225, 249, 255, 0.95) 0%,
+    rgba(64, 178, 232, 0.85) 60%,
+    rgba(16, 78, 128, 0.92) 100%
+  );
+  border: 2px solid rgba(235, 250, 255, 0.82);
+  box-shadow: 0 2px 6px rgba(4, 24, 44, 0.55);
+}
+
+.wp-hit.is-next .wp-buoy {
+  width: 28px;
+  height: 28px;
+  background-image: radial-gradient(
+    circle at 35% 30%,
+    #FFFDE4 0%,
+    #3EF0A2 58%,
+    #0E9C5B 100%
+  );
+  border: 2px solid #FFFDF0;
+  box-shadow: 0 0 14px rgba(46, 229, 139, 0.95);
+  animation: wpPulse 900ms ease-in-out infinite;
+}
+
+.wp-hit.is-overload .wp-buoy {
+  background-image: radial-gradient(
+    circle at 35% 30%,
+    #FFF0B8 0%,
+    #FF6E3A 58%,
+    #B82510 100%
+  );
+  border: 2px solid #FFE49E;
+  box-shadow: 0 0 14px rgba(255, 87, 34, 0.95);
+  animation: dangerBlink 420ms ease-in-out infinite;
+}
+
+.wp-hit.is-visited .wp-buoy {
+  width: 22px;
+  height: 22px;
+  background-image: radial-gradient(
+    circle at 35% 30%,
+    #FFFDF0 0%,
+    #FFD15C 65%,
+    #C77416 100%
+  );
+  border: 2px solid #FFF9DB;
+}
+
+.wp-hit.is-locked {
+  opacity: 0.52;
+}
+
+.wp-buoy-glint {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  width: 6px;
+  height: 4px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.72);
+}
+
+.wp-label {
+  font-family: var(--font-num);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 14px;
+  color: #062136;
+}

@@ -31,10 +31,23 @@ douyin_pipeline/weekly_plan.json
 models/
 .tools/
 flow_outputs/
-data/
+/data/
 stories/*/renders/takes/
 swaps/raw/
 swaps/datasets/
 swaps/loras/
 swaps/*/renders/
 swaps/*/review/
+
+# Douyin Interest Cards (local CLI state, installed skill copies, cover/build caches)
+douyin-cards/*/.dycard/
+douyin-cards/*/.agents/
+douyin-cards/*/.claude/
+douyin-cards/*/.cursor/
+douyin-cards/*/.workbuddy/
+douyin-cards/*/.artifacts/
+douyin-cards/*/.tmp/
+douyin-cards/*/node_modules/
+douyin-cards/*/dist*/
+douyin-cards/*/.turbo/
+douyin-cards/*/.pnpm-store/

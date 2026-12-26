@@ -1,0 +1,712 @@
+@import "weapp-tailwindcss";
+@import "@open-dy/vibecoding-sdk-taro/ui/tailwind.css";
+
+/* 深夜滋滋烤串摊 · 主题表面与字体角色 */
+.bbq-surface {
+  background: linear-gradient(180deg, #121633 0%, #10132C 48%, #0B0D22 100%);
+  color: #FFF4E2;
+}
+
+.bbq-font-brand {
+  font-family: "DouYin Sans", "PingFang SC", -apple-system, sans-serif;
+}
+
+.bbq-font-num {
+  font-family: "DIN Alternate", "Helvetica Neue", Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.bbq-signboard-text {
+  color: #FFC46B;
+  text-shadow: 0 2px 0 #5A1E06, 0 0 12px rgba(255, 122, 26, 0.58);
+}
+
+.bbq-signboard-anchor {
+  top: 7.45rem;
+  left: 54%;
+  transform: translateX(-50%) rotate(2.6deg);
+}
+
+.bbq-skewer-tender {
+  filter: brightness(1.04) saturate(1.16) sepia(0.18);
+}
+
+.bbq-skewer-burnt {
+  filter: brightness(0.28) saturate(0.32) contrast(1.15);
+}
+
+.bbq-skewer-target-glow {
+  background: radial-gradient(ellipse at 50% 45%, rgba(255, 196, 107, 0.30) 0%, rgba(255, 122, 26, 0.10) 54%, rgba(255, 122, 26, 0) 76%);
+}
+
+.bbq-sauce-sheen {
+  background: radial-gradient(ellipse at 50% 50%, rgba(255, 224, 150, 0.85) 0%, rgba(255, 146, 48, 0.42) 48%, rgba(255, 146, 48, 0) 78%);
+}
+
+.bbq-tick-70 {
+  left: 70%;
+}
+
+.bbq-tick-90 {
+  left: 90%;
+}
+
+.bbq-ember-num {
+  color: #FFC46B;
+  text-shadow: 0 2px 0 #6B2408, 0 0 10px rgba(255, 122, 26, 0.55);
+}
+
+.bbq-fx-text-shadow {
+  text-shadow: 0 2px 0 #2A1206, 0 0 8px rgba(255, 122, 26, 0.72);
+}
+
+.bbq-title-glow {
+  color: #FFC46B;
+  text-shadow: 0 2px 0 #5A1E06, 0 0 14px rgba(255, 138, 42, 0.65);
+}
+
+.bbq-title-line-l {
+  background: linear-gradient(90deg, rgba(255, 196, 107, 0) 0%, #FFC46B 100%);
+}
+
+.bbq-title-line-r {
+  background: linear-gradient(90deg, #FFC46B 0%, rgba(255, 196, 107, 0) 100%);
+}
+
+.bbq-hero-top-vignette {
+  background: linear-gradient(180deg, rgba(14, 16, 38, 0.72) 0%, rgba(14, 16, 38, 0.16) 44%, rgba(14, 16, 38, 0) 100%);
+}
+
+.bbq-hero-bottom-fade {
+  background: linear-gradient(180deg, rgba(18, 22, 51, 0) 0%, rgba(18, 22, 51, 0.55) 48%, #121633 100%);
+}
+
+.bbq-cta-primary {
+  background: linear-gradient(180deg, #FF9436 0%, #FF7A1A 65%, #E8620B 100%);
+  color: #2A1206;
+  box-shadow: 0 4px 16px rgba(255, 122, 26, 0.42), inset 0 1px 0 rgba(255, 224, 178, 0.65);
+}
+
+.bbq-wood-btn {
+  background: rgba(58, 32, 20, 0.88);
+  border: 1px solid rgba(255, 170, 90, 0.26);
+  color: #FFF4E2;
+}
+
+.bbq-wood-btn-active {
+  background: linear-gradient(180deg, #FF9A3E 0%, #FF7E1F 100%);
+  border: 1px solid #FFC46B;
+  color: #2A1206;
+  box-shadow: 0 2px 10px rgba(255, 138, 42, 0.42);
+}
+
+.bbq-heat-gold-glow {
+  box-shadow: 0 0 8px rgba(255, 194, 61, 0.75);
+}
+
+.bbq-ember-radial {
+  background: radial-gradient(ellipse at 50% 62%, rgba(255, 122, 26, 0.52) 0%, rgba(215, 38, 46, 0.24) 45%, rgba(18, 22, 51, 0) 76%);
+}
+
+.bbq-fever-radial {
+  background: radial-gradient(ellipse at 50% 62%, rgba(255, 194, 61, 0.72) 0%, rgba(255, 92, 24, 0.44) 48%, rgba(18, 22, 51, 0) 80%);
+}
+
+.bbq-charcoal-flare {
+  background: radial-gradient(ellipse at 50% 58%, rgba(255, 196, 107, 0.8) 0%, rgba(255, 110, 26, 0.45) 45%, rgba(255, 110, 26, 0) 75%);
+}
+
+/* 仅使用 transform / opacity 的硬件加速动效 */
+@keyframes bbqEmberBreath {
+  0%, 100% {
+    opacity: 0.56;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes bbqFeverPulse {
+  0%, 100% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes bbqCharcoalFlashA {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  28% {
+    opacity: 0.92;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.02);
+  }
+}
+
+@keyframes bbqCharcoalFlashB {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  28% {
+    opacity: 0.92;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.02);
+  }
+}
+
+@keyframes bbqSmokeRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.7);
+  }
+  25% {
+    opacity: 0.48;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(4px, -36px, 0) scale(1.35);
+  }
+}
+
+/* 放串轻落微弹 */
+@keyframes bbqSkewerDrop {
+  0% {
+    opacity: 0.25;
+    transform: translate3d(0, -24px, 0) scale(0.9);
+  }
+  62% {
+    opacity: 1;
+    transform: translate3d(0, 4px, 0) scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes bbqPlaceSteam {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.6);
+  }
+  28% {
+    opacity: 0.72;
+    transform: translate3d(0, -6px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(4px, -28px, 0) scale(1.45);
+  }
+}
+
+/* 抛烤翻面：上抛 + 空中微倾翻转 + 回落铁架微弹（双键帧无缝重播） */
+@keyframes bbqTossFlipA {
+  0% {
+    transform: translate3d(0, 0, 0) scaleX(1) rotate(0deg);
+  }
+  26% {
+    transform: translate3d(0, -16px, 0) scaleX(0.45) rotate(-8deg);
+  }
+  48% {
+    transform: translate3d(0, -20px, 0) scaleX(0.06) rotate(0deg);
+  }
+  76% {
+    transform: translate3d(0, 4px, 0) scaleX(1.04) rotate(4deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scaleX(1) rotate(0deg);
+  }
+}
+
+@keyframes bbqTossFlipB {
+  0% {
+    transform: translate3d(0, 0, 0) scaleX(1) rotate(0deg);
+  }
+  26% {
+    transform: translate3d(0, -16px, 0) scaleX(0.45) rotate(8deg);
+  }
+  48% {
+    transform: translate3d(0, -20px, 0) scaleX(0.06) rotate(0deg);
+  }
+  76% {
+    transform: translate3d(0, 4px, 0) scaleX(1.04) rotate(-4deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scaleX(1) rotate(0deg);
+  }
+}
+
+@keyframes bbqBurnShake {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(-3px, 0, 0);
+  }
+  75% {
+    transform: translate3d(3px, 0, 0);
+  }
+}
+
+/* 双向飞溅油星 */
+@keyframes bbqOilSpark {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.6);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(var(--sx1, 8px), var(--sy1, -10px), 0) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--sx2, 20px), var(--sy2, -26px), 0) scale(0.3);
+  }
+}
+
+/* 具象调料罐倒倾 140° 快速连抖 2 下（~680ms） */
+@keyframes bbqJarShake {
+  0% {
+    opacity: 0;
+    transform: translate3d(12px, -14px, 0) rotate(-65deg) scale(0.75);
+  }
+  14% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(-138deg) scale(1);
+  }
+  28% {
+    opacity: 1;
+    transform: translate3d(-5px, 8px, 0) rotate(-150deg) scale(1.04);
+  }
+  44% {
+    opacity: 1;
+    transform: translate3d(2px, -3px, 0) rotate(-132deg) scale(1);
+  }
+  60% {
+    opacity: 1;
+    transform: translate3d(-6px, 9px, 0) rotate(-152deg) scale(1.05);
+  }
+  80% {
+    opacity: 0.95;
+    transform: translate3d(0, -2px, 0) rotate(-136deg) scale(0.98);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(10px, -16px, 0) rotate(-95deg) scale(0.8);
+  }
+}
+
+/* 调料罐扇形颗粒倾泻 */
+@keyframes bbqSpiceSpray {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.7);
+  }
+  16% {
+    opacity: 1;
+    transform: translate3d(var(--px1, 0px), 10px, 0) scale(1.05);
+  }
+  78% {
+    opacity: 0.95;
+    transform: translate3d(var(--px2, 4px), var(--py2, 56px), 0) scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--px2, 6px), var(--py2, 66px), 0) scale(0.5);
+  }
+}
+
+/* 具象酱刷沿串身往返涂刷 2 笔（~700ms） */
+@keyframes bbqBrushStroke {
+  0% {
+    opacity: 0;
+    transform: translate3d(22px, -16px, 0) rotate(-15deg) scale(0.82);
+  }
+  12% {
+    opacity: 1;
+    transform: translate3d(10px, -4px, 0) rotate(-26deg) scale(1.02);
+  }
+  30% {
+    opacity: 1;
+    transform: translate3d(-12px, 34px, 0) rotate(-44deg) scale(1.04);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(12px, 4px, 0) rotate(-22deg) scale(1.02);
+  }
+  72% {
+    opacity: 1;
+    transform: translate3d(-10px, 42px, 0) rotate(-46deg) scale(1.04);
+  }
+  86% {
+    opacity: 0.9;
+    transform: translate3d(4px, 24px, 0) rotate(-30deg) scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(20px, 8px, 0) rotate(-15deg) scale(0.8);
+  }
+}
+
+/* 柔边琥珀酱釉扫光 */
+@keyframes bbqGlazeSweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -28px, 0) scale(0.85);
+  }
+  28% {
+    opacity: 0.9;
+    transform: translate3d(0, 6px, 0) scale(1.05);
+  }
+  65% {
+    opacity: 0.78;
+    transform: translate3d(0, 26px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 38px, 0) scale(0.9);
+  }
+}
+
+/* 酱汁飞溅液滴 */
+@keyframes bbqSauceDrop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.5);
+  }
+  22% {
+    opacity: 1;
+    transform: translate3d(var(--dx1, 8px), var(--dy1, -4px), 0) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--dx2, 18px), var(--dy2, 16px), 0) scale(0.45);
+  }
+}
+
+/* 鲜嫩/黄金常驻滋滋微火花 */
+@keyframes bbqSizzlePop {
+  0%, 100% {
+    opacity: 0;
+    transform: translate3d(0, 2px, 0) scale(0.5);
+  }
+  35% {
+    opacity: 0.9;
+    transform: translate3d(var(--sx, 3px), -8px, 0) scale(1.05);
+  }
+  75% {
+    opacity: 0;
+    transform: translate3d(var(--sx, 5px), -18px, 0) scale(0.35);
+  }
+}
+
+/* 串面酱釉常驻高光微闪 */
+@keyframes bbqGlazeGleam {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(0.88);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+/* 初进黄金区扩张金环 */
+@keyframes bbqGoldenRingA {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.48);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.48);
+  }
+}
+
+@keyframes bbqGoldenRingB {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.48);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.48);
+  }
+}
+
+/* 串顶浮字 */
+@keyframes bbqFloatLabel {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.85);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) scale(1.06);
+  }
+  75% {
+    opacity: 1;
+    transform: translate3d(0, -16px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -24px, 0) scale(0.95);
+  }
+}
+
+/* 装盘出餐搪瓷铁盘收串闪效 */
+@keyframes bbqServePlate {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.62) rotate(-6deg);
+  }
+  24% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) scale(1.12) rotate(2deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 0) scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -34px, 0) scale(0.85) rotate(0deg);
+  }
+}
+
+/* 铜钱飞向顶部金币栏 */
+@keyframes bbqCoinFly {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--cx0, 0px), 12px, 0) scale(0.7);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(var(--cx1, 0px), -22px, 0) scale(1.1);
+  }
+  80% {
+    opacity: 1;
+    transform: translate3d(var(--cx2, 0px), -190px, 0) scale(0.88);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--cx2, 0px), -225px, 0) scale(0.55);
+  }
+}
+
+/* 顶部金币数放大弹跳（双键帧无缝重播） */
+@keyframes bbqCoinPopA {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.36);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes bbqCoinPopB {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.36);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* 食客满意开心微弹 & 差评不满微抖 */
+@keyframes bbqCustHappy {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  28% {
+    transform: translate3d(0, -7px, 0) scale(1.04);
+  }
+  56% {
+    transform: translate3d(0, 0, 0) scale(0.99);
+  }
+  78% {
+    transform: translate3d(0, -3px, 0) scale(1.02);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes bbqCustAngry {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  18% {
+    transform: translate3d(-5px, 0, 0);
+  }
+  36% {
+    transform: translate3d(5px, 0, 0);
+  }
+  56% {
+    transform: translate3d(-4px, 0, 0);
+  }
+  76% {
+    transform: translate3d(3px, 0, 0);
+  }
+}
+
+@keyframes bbqRevealPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.bbq-anim-ember {
+  animation: bbqEmberBreath 1.6s ease-in-out infinite;
+}
+
+.bbq-anim-fever {
+  animation: bbqFeverPulse 0.72s ease-in-out infinite;
+}
+
+.bbq-anim-flare-a {
+  animation: bbqCharcoalFlashA 380ms ease-out forwards;
+}
+
+.bbq-anim-flare-b {
+  animation: bbqCharcoalFlashB 380ms ease-out forwards;
+}
+
+.bbq-anim-smoke-1 {
+  animation: bbqSmokeRise 2.1s ease-out infinite;
+}
+
+.bbq-anim-smoke-2 {
+  animation: bbqSmokeRise 2.1s ease-out 0.7s infinite;
+}
+
+.bbq-anim-smoke-3 {
+  animation: bbqSmokeRise 2.1s ease-out 1.4s infinite;
+}
+
+.bbq-anim-drop {
+  animation: bbqSkewerDrop 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bbq-anim-place-steam {
+  animation: bbqPlaceSteam 620ms ease-out forwards;
+}
+
+.bbq-anim-flip-a {
+  animation: bbqTossFlipA 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bbq-anim-flip-b {
+  animation: bbqTossFlipB 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bbq-anim-burn {
+  animation: bbqBurnShake 220ms ease-in-out;
+}
+
+.bbq-anim-oil-spark {
+  animation: bbqOilSpark 480ms ease-out forwards;
+}
+
+.bbq-anim-jar-shake {
+  animation: bbqJarShake 700ms cubic-bezier(0.25, 0.9, 0.35, 1) forwards;
+}
+
+.bbq-anim-spice-spray {
+  animation: bbqSpiceSpray 580ms ease-out forwards;
+}
+
+.bbq-anim-brush-stroke {
+  animation: bbqBrushStroke 700ms ease-in-out forwards;
+}
+
+.bbq-anim-glaze-sweep {
+  animation: bbqGlazeSweep 640ms ease-out forwards;
+}
+
+.bbq-anim-sauce-drop {
+  animation: bbqSauceDrop 520ms ease-out forwards;
+}
+
+.bbq-anim-sizzle-1 {
+  animation: bbqSizzlePop 1.15s ease-out infinite;
+}
+
+.bbq-anim-sizzle-2 {
+  animation: bbqSizzlePop 1.15s ease-out 0.38s infinite;
+}
+
+.bbq-anim-sizzle-3 {
+  animation: bbqSizzlePop 1.15s ease-out 0.76s infinite;
+}
+
+.bbq-anim-gleam {
+  animation: bbqGlazeGleam 1.4s ease-in-out infinite;
+}
+
+.bbq-anim-gold-ring-a {
+  animation: bbqGoldenRingA 640ms ease-out forwards;
+}
+
+.bbq-anim-gold-ring-b {
+  animation: bbqGoldenRingB 640ms ease-out forwards;
+}
+
+.bbq-anim-float-label {
+  animation: bbqFloatLabel 760ms ease-out forwards;
+}
+
+.bbq-anim-serve-plate {
+  animation: bbqServePlate 720ms cubic-bezier(0.2, 0.9, 0.3, 1.1) forwards;
+}
+
+.bbq-anim-coin-fly {
+  animation: bbqCoinFly 680ms cubic-bezier(0.22, 0.85, 0.36, 1) forwards;
+}
+
+.bbq-anim-coin-pop-a {
+  animation: bbqCoinPopA 360ms ease-out;
+}
+
+.bbq-anim-coin-pop-b {
+  animation: bbqCoinPopB 360ms ease-out;
+}
+
+.bbq-anim-cust-happy {
+  animation: bbqCustHappy 480ms ease-out;
+}
+
+.bbq-anim-cust-angry {
+  animation: bbqCustAngry 420ms ease-in-out;
+}
+
+.bbq-anim-reveal {
+  animation: bbqRevealPop 280ms cubic-bezier(0.2, 0.9, 0.3, 1.2) forwards;
+}
