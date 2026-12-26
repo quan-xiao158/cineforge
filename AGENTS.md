@@ -79,6 +79,7 @@
 ### 7. 第七步：渲染后视觉质检、局部重拍与母带/高能开场切片交付
 - `render` 结束后自动生成绑定 `SHA-256` 的单镜抽帧拼图（`stories/<story_id>/review/<shot_id>_contact.png`）、相邻接缝对比图（`review/seam_*.png`）和 `review/review_report.json`（也可单独运行 `uv run cineforge inspect stories/<story_id>/storyboard.json`）。
 - 当需要审片质检时，**必须用 `read_file` 目视检查每一张拼图与接缝图**，结合四级“重拍经济学”（`Keep` / `Fix in post` / `Re-roll` 最多 2 次 / `Rewrite` 每次仅改一个变量），仅使用 `--shots shot_XX` 局部重拍问题镜头，不要盲目整片重跑。
+- **媒体上下文卫生硬门禁**：涉及**视频动态查看、无损 `.wav` 音频试听，或同批超过 4 张高清原图逐张精查**时，必须遵守 `.agents/rules/media-context-hygiene.md`——先用 `uv run --no-sync python -m cineforge.workflows.media_proxy` 压缩生成关键帧拼图、`≤ 1.5 MB` 预览视频或 `64kbps` 单声道 MP3，再交由 `invoke_subagent` 隔离执行 `read_file` 并只返回纯文本报告，严禁把大视频或无损 `.wav` 直接读入主会话。
 - **成片与前置高能冷开场（Cold-Open Hook）交付**：按约定导出尾部带 `0.8s` 音画同步温暖淡出的纯净同期声母带；若剧本设计了片头黄金高能冷开场，直接通过本地 FFmpeg 从已渲染正片高潮片段无损截取（零额外 GPU 消耗），同时交付**独立高能 Hook 切片**与**“高能 Hook 前置 + 短黑场回溯 + 正片”完整母带**，供用户直接发布或拖入《剪映》铺设整曲 BGM。
 - **抖音发布配套四件套同步交付铁律（发片前必出，不漏项）**：凡面向抖音平台交付成片时，在交片/发布前必须**同步生成并落盘**以下 4 项发布配套资产（保存在成片同目录的 `publish_package.md` 与对应封面文件，**严禁只给视频不给封面或标题简介**）：
   1. **作品标题**：提炼 1–2 个高点击标题（严格控制在 **20 字以内**，兼容抖音创作者中心与 `douyin_pipeline/publisher.py` 标题栏长度上限）。

@@ -99,7 +99,7 @@ NO SUBTITLES, NO CAPTIONS, NO TEXT OF ANY KIND ON SCREEN. 0.0-1.0 s: The gleamin
    ```
    必须同时满足：`duration` 在目标时长 `±1.5s`（8s 片约 `7–9s`）、竖屏 `height > width`（如 `1080×1920`）、存在 `audio` 流。若异常，立刻把被误抓的文件移回 `~/Downloads/`，再调用 `flow_download(quality="upscaled")` 免费重下真实素材。
 2. 校验通过后，调用 `flow_assemble`（去右下角角标 + `-14 LUFS` 响度均衡 + 按约定顺序拼接，0 积分），生成无水印单条或 `24s` 三连击母带。
-3. 对最终母带再跑一次 `ffprobe` 并用 `read_file` 抽查画面与音轨，确认切点顺滑、无黑帧与爆音。
+3. 对最终母带再跑一次 `ffprobe`；如需人工视觉/听觉抽查画面与音轨，须遵守 `.agents/rules/media-context-hygiene.md`，先用 `uv run --no-sync python -m cineforge.workflows.media_proxy`（`sheet` / `audio` / `video`）生成轻量审查副本，再通过 `invoke_subagent` 隔离执行 `read_file` 并返回纯文本报告（确认切点顺滑、无黑帧与爆音），严禁在主会话直接读取完整母带 `.mp4`。
 
 ### Step 5 — 一键交付抖音发布四件套（0 积分）
 
