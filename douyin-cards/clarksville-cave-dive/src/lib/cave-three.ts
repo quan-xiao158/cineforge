@@ -4,10 +4,10 @@ import {
   type MiniappRuntimeApi,
 } from '@open-dy/threejs'
 import {
-  CATHEDRAL_BEACON_POS,
   CAVE_JUNCTIONS,
   CAVE_TUNNELS,
   DEAD_END_ROCK_POS,
+  EXIT_PORTAL_POS,
   GHOST_LINE_POS,
   GUIDELINE_PATHS,
   type CaveTunnel,
@@ -55,6 +55,7 @@ const TUNNEL_SUBDIVS = 3
 const TUNNEL_RADIAL_SEGS = 22
 const PARTICLE_COUNT = 260
 const BURST_BUBBLE_COUNT = 28
+const EXIT_BUBBLE_COUNT = 36
 
 const CLEAR_FOG_HEX = 0x020608
 const SILT_FOG_HEX = 0x3b2d17
@@ -954,56 +955,129 @@ export function createCaveThree(
     shaftGroup.add(entranceLight)
     scene.add(shaftGroup)
 
-    // Glowing abyssal cathedral beacon
-    const beaconGroup = new THREE.Group()
-    beaconGroup.position.set(
-      CATHEDRAL_BEACON_POS.x,
-      CATHEDRAL_BEACON_POS.y,
-      CATHEDRAL_BEACON_POS.z,
-    )
-    const beaconCoreGeo = trackGeo(new THREE.OctahedronGeometry(0.46, 0))
-    const beaconCoreMat = trackMat(
+    // Unmistakable sunlit water skylight exit portal at cathedral far end
+    const exitPortalGroup = new THREE.Group()
+    exitPortalGroup.position.set(EXIT_PORTAL_POS.x, EXIT_PORTAL_POS.y, EXIT_PORTAL_POS.z)
+
+    // Bright overhead cyan-white skylight water surface disc + glow rim
+    const skylightSurfaceGeo = trackGeo(new THREE.CircleGeometry(2.6, 26))
+    const skylightSurfaceMat = trackMat(
       new THREE.MeshBasicMaterial({
-        color: 0x5cf3ff,
+        color: 0xc2fbff,
+        transparent: true,
+        opacity: 0.84,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    )
+    const skylightSurface = new THREE.Mesh(skylightSurfaceGeo, skylightSurfaceMat)
+    skylightSurface.position.set(0, 3.3, 0)
+    skylightSurface.rotation.x = Math.PI * 0.5
+    exitPortalGroup.add(skylightSurface)
+
+    const skylightRimGeo = trackGeo(new THREE.TorusGeometry(2.65, 0.11, 8, 32))
+    const skylightRimMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xe8ffff,
         transparent: true,
         opacity: 0.9,
       }),
     )
-    const beaconCore = new THREE.Mesh(beaconCoreGeo, beaconCoreMat)
-    beaconGroup.add(beaconCore)
+    const skylightRim = new THREE.Mesh(skylightRimGeo, skylightRimMat)
+    skylightRim.position.set(0, 3.26, 0)
+    skylightRim.rotation.x = Math.PI * 0.5
+    exitPortalGroup.add(skylightRim)
 
-    const beaconRingGeo = trackGeo(new THREE.TorusGeometry(1.05, 0.045, 8, 28))
-    const beaconRingMat = trackMat(
+    // Tall translucent volumetric light-beam cones reaching down from skylight to cave floor
+    const exitOuterBeamGeo = trackGeo(new THREE.CylinderGeometry(4.0, 2.2, 6.8, 20, 1, true))
+    const exitOuterBeamMat = trackMat(
       new THREE.MeshBasicMaterial({
-        color: 0x26d9f5,
-        transparent: true,
-        opacity: 0.58,
-      }),
-    )
-    const beaconRing = new THREE.Mesh(beaconRingGeo, beaconRingMat)
-    beaconRing.rotation.x = Math.PI * 0.5
-    beaconGroup.add(beaconRing)
-
-    const beaconBeamGeo = trackGeo(new THREE.CylinderGeometry(1.7, 0.45, 7.2, 16, 1, true))
-    const beaconBeamMat = trackMat(
-      new THREE.MeshBasicMaterial({
-        color: 0x20d6ff,
+        color: 0x4de0ff,
         alphaMap: beamTex,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.28,
         side: THREE.DoubleSide,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
     )
-    const beaconBeam = new THREE.Mesh(beaconBeamGeo, beaconBeamMat)
-    beaconBeam.position.set(0, 1.4, 0)
-    beaconGroup.add(beaconBeam)
+    const exitOuterBeam = new THREE.Mesh(exitOuterBeamGeo, exitOuterBeamMat)
+    exitOuterBeam.position.set(0, -0.1, 0)
+    // Flip so bright v=0 narrow end meets the skylight opening overhead.
+    exitOuterBeam.rotation.x = Math.PI
+    exitPortalGroup.add(exitOuterBeam)
 
-    const beaconLight = new THREE.PointLight(0x2ce8ff, 18.0, 20, 1.2)
-    beaconLight.position.set(0, 0.8, 0)
-    beaconGroup.add(beaconLight)
-    scene.add(beaconGroup)
+    const exitInnerBeamGeo = trackGeo(new THREE.CylinderGeometry(2.15, 1.05, 6.4, 16, 1, true))
+    const exitInnerBeamMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xc8fcff,
+        alphaMap: beamTex,
+        transparent: true,
+        opacity: 0.24,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    )
+    const exitInnerBeam = new THREE.Mesh(exitInnerBeamGeo, exitInnerBeamMat)
+    exitInnerBeam.position.set(0, 0.1, 0)
+    exitInnerBeam.rotation.x = Math.PI
+    exitPortalGroup.add(exitInnerBeam)
+
+    // Glowing vertical rock arch rim halo framing the swim-through exit from down the tunnel
+    const exitArchOuterGeo = trackGeo(new THREE.TorusGeometry(2.35, 0.12, 8, 32))
+    const exitArchOuterMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x52f2ff,
+        transparent: true,
+        opacity: 0.72,
+      }),
+    )
+    const exitArchOuter = new THREE.Mesh(exitArchOuterGeo, exitArchOuterMat)
+    exitArchOuter.position.set(0, 0.25, 0.35)
+    exitPortalGroup.add(exitArchOuter)
+
+    const exitArchInnerGeo = trackGeo(new THREE.TorusGeometry(1.75, 0.055, 6, 28))
+    const exitArchInnerMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xd6fcff,
+        transparent: true,
+        opacity: 0.85,
+      }),
+    )
+    const exitArchInner = new THREE.Mesh(exitArchInnerGeo, exitArchInnerMat)
+    exitArchInner.position.set(0, 0.25, 0.38)
+    exitPortalGroup.add(exitArchInner)
+
+    // Rising bright exit bubbles streaming toward the skylight
+    const exitBubbleGeo = trackGeo(new THREE.SphereGeometry(0.045, 5, 4))
+    const exitBubbleMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xd9fbff,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      }),
+    )
+    const exitBubbleInst = trackInst(
+      new THREE.InstancedMesh(exitBubbleGeo, exitBubbleMat, EXIT_BUBBLE_COUNT),
+    )
+    exitBubbleInst.frustumCulled = false
+    const exitBubbleSeeds = Array.from({ length: EXIT_BUBBLE_COUNT }, () => ({
+      angle: rng() * Math.PI * 2,
+      radius: 0.25 + rng() * 1.95,
+      offset: rng(),
+      speed: 0.14 + rng() * 0.18,
+      scale: 0.55 + rng() * 1.15,
+      phase: rng() * Math.PI * 2,
+    }))
+    exitPortalGroup.add(exitBubbleInst)
+
+    // Dedicated strong skylight PointLight illuminating the cathedral vault
+    const exitPortalLight = new THREE.PointLight(0x7beeff, 30.0, 28, 1.15)
+    exitPortalLight.position.set(0, 1.2, 0.6)
+    exitPortalGroup.add(exitPortalLight)
+    scene.add(exitPortalGroup)
 
     // Dynamic placed cyan arrow markers (shared geo/mat)
     const placedArrowsGroup = new THREE.Group()
@@ -1044,7 +1118,7 @@ export function createCaveThree(
     }
 
     // Drifting underwater micro-particles & rising bubbles around camera
-    const particleGeo = trackGeo(new THREE.OctahedronGeometry(0.022, 0))
+    const particleGeo = trackGeo(new THREE.SphereGeometry(0.022, 5, 4))
     const particleMat = trackMat(
       new THREE.MeshBasicMaterial({
         color: 0xd0e6ed,
@@ -1248,11 +1322,31 @@ export function createCaveThree(
         syncPlacedArrows(state.placedArrows)
       }
 
-      // Pulse cathedral beacon and entrance shaft subtly
-      beaconCore.rotation.y = animElapsedSec * 0.7
-      beaconCore.rotation.x = Math.sin(animElapsedSec * 0.45) * 0.25
-      beaconRing.rotation.z = -animElapsedSec * 0.35
-      beaconLight.intensity = 15.5 + Math.sin(animElapsedSec * 2.1) * 3.2
+      // Animate sunlit cathedral exit portal & rising bubbles
+      const portalPulse = 0.5 + 0.5 * Math.sin(animElapsedSec * 2.1)
+      exitArchInner.scale.setScalar(0.96 + portalPulse * 0.07)
+      exitArchOuter.rotation.z = animElapsedSec * 0.14
+      skylightRim.scale.setScalar(0.98 + portalPulse * 0.05)
+      exitPortalLight.intensity = 27.0 + portalPulse * 6.0
+      exitOuterBeamMat.opacity = 0.24 + portalPulse * 0.07
+      for (let ei = 0; ei < EXIT_BUBBLE_COUNT; ei++) {
+        const b = exitBubbleSeeds[ei]
+        const life = (b.offset + animElapsedSec * b.speed) % 1
+        const by = -3.0 + life * 6.2
+        const sway = Math.sin(animElapsedSec * 1.9 + b.phase) * 0.16
+        const rad = b.radius * (1 - life * 0.22)
+        const s = b.scale * Math.sin(life * Math.PI)
+        dummy.position.set(
+          Math.cos(b.angle + animElapsedSec * 0.18) * rad + sway,
+          by,
+          Math.sin(b.angle + animElapsedSec * 0.18) * rad,
+        )
+        dummy.rotation.set(0, 0, 0)
+        dummy.scale.set(s, s, s)
+        dummy.updateMatrix()
+        exitBubbleInst.setMatrixAt(ei, dummy.matrix)
+      }
+      exitBubbleInst.instanceMatrix.needsUpdate = true
       entranceLight.intensity = 8.8 + Math.sin(animElapsedSec * 1.1) * 0.8
 
       // Fog & background silt-out transition

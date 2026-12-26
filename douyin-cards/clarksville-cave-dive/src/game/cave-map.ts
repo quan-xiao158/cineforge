@@ -57,6 +57,7 @@ const DEAD_END_ROCK_COLLISION_RADIUS_M = 1.15
 const TARGET_PROGRESS_Z_M = 73
 
 export const CATHEDRAL_BEACON_POS: Vec3 = { x: 0, y: 0.2, z: -73 }
+export const EXIT_PORTAL_POS: Vec3 = { x: 0, y: 0.35, z: -74.5 }
 export const DEAD_END_ROCK_POS: Vec3 = { x: 18.5, y: 0, z: -30.8 }
 export const GHOST_LINE_POS: Vec3 = { x: 8.5, y: 0.1, z: -61.5 }
 

@@ -23,6 +23,7 @@ import {
   applyConsumableItem,
   applyEventChoice,
   calcLoadoutMetrics,
+  clamp,
   createDefaultLoadout,
   createDiveSession,
   createEmptyLoadout,
@@ -35,13 +36,82 @@ import {
 } from '@/game/dive-engine'
 
 type PagePhase = 'prep' | 'diving' | 'summary'
-type MoveBtnKey = keyof DiveMoveInput
 
-type TouchLike = { identifier?: number }
+type TouchLike = {
+  identifier?: number
+  x?: number
+  y?: number
+  clientX?: number
+  clientY?: number
+  pageX?: number
+  pageY?: number
+}
 type TouchEventLike = {
   changedTouches?: TouchLike[]
   touches?: TouchLike[]
   stopPropagation?: () => void
+}
+
+type WindowDims = { w: number; h: number }
+type JoystickUi = { active: boolean; cx: number; cy: number; kx: number; ky: number }
+
+const JOY_RING_SIZE = 112
+const JOY_KNOB_SIZE = 46
+const JOY_RADIUS = 38
+const JOY_DEADZONE = 5
+const LOOK_SENSITIVITY = 0.0052
+const PITCH_LIMIT_RAD = 0.95
+
+function readWindowDims(): WindowDims {
+  try {
+    const info = Taro.getSystemInfoSync()
+    const w = typeof info?.windowWidth === 'number' && info.windowWidth > 0 ? info.windowWidth : 375
+    const h = typeof info?.windowHeight === 'number' && info.windowHeight > 0 ? info.windowHeight : 812
+    return { w, h }
+  } catch {
+    return { w: 375, h: 812 }
+  }
+}
+
+function getJoyRestCenter(dims: WindowDims): { x: number; y: number } {
+  return {
+    x: 84,
+    y: Math.max(dims.h * 0.62, dims.h - 102),
+  }
+}
+
+function clampJoyCenter(x: number, y: number, dims: WindowDims): { x: number; y: number } {
+  const minCx = 68
+  const maxCx = Math.max(minCx, Math.min(dims.w * 0.46 - 16, dims.w - 140))
+  const minCy = Math.max(dims.h * 0.54, 180)
+  const maxCy = Math.max(minCy, dims.h - 76)
+  return {
+    x: clamp(x, minCx, maxCx),
+    y: clamp(y, minCy, maxCy),
+  }
+}
+
+function getTouchCoords(touch: TouchLike): { x: number; y: number } | null {
+  const x =
+    typeof touch.clientX === 'number'
+      ? touch.clientX
+      : typeof touch.x === 'number'
+        ? touch.x
+        : typeof touch.pageX === 'number'
+          ? touch.pageX
+          : null
+  const y =
+    typeof touch.clientY === 'number'
+      ? touch.clientY
+      : typeof touch.y === 'number'
+        ? touch.y
+        : typeof touch.pageY === 'number'
+          ? touch.pageY
+          : null
+  if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) {
+    return null
+  }
+  return { x, y }
 }
 
 type SavedRecord = {
@@ -83,20 +153,6 @@ function formatDuration(sec: number): string {
   const m = Math.floor(s / 60)
   const r = s % 60
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
-}
-
-function getTouchId(e: TouchEventLike): number | null {
-  const touch = e.changedTouches?.[0] ?? e.touches?.[0]
-  return touch && typeof touch.identifier === 'number' ? touch.identifier : null
-}
-
-function eventHasTouchId(e: TouchEventLike, targetId: number): boolean {
-  const list = e.changedTouches
-  if (!list || list.length === 0) return true
-  for (let i = 0; i < list.length; i++) {
-    if (list[i]?.identifier === targetId) return true
-  }
-  return false
 }
 
 function stopTouch(e: TouchEventLike) {
@@ -211,19 +267,18 @@ export default function Index() {
   const [showBag, setShowBag] = useState(false)
   const [mapExpanded, setMapExpanded] = useState(false)
   const [record, setRecord] = useState<SavedRecord>(() => loadRecord())
-  const [pressedBtns, setPressedBtns] = useState<DiveMoveInput>({
-    forward: false,
-    left: false,
-    right: false,
+  const windowDimsRef = useRef<WindowDims>(readWindowDims())
+  const [joyUi, setJoyUi] = useState<JoystickUi>(() => {
+    const rest = getJoyRestCenter(windowDimsRef.current)
+    return { active: false, cx: rest.x, cy: rest.y, kx: 0, ky: 0 }
   })
 
   const simRef = useRef<DiveState>(DEFAULT_FALLBACK_SESSION)
-  const inputRef = useRef<DiveMoveInput>({ forward: false, left: false, right: false })
-  const btnTouchIdsRef = useRef<Record<MoveBtnKey, number | null>>({
-    forward: null,
-    left: null,
-    right: null,
-  })
+  const inputRef = useRef<DiveMoveInput>({ moveX: 0, moveY: 0 })
+  const joyTouchIdRef = useRef<number | null>(null)
+  const joyCenterRef = useRef<{ x: number; y: number }>(getJoyRestCenter(windowDimsRef.current))
+  const lookTouchIdRef = useRef<number | null>(null)
+  const lookLastPosRef = useRef<{ x: number; y: number } | null>(null)
 
   const [hud, setHud] = useState<HudSnapshot>(() => snapshotFromState(DEFAULT_FALLBACK_SESSION))
   const [summaryData, setSummaryData] = useState<{
@@ -237,16 +292,17 @@ export default function Index() {
   } | null>(null)
 
   const clearInputs = useCallback(() => {
-    inputRef.current.forward = false
-    inputRef.current.left = false
-    inputRef.current.right = false
-    btnTouchIdsRef.current.forward = null
-    btnTouchIdsRef.current.left = null
-    btnTouchIdsRef.current.right = null
-    setPressedBtns((prev) =>
-      prev.forward || prev.left || prev.right
-        ? { forward: false, left: false, right: false }
-        : prev,
+    inputRef.current.moveX = 0
+    inputRef.current.moveY = 0
+    joyTouchIdRef.current = null
+    lookTouchIdRef.current = null
+    lookLastPosRef.current = null
+    const rest = getJoyRestCenter(windowDimsRef.current)
+    joyCenterRef.current = rest
+    setJoyUi((prev) =>
+      !prev.active && prev.kx === 0 && prev.ky === 0 && prev.cx === rest.x && prev.cy === rest.y
+        ? prev
+        : { active: false, cx: rest.x, cy: rest.y, kx: 0, ky: 0 },
     )
   }, [])
 
@@ -375,6 +431,7 @@ export default function Index() {
       })
       return
     }
+    windowDimsRef.current = readWindowDims()
     clearInputs()
     const session = createDiveSession(loadout)
     simRef.current = session
@@ -446,32 +503,130 @@ export default function Index() {
     setPhase('prep')
   }, [clearInputs])
 
-  const handleBtnTouchStart = useCallback(
-    (key: MoveBtnKey) => (e: TouchEventLike) => {
-      e.stopPropagation?.()
-      const touchId = getTouchId(e)
-      btnTouchIdsRef.current[key] = touchId
-      inputRef.current[key] = true
-      setPressedBtns((prev) => (prev[key] ? prev : { ...prev, [key]: true }))
-    },
-    [],
-  )
+  const handleUnifiedTouchStart = useCallback((e: TouchEventLike) => {
+    const list = e.changedTouches ?? e.touches
+    if (!Array.isArray(list) || list.length === 0) return
+    const dims = windowDimsRef.current
+    for (let i = 0; i < list.length; i++) {
+      const touch = list[i]
+      if (!touch || typeof touch.identifier !== 'number') continue
+      const coords = getTouchCoords(touch)
+      if (!coords) continue
+      const inJoyZone = coords.x < dims.w * 0.46 && coords.y > dims.h * 0.52
+      if (inJoyZone && joyTouchIdRef.current === null) {
+        const center = clampJoyCenter(coords.x, coords.y, dims)
+        joyTouchIdRef.current = touch.identifier
+        joyCenterRef.current = center
+        inputRef.current.moveX = 0
+        inputRef.current.moveY = 0
+        setJoyUi({ active: true, cx: center.x, cy: center.y, kx: 0, ky: 0 })
+      } else if (lookTouchIdRef.current === null) {
+        lookTouchIdRef.current = touch.identifier
+        lookLastPosRef.current = coords
+      }
+    }
+  }, [])
 
-  const handleBtnTouchEnd = useCallback(
-    (key: MoveBtnKey) => (e: TouchEventLike) => {
-      e.stopPropagation?.()
-      const activeId = btnTouchIdsRef.current[key]
-      if (activeId !== null && !eventHasTouchId(e, activeId)) return
-      btnTouchIdsRef.current[key] = null
-      inputRef.current[key] = false
-      setPressedBtns((prev) => (prev[key] ? { ...prev, [key]: false } : prev))
-    },
-    [],
-  )
+  const handleUnifiedTouchMove = useCallback((e: TouchEventLike) => {
+    const list = Array.isArray(e.touches) && e.touches.length > 0 ? e.touches : e.changedTouches
+    if (!Array.isArray(list) || list.length === 0) return
+    const joyId = joyTouchIdRef.current
+    const lookId = lookTouchIdRef.current
+
+    for (let i = 0; i < list.length; i++) {
+      const touch = list[i]
+      if (!touch || typeof touch.identifier !== 'number') continue
+      const id = touch.identifier
+
+      if (joyId !== null && id === joyId) {
+        const coords = getTouchCoords(touch)
+        if (!coords) continue
+        const center = joyCenterRef.current
+        const rawDx = coords.x - center.x
+        const rawDy = coords.y - center.y
+        const dist = Math.hypot(rawDx, rawDy)
+        let kx = rawDx
+        let ky = rawDy
+        if (dist <= JOY_DEADZONE) {
+          inputRef.current.moveX = 0
+          inputRef.current.moveY = 0
+        } else {
+          const scale = Math.min(JOY_RADIUS, dist) / dist
+          kx = rawDx * scale
+          ky = rawDy * scale
+          inputRef.current.moveX = kx / JOY_RADIUS
+          inputRef.current.moveY = -ky / JOY_RADIUS
+        }
+        setJoyUi((prev) =>
+          prev.active &&
+          prev.cx === center.x &&
+          prev.cy === center.y &&
+          Math.abs(prev.kx - kx) < 0.8 &&
+          Math.abs(prev.ky - ky) < 0.8
+            ? prev
+            : { active: true, cx: center.x, cy: center.y, kx, ky },
+        )
+      } else if (lookId !== null && id === lookId) {
+        const coords = getTouchCoords(touch)
+        const prev = lookLastPosRef.current
+        if (!coords || !prev) continue
+        const dx = coords.x - prev.x
+        const dy = coords.y - prev.y
+        lookLastPosRef.current = coords
+        simRef.current.yaw -= dx * LOOK_SENSITIVITY
+        simRef.current.pitch = clamp(
+          simRef.current.pitch - dy * LOOK_SENSITIVITY,
+          -PITCH_LIMIT_RAD,
+          PITCH_LIMIT_RAD,
+        )
+      }
+    }
+  }, [])
+
+  const handleUnifiedTouchEndOrCancel = useCallback((e: TouchEventLike) => {
+    const changed = Array.isArray(e.changedTouches) ? e.changedTouches : null
+    const alive = Array.isArray(e.touches) ? e.touches : null
+    if (!changed && !alive) {
+      clearInputs()
+      return
+    }
+
+    const endedIds = new Set<number>()
+    if (changed) {
+      for (let i = 0; i < changed.length; i++) {
+        const id = changed[i]?.identifier
+        if (typeof id === 'number') endedIds.add(id)
+      }
+    }
+    const aliveIds = new Set<number>()
+    if (alive) {
+      for (let i = 0; i < alive.length; i++) {
+        const id = alive[i]?.identifier
+        if (typeof id === 'number') aliveIds.add(id)
+      }
+    }
+
+    const joyId = joyTouchIdRef.current
+    if (joyId !== null && (endedIds.has(joyId) || (alive !== null && !aliveIds.has(joyId)))) {
+      joyTouchIdRef.current = null
+      inputRef.current.moveX = 0
+      inputRef.current.moveY = 0
+      const rest = getJoyRestCenter(windowDimsRef.current)
+      joyCenterRef.current = rest
+      setJoyUi({ active: false, cx: rest.x, cy: rest.y, kx: 0, ky: 0 })
+    }
+
+    const lookId = lookTouchIdRef.current
+    if (lookId !== null && (endedIds.has(lookId) || (alive !== null && !aliveIds.has(lookId)))) {
+      lookTouchIdRef.current = null
+      lookLastPosRef.current = null
+    }
+  }, [clearInputs])
 
   const endingInfo = summaryData ? DIVE_ENDINGS[summaryData.outcome] : null
   const isOverweight = metrics.weightKg > RECOMMENDED_MAX_WEIGHT_KG
   const viewportPaused = hud.paused || showBag || mapExpanded
+  const gestureActive = phase === 'diving' && !viewportPaused && !hud.activeEvent
 
   return (
     <View className="relative flex h-screen w-full flex-col overflow-hidden bg-[#071317] text-[#f2fbfc]">
@@ -487,6 +642,46 @@ export default function Index() {
           onHaptic={handleHaptic}
         />
       </View>
+
+      {/* Unified dual-touch gesture layer (left joystick + right camera look concurrently) */}
+      {gestureActive ? (
+        <View
+          className="cave-gesture-layer absolute inset-0 z-[5]"
+          catchMove
+          onTouchStart={handleUnifiedTouchStart}
+          onTouchMove={handleUnifiedTouchMove}
+          onTouchEnd={handleUnifiedTouchEndOrCancel}
+          onTouchCancel={handleUnifiedTouchEndOrCancel}
+        />
+      ) : null}
+
+      {/* Floating translucent 360° virtual joystick visual */}
+      {gestureActive ? (
+        <View
+          className={joyUi.active ? 'cave-joy-ring is-active absolute z-[6]' : 'cave-joy-ring absolute z-[6]'}
+          style={{
+            left: `${joyUi.cx - JOY_RING_SIZE / 2}px`,
+            top: `${joyUi.cy - JOY_RING_SIZE / 2}px`,
+            width: `${JOY_RING_SIZE}px`,
+            height: `${JOY_RING_SIZE}px`,
+            pointerEvents: 'none',
+          }}
+        >
+          <View className="cave-joy-tick cave-joy-tick-up" />
+          <View className="cave-joy-tick cave-joy-tick-down" />
+          <View className="cave-joy-tick cave-joy-tick-left" />
+          <View className="cave-joy-tick cave-joy-tick-right" />
+          <View
+            className={joyUi.active ? 'cave-joy-knob is-active absolute' : 'cave-joy-knob absolute'}
+            style={{
+              left: `${JOY_RING_SIZE / 2 - JOY_KNOB_SIZE / 2 + joyUi.kx}px`,
+              top: `${JOY_RING_SIZE / 2 - JOY_KNOB_SIZE / 2 + joyUi.ky}px`,
+              width: `${JOY_KNOB_SIZE}px`,
+              height: `${JOY_KNOB_SIZE}px`,
+            }}
+          />
+        </View>
+      ) : null}
 
       {/* Light translucent scrim over live 3D lake entrance in prep/summary for crisp text */}
       {phase !== 'diving' ? (
@@ -545,7 +740,7 @@ export default function Index() {
                   </View>
                 </View>
                 <Text className="block text-xs leading-4 text-cyan-100/80">
-                  往返铁律「三分法则」：去程消耗不超过总气量 1/3，留足 1/3 返程与 1/3 应急余气，自由探索分岔暗道后游回湖厅才算通关。
+                  游抵尽头「钟乳天窗出口」冲出水面直接通关；若余气触及三分法则红线，也可随时折返入口湖厅安全撤离。
                 </Text>
               </View>
             ) : null}
@@ -761,7 +956,7 @@ export default function Index() {
               ) : (
                 <View className="rounded-md border border-[#2ee6d6]/35 bg-[#2ee6d6]/10 px-2.5 py-1.5">
                   <Text className="block text-xs text-[#2ee6d6]">
-                    必备安全装备齐全 · 进入实时 3D 溶洞自由双指潜行
+                    必备安全装备齐全 · 左下摇杆移动，右侧划屏环顾
                   </Text>
                 </View>
               )}
@@ -894,7 +1089,7 @@ export default function Index() {
               <View className="flex flex-row items-center justify-between gap-2">
                 <Text className="cave-tabular block text-xs font-medium text-cyan-50/90">
                   {hud.direction === 'outbound'
-                    ? `纵深 ${Math.round(hud.progressPct)}% · 累计 ${hud.distanceM}m`
+                    ? `纵深 ${Math.round(hud.progressPct)}% · 目标天窗出口`
                     : `撤离返程 ${Math.round(100 - hud.progressPct)}% · 累计 ${hud.distanceM}m`}
                 </Text>
                 <Text className="cave-tabular block text-xs text-cyan-100/80">
@@ -982,69 +1177,8 @@ export default function Index() {
             {/* Open Touch-Look 3D Viewport */}
             <View className="min-h-0 flex-1" />
 
-            {/* Bottom Dual-Thumb CF-Mobile Controls */}
-            <View className="flex flex-row items-end justify-between gap-2 pb-1">
-              {/* Left: Inverted-T Movement Pad (NO backward button) */}
-              <View
-                className="cave-ctrl-pad flex flex-col items-center gap-2"
-                style={{ pointerEvents: 'auto' }}
-                onTouchStart={stopTouch}
-                onTouchMove={stopTouch}
-                onTouchEnd={stopTouch}
-                onTouchCancel={stopTouch}
-              >
-                <View
-                  className={
-                    pressedBtns.forward
-                      ? 'cave-ctrl-btn is-pressed flex h-13 w-[74px] items-center justify-center rounded-xl'
-                      : 'cave-ctrl-btn flex h-13 w-[74px] items-center justify-center rounded-xl'
-                  }
-                  onTouchStart={handleBtnTouchStart('forward')}
-                  onTouchMove={stopTouch}
-                  onTouchEnd={handleBtnTouchEnd('forward')}
-                  onTouchCancel={handleBtnTouchEnd('forward')}
-                >
-                  <Text className="block whitespace-nowrap text-xs font-bold text-[#f2fbfc]">
-                    ▲ 前进
-                  </Text>
-                </View>
-
-                <View className="flex flex-row items-center gap-2">
-                  <View
-                    className={
-                      pressedBtns.left
-                        ? 'cave-ctrl-btn is-pressed flex h-13 w-[68px] items-center justify-center rounded-xl'
-                        : 'cave-ctrl-btn flex h-13 w-[68px] items-center justify-center rounded-xl'
-                    }
-                    onTouchStart={handleBtnTouchStart('left')}
-                    onTouchMove={stopTouch}
-                    onTouchEnd={handleBtnTouchEnd('left')}
-                    onTouchCancel={handleBtnTouchEnd('left')}
-                  >
-                    <Text className="block whitespace-nowrap text-xs font-bold text-[#f2fbfc]">
-                      ◀ 左移
-                    </Text>
-                  </View>
-
-                  <View
-                    className={
-                      pressedBtns.right
-                        ? 'cave-ctrl-btn is-pressed flex h-13 w-[68px] items-center justify-center rounded-xl'
-                        : 'cave-ctrl-btn flex h-13 w-[68px] items-center justify-center rounded-xl'
-                    }
-                    onTouchStart={handleBtnTouchStart('right')}
-                    onTouchMove={stopTouch}
-                    onTouchEnd={handleBtnTouchEnd('right')}
-                    onTouchCancel={handleBtnTouchEnd('right')}
-                  >
-                    <Text className="block whitespace-nowrap text-xs font-bold text-[#f2fbfc]">
-                      ▶ 右移
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              {/* Right: Return cue + Gear Bag + Swipe-Look Tip */}
+            {/* Bottom Right Actions (left bottom reserved for floating translucent joystick) */}
+            <View className="flex flex-row items-end justify-end pb-1">
               <View
                 className="flex flex-col items-end gap-2"
                 style={{ pointerEvents: 'auto' }}
@@ -1074,7 +1208,7 @@ export default function Index() {
                   className={
                     showBag
                       ? 'relative flex h-12 min-w-[78px] items-center justify-center rounded-xl border border-[#2ee6d6] bg-[#164448]/95 px-3'
-                      : 'relative flex h-12 min-w-[78px] items-center justify-center rounded-xl border border-cyan-100/25 bg-[#08161c]/86 px-3'
+                      : 'relative flex h-12 min-w-[78px] items-center justify-center rounded-xl border border-[#2ee6d6]/50 bg-[#0a2229]/88 px-3'
                   }
                   onClick={handleToggleBag}
                 >
@@ -1090,8 +1224,8 @@ export default function Index() {
                   ) : null}
                 </View>
 
-                <Text className="block whitespace-nowrap text-right text-xs text-cyan-100/65">
-                  划屏环顾 / 俯仰调深
+                <Text className="block whitespace-nowrap text-right text-xs text-cyan-100/70">
+                  左摇杆移 / 右划屏看
                 </Text>
               </View>
             </View>

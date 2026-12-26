@@ -1,5 +1,5 @@
 import {
-  CATHEDRAL_BEACON_POS,
+  EXIT_PORTAL_POS,
   GHOST_LINE_POS,
   resolveCaveCollision,
   sampleExploredKeys,
@@ -25,10 +25,10 @@ export type LightSource = 'main' | 'backup' | 'glowstick' | 'none'
 
 export type GearLoadout = Record<GearId, number>
 
+/** Analog 360° joystick input in [-1, 1]; moveY > 0 forward, moveY < 0 reverse (0.75x). */
 export interface DiveMoveInput {
-  forward: boolean
-  left: boolean
-  right: boolean
+  moveX: number
+  moveY: number
 }
 
 export interface PlacedArrow {
@@ -141,7 +141,9 @@ export function calcLoadoutMetrics(loadout: GearLoadout) {
 
 const PITCH_LIMIT_RAD = 0.95
 const EXPLORE_RADIUS_M = 5.5
-const CATHEDRAL_REACH_RADIUS_M = 4.5
+const EXIT_PORTAL_TRIGGER_RADIUS_M = 4.6
+const EXIT_PORTAL_Z_THRESHOLD = -71.5
+const REVERSE_SPEED_FACTOR = 0.75
 const SIDE_CACHE_POS: Vec3 = { x: 10.4, y: 0.1, z: -63.4 }
 const SIDE_CACHE_RADIUS_M = 3.2
 const GHOST_LINE_TRIGGER_RADIUS_M = 4.2
@@ -529,31 +531,11 @@ export function stepDive3D(
   const rightX = cosY
   const rightZ = -sinY
 
-  let moveX = 0
-  let moveY = 0
-  let moveZ = 0
-  if (input.forward) {
-    moveX += fwdX
-    moveY += fwdY * 0.85
-    moveZ += fwdZ
-  }
-  if (input.left) {
-    moveX -= rightX
-    moveZ -= rightZ
-  }
-  if (input.right) {
-    moveX += rightX
-    moveZ += rightZ
-  }
-
-  const moveLen = Math.hypot(moveX, moveY, moveZ)
-  const hasInput = moveLen > 1e-4
-  if (hasInput) {
-    const inv = 1 / moveLen
-    moveX *= inv
-    moveY *= inv
-    moveZ *= inv
-  }
+  const rawX = clamp(input.moveX, -1, 1)
+  const rawY = clamp(input.moveY, -1, 1)
+  const rawMag = Math.hypot(rawX, rawY)
+  const clampedMag = clamp(rawMag, 0, 1)
+  const hasInput = clampedMag > 1e-4
 
   const overweightRatio = Math.max(0, state.totalWeightKg - RECOMMENDED_MAX_WEIGHT_KG) / 10
   const hasDrysuit = state.inventory.drysuit > 0
@@ -568,9 +550,25 @@ export function stepDive3D(
     2.85 *
     (1 - Math.min(0.22, overweightRatio * 0.16)) *
     (state.zoneId === 'squeeze' ? 0.78 : 1.0)
-  const targetVx = hasInput ? moveX * maxSpeed : 0
-  const targetVy = hasInput ? moveY * maxSpeed : 0
-  const targetVz = hasInput ? moveZ * maxSpeed : 0
+  let targetVx = 0
+  let targetVy = 0
+  let targetVz = 0
+  if (hasInput) {
+    const normX = rawX / rawMag
+    const normY = rawY / rawMag
+    const fwdWeight = normY >= 0 ? normY : normY * REVERSE_SPEED_FACTOR
+    const moveX = rightX * normX + fwdX * fwdWeight
+    const moveY = fwdY * 0.85 * fwdWeight
+    const moveZ = rightZ * normX + fwdZ * fwdWeight
+    const dirLen = Math.hypot(moveX, moveY, moveZ)
+    const speedScale =
+      dirLen > 1e-4
+        ? (maxSpeed * clampedMag * Math.min(1, Math.hypot(normX, fwdWeight))) / dirLen
+        : 0
+    targetVx = moveX * speedScale
+    targetVy = moveY * speedScale
+    targetVz = moveZ * speedScale
+  }
   const blend = 1 - Math.exp(-(hasInput ? 6.5 : 4.8) * dt)
 
   state.vel.x += (targetVx - state.vel.x) * blend
@@ -705,20 +703,22 @@ export function stepDive3D(
     majorChange = true
   }
 
-  // Cathedral beacon check
+  // Far cathedral skylight exit portal -> immediate victory
+  const distToExit = Math.hypot(
+    state.pos.x - EXIT_PORTAL_POS.x,
+    state.pos.y - EXIT_PORTAL_POS.y,
+    state.pos.z - EXIT_PORTAL_POS.z,
+  )
   if (
-    !state.reachedCathedral &&
-    Math.hypot(
-      state.pos.x - CATHEDRAL_BEACON_POS.x,
-      state.pos.y - CATHEDRAL_BEACON_POS.y,
-      state.pos.z - CATHEDRAL_BEACON_POS.z,
-    ) < CATHEDRAL_REACH_RADIUS_M
+    distToExit < EXIT_PORTAL_TRIGGER_RADIUS_M ||
+    (state.zoneId === 'cathedral' && state.pos.z <= EXIT_PORTAL_Z_THRESHOLD)
   ) {
     state.reachedCathedral = true
-    state.direction = 'return'
-    appendLog(state, '抵达深水钟乳秘境！立即沿黄色引导绳撤回入口湖厅。')
+    state.phase = 'summary'
+    state.outcome = 'master'
+    appendLog(state, '穿过深水钟乳天窗出口，成功冲出另一端水面通关！')
     onHaptic?.('medium')
-    majorChange = true
+    return true
   }
 
   // Safe return to lake_sump entrance

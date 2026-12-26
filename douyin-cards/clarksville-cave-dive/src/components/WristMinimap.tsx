@@ -1,8 +1,8 @@
 import { Text, View } from '@tarojs/components'
 import { useMemo, useState } from 'react'
 import {
-  CATHEDRAL_BEACON_POS,
   CAVE_TUNNELS,
+  EXIT_PORTAL_POS,
   MAP_BOUNDS,
 } from '@/game/cave-map'
 
@@ -133,17 +133,19 @@ function MapSurface({
   )
 
   const entrance = projector.project(0, 0)
-  const cathedral = projector.project(CATHEDRAL_BEACON_POS.x, CATHEDRAL_BEACON_POS.z)
+  const exitPortal = projector.project(EXIT_PORTAL_POS.x, EXIT_PORTAL_POS.z)
   const player = projector.project(pos.x, pos.z)
   // yaw = 0 faces -Z (UP); positive yaw turns left -> negative CSS clockwise rotation
   const playerCssDeg = -(yaw * 180) / Math.PI
-  const showCathedral = cathedralExplored || hasComputer
+  const showExitPortal = cathedralExplored || hasComputer
 
   const coneWrap = expanded ? 56 : 36
   const coneHalfW = expanded ? 12 : 8
   const coneLen = expanded ? 26 : 16
   const dotSize = expanded ? 8 : 5
   const markerSize = expanded ? 14 : 10
+  const exitSize = expanded ? 20 : 13
+  const exitCoreSize = expanded ? 7 : 5
 
   return (
     <View
@@ -204,48 +206,59 @@ function MapSurface({
           />
         ))}
 
-      {/* Cathedral beacon: visible once explored, or estimated target via dive computer */}
-      {showCathedral ? (
+      {/* Far skylight water exit portal marker: highlighted when explored or via dive computer */}
+      {showExitPortal ? (
         <View
           className={`absolute flex items-center justify-center rounded-full ${
             cathedralExplored
-              ? 'border border-[#38bdf8] bg-[#38bdf8]/35'
+              ? 'border border-[#e0fbff] bg-[#38bdf8]/45'
               : showThirdsWarn
-                ? 'cave-pulse border border-[#f5c451] bg-[#f5c451]/15'
-                : 'border border-dashed border-cyan-300/60 bg-cyan-400/10'
+                ? 'cave-pulse border border-[#f5c451] bg-[#f5c451]/20'
+                : 'border border-[#2ee6d6]/85 bg-[#2ee6d6]/18'
           }`}
           style={{
-            left: `${cathedral.x - (expanded ? 9 : 6)}px`,
-            top: `${cathedral.y - (expanded ? 9 : 6)}px`,
-            width: `${expanded ? 18 : 12}px`,
-            height: `${expanded ? 18 : 12}px`,
+            left: `${exitPortal.x - exitSize / 2}px`,
+            top: `${exitPortal.y - exitSize / 2}px`,
+            width: `${exitSize}px`,
+            height: `${exitSize}px`,
+            boxShadow: cathedralExplored
+              ? '0 0 10px rgba(186,246,255,0.92)'
+              : showThirdsWarn
+                ? '0 0 8px rgba(245,196,81,0.65)'
+                : '0 0 8px rgba(46,230,214,0.62)',
           }}
         >
           <View
             className="rounded-full"
             style={{
-              width: `${expanded ? 5 : 3}px`,
-              height: `${expanded ? 5 : 3}px`,
+              width: `${exitCoreSize}px`,
+              height: `${exitCoreSize}px`,
               backgroundColor: cathedralExplored
-                ? '#7dd3fc'
+                ? '#f0fdff'
                 : showThirdsWarn
                   ? '#f5c451'
-                  : 'rgba(125,211,252,0.7)',
+                  : '#bff8ff',
             }}
           />
         </View>
       ) : null}
 
-      {expanded && showCathedral ? (
+      {showExitPortal ? (
         <Text
-          className="block absolute whitespace-nowrap text-xs font-medium"
+          className="block absolute whitespace-nowrap font-bold"
           style={{
-            left: `${Math.min(width - 66, Math.max(4, cathedral.x + 11))}px`,
-            top: `${Math.max(2, cathedral.y - 8)}px`,
-            color: cathedralExplored ? '#7dd3fc' : '#f5c451',
+            left: expanded
+              ? `${Math.min(width - 42, Math.max(4, exitPortal.x + 12))}px`
+              : `${Math.min(width - 28, Math.max(2, exitPortal.x + 8))}px`,
+            top: expanded
+              ? `${Math.max(2, exitPortal.y - 8)}px`
+              : `${Math.max(1, exitPortal.y - 6)}px`,
+            fontSize: expanded ? '11px' : '8px',
+            lineHeight: 1.1,
+            color: showThirdsWarn && !cathedralExplored ? '#f5c451' : '#e0fbff',
           }}
         >
-          {cathedralExplored ? '秘境' : '约28.5m'}
+          出口
         </Text>
       ) : null}
 
@@ -539,8 +552,8 @@ export function WristMinimap({
                 <Text className="block text-xs text-cyan-100/75">S 入口</Text>
               </View>
               <View className="flex flex-row items-center gap-1">
-                <View className="h-2.5 w-2.5 rounded-full border border-[#38bdf8] bg-[#38bdf8]/30" />
-                <Text className="block text-xs text-cyan-100/75">秘境</Text>
+                <View className="h-2.5 w-2.5 rounded-full border border-[#e0fbff] bg-[#38bdf8]/45" />
+                <Text className="block text-xs text-cyan-100/75">出口</Text>
               </View>
               <View className="flex flex-row items-center gap-1">
                 <View className="h-2 w-2 rounded-xs bg-[#2ee6d6]" />
