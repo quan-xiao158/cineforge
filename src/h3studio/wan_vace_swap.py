@@ -63,12 +63,34 @@ def _basename(path_str: str) -> str:
     return path_str.rsplit("/", 1)[-1]
 
 
+def _parse_lora_hf_spec(spec: str) -> dict[str, str]:
+    raw = spec.strip()
+    if ":" in raw:
+        repo_id, filename = raw.split(":", 1)
+    else:
+        parts = raw.split("/", 2)
+        if len(parts) != 3:
+            raise ValueError(
+                f"Invalid lora_hf spec {spec!r}; expected 'owner/repo/file.safetensors' or 'owner/repo:file.safetensors'."
+            )
+        repo_id = f"{parts[0]}/{parts[1]}"
+        filename = parts[2]
+    repo_id = repo_id.strip().strip("/")
+    filename = filename.strip().lstrip("/")
+    if repo_id.count("/") != 1 or not all(repo_id.split("/")) or not filename:
+        raise ValueError(
+            f"Invalid lora_hf spec {spec!r}; expected 'owner/repo/file.safetensors' or 'owner/repo:file.safetensors'."
+        )
+    return {"repo_id": repo_id, "filename": filename}
+
+
 class WanVaceFaceSwapConfig(BaseModel):
     """Configuration for native ComfyUI Wan2.1 VACE 14B head-inpaint face replacement."""
 
     job_id: str
     video: str
     lora_path: str
+    lora_hf: Optional[str] = None
     face_ref: str
     trigger_word: str = "gugugaga_face"
     prompt: str = ""
@@ -107,6 +129,17 @@ class WanVaceFaceSwapConfig(BaseModel):
         if not slug:
             raise ValueError(f"Invalid job_id: {v!r}")
         return slug
+
+    @field_validator("lora_hf")
+    @classmethod
+    def _validate_lora_hf(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        _parse_lora_hf_spec(cleaned)
+        return cleaned
 
     def effective_prompt(self) -> str:
         if self.prompt.strip():
@@ -282,6 +315,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 CFG = json.loads(__PAYLOAD_JSON__)
@@ -327,6 +361,16 @@ def get_gpu_info():
     return torch.cuda.get_device_name(0), round(props.total_memory / (1024 ** 3), 1)
 
 
+def _link_or_copy(src: Path, dest: Path):
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists() or dest.is_symlink():
+        dest.unlink()
+    try:
+        os.symlink(str(src.resolve()), str(dest))
+    except OSError:
+        shutil.copy2(src, dest)
+
+
 def ensure_comfy_and_deps():
     if not COMFY_DIR.exists():
         run(["git", "clone", "--depth", "1", "https://github.com/comfyanonymous/ComfyUI.git", str(COMFY_DIR)])
@@ -335,18 +379,24 @@ def ensure_comfy_and_deps():
     if STAMP_FILE.is_file():
         print("[setup] ComfyUI VACE deps already installed.", flush=True)
         return
-    run([sys.executable, "-m", "pip", "install", "--prefer-binary", "-q", "-r", str(COMFY_DIR / "requirements.txt")])
-    run([
-        sys.executable, "-m", "pip", "install", "--prefer-binary", "-q",
+    uv_bin = shutil.which("uv")
+    extra_pkgs = [
         "insightface", "onnxruntime-gpu", "opencv-python-headless",
         "huggingface_hub", "hf_transfer", "pillow",
-    ])
+    ]
+    if uv_bin:
+        run([uv_bin, "pip", "install", "--system", "-q", "-r", str(COMFY_DIR / "requirements.txt")])
+        run([uv_bin, "pip", "install", "--system", "-q", *extra_pkgs])
+    else:
+        run([sys.executable, "-m", "pip", "install", "--prefer-binary", "-q", "-r", str(COMFY_DIR / "requirements.txt")])
+        run([sys.executable, "-m", "pip", "install", "--prefer-binary", "-q", *extra_pkgs])
     STAMP_FILE.write_text("ok\\n", encoding="utf-8")
 
 
 def download_weights():
     from huggingface_hub import hf_hub_download
     os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
+    pending = []
     for key, spec in CFG["weights"].items():
         dest = COMFY_DIR / "models" / spec["comfy_path"]
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -354,16 +404,55 @@ def download_weights():
             continue
         lora_vae = Path("/content/wan_lora_models") / dest.name
         if key == "vae" and lora_vae.is_file() and lora_vae.stat().st_size > 0:
-            shutil.copy2(lora_vae, dest)
+            _link_or_copy(lora_vae, dest)
             print(f"[reuse] {lora_vae} -> {dest}", flush=True)
             continue
+        pending.append((key, spec, dest))
+
+    if not pending:
+        return
+
+    def _fetch(item):
+        key, spec, dest = item
         print(f"[download] {spec['repo_id']}/{spec['filename']} -> {dest}", flush=True)
         dl = hf_hub_download(
             repo_id=spec["repo_id"],
             filename=spec["filename"],
             local_dir=str(Path("/content/vace_hf") / key),
         )
-        shutil.copy2(dl, dest)
+        _link_or_copy(Path(dl), dest)
+
+    with ThreadPoolExecutor(max_workers=max(1, len(pending))) as pool:
+        list(pool.map(_fetch, pending))
+
+
+def ensure_cached_lora():
+    lora_name = CFG.get("lora_name")
+    if not lora_name:
+        return
+    dest = COMFY_DIR / "models" / "loras" / lora_name
+    if dest.is_file() and dest.stat().st_size > 0:
+        print(f"[lora] already cached at {dest}", flush=True)
+        return
+    for cand in (
+        Path("/content/drive/MyDrive/cineforge/loras") / lora_name,
+        Path("/content/drive/MyDrive") / lora_name,
+    ):
+        if cand.is_file() and cand.stat().st_size > 0:
+            _link_or_copy(cand, dest)
+            print(f"[lora] linked from Google Drive: {cand} -> {dest}", flush=True)
+            return
+    lora_hf = CFG.get("lora_hf")
+    if lora_hf:
+        from huggingface_hub import hf_hub_download
+        os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
+        print(f"[lora] downloading from HuggingFace: {lora_hf['repo_id']}/{lora_hf['filename']}", flush=True)
+        dl = hf_hub_download(
+            repo_id=lora_hf["repo_id"],
+            filename=lora_hf["filename"],
+            local_dir="/content/vace_hf/lora",
+        )
+        _link_or_copy(Path(dl), dest)
 
 
 def fetch_json(url, timeout=10):
@@ -408,6 +497,7 @@ def main():
     gpu_name, vram_gb = get_gpu_info()
     ensure_comfy_and_deps()
     download_weights()
+    ensure_cached_lora()
     save_video_info = ensure_comfy_server()
     state = {
         "gpu": gpu_name,
@@ -812,9 +902,18 @@ if __name__ == "__main__":
 '''
 
 
-def generate_vace_bootstrap_script() -> str:
+def generate_vace_bootstrap_script(
+    *,
+    lora_name: Optional[str] = None,
+    lora_hf: Optional[str] = None,
+) -> str:
     """Generate a Colab bootstrap script for native ComfyUI + Wan2.1 VACE 14B fp16 + InsightFace."""
-    payload_json = json.dumps({"weights": WAN_VACE_WEIGHTS}, indent=2)
+    payload = {
+        "weights": WAN_VACE_WEIGHTS,
+        "lora_name": lora_name,
+        "lora_hf": _parse_lora_hf_spec(lora_hf) if lora_hf else None,
+    }
+    payload_json = json.dumps(payload, indent=2)
     return _BOOTSTRAP_TEMPLATE.replace("__PAYLOAD_JSON__", repr(payload_json))
 
 
@@ -969,7 +1068,10 @@ def run_wan_vace_face_swap(
         )
 
     bootstrap_py = build_dir / "vace_bootstrap.py"
-    bootstrap_py.write_text(generate_vace_bootstrap_script(), encoding="utf-8")
+    bootstrap_py.write_text(
+        generate_vace_bootstrap_script(lora_name=remote_lora_name, lora_hf=cfg.lora_hf),
+        encoding="utf-8",
+    )
     graph_json = build_dir / "vace_chunk_graph.json"
     graph_json.write_text(
         json.dumps(
