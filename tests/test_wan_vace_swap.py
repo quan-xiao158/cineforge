@@ -16,6 +16,7 @@ from h3studio.cli import app
 from h3studio.media import ffmpeg_bin
 from h3studio.wan_vace_swap import (
     WanVaceFaceSwapConfig,
+    _parse_marker_json,
     build_wan_vace_chunk_prompt,
     generate_vace_bootstrap_script,
     generate_vace_runner_script,
@@ -145,6 +146,27 @@ def test_generated_vace_scripts_parse_and_contain_key_logic() -> None:
     assert "mask_chunk[:lock_n] = 0" in worker_code
     assert "masks_soft" in worker_code
     assert "VACE_SWAP_DONE=" in runner
+    assert 'json.dumps(json.loads(RESULT_PATH.read_text(encoding="utf-8")))' in runner
+
+
+def test_parse_marker_json_single_and_multiline() -> None:
+    single = 'noise\nVACE_SWAP_DONE={"chunks": 1, "total_frames": 35}\n'
+    assert _parse_marker_json(single, "VACE_SWAP_DONE=") == {"chunks": 1, "total_frames": 35}
+
+    multi = (
+        'log line\nVACE_SWAP_DONE={\n'
+        '  "output_video": "/content/vace_outputs/test_raw.mp4",\n'
+        '  "tracked_frames": 35,\n'
+        '  "total_frames": 35,\n'
+        '  "chunks": 1,\n'
+        '  "elapsed_s": 316.2\n'
+        '}\n'
+    )
+    parsed = _parse_marker_json(multi, "VACE_SWAP_DONE=")
+    assert parsed is not None
+    assert parsed["output_video"] == "/content/vace_outputs/test_raw.mp4"
+    assert parsed["tracked_frames"] == 35
+    assert parsed["elapsed_s"] == 316.2
 
 
 def test_vace_dry_run_and_cli(tmp_path: Path) -> None:
