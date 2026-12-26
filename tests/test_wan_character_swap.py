@@ -500,6 +500,8 @@ def test_colab_voice_swap_script_dry_run_and_mocked_e2e(tmp_path: Path) -> None:
     compile(vc_src_speech, "wan_voice_swap.py", "exec")
     assert "WAN_VOICE_SWAP_DONE=" in vc_src_speech
     assert "Plachtaa/seed-vc" in vc_src_speech
+    assert "proxies: Optional[Dict] = None," in vc_src_speech
+    assert "resume_download: bool = False," in vc_src_speech
 
     # 2. Schema rejects voice_ref with keep_audio=False
     with pytest.raises(ValueError, match="keep_audio"):
