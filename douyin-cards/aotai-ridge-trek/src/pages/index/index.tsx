@@ -14,6 +14,7 @@ import {
   RECOMMENDED_MAX_WEIGHT_KG,
   REQUIRED_GEAR_IDS,
   RESERVE_COMPLIANCE_NOTICE,
+  STARTER_BONUSES,
   TREK_ENDINGS,
   WEATHER_LABELS,
   type DaylightPeriod,
@@ -34,14 +35,20 @@ import {
   createDefaultLoadout,
   createEmptyLoadout,
   createTrekSession,
+  cyclePaceMode,
   formatClock,
+  getActiveGearSynergies,
+  getGpsGuidance,
+  toggleDownJacket,
   toggleHeadlamp,
   triggerRetreat,
   type CampActionKind,
   type GearLoadout,
+  type PaceMode,
   type TrekMoveInput,
   type TrekState,
   type TrekTrailPoint,
+  type UpcomingWeatherAlert,
 } from '@/game/trek-engine'
 
 type PagePhase = 'prep' | 'trekking' | 'summary'
@@ -221,10 +228,20 @@ interface HudSnapshot {
   paused: boolean
   coreTempC: number
   coreTempPct: number
+  tempRatePerSec: number
   stamina: number
   hydration: number
   visibility: number
   frostOverlay: number
+  paceMode: PaceMode
+  wearingDown: boolean
+  hasDown: boolean
+  weatherThreatMsg: string
+  upcomingWeather: UpcomingWeatherAlert | null
+  snowCover: number
+  gpsGuide: string
+  synergies: { id: string; label: string; active: boolean }[]
+  starterBonusId: 'gps' | 'foil' | 'stove' | null
   headlampOn: boolean
   headlampBattery: number
   tentPitched: boolean
@@ -267,10 +284,20 @@ function snapshotFromState(s: TrekState): HudSnapshot {
     paused: s.paused,
     coreTempC: Number(s.coreTempC.toFixed(1)),
     coreTempPct,
+    tempRatePerSec: s.tempRatePerSec,
     stamina: Math.round(s.stamina),
     hydration: Math.round(s.hydration),
     visibility: Math.round(s.visibility),
     frostOverlay: s.frostOverlay,
+    paceMode: s.paceMode,
+    wearingDown: s.wearingDown,
+    hasDown: (s.inventory.down || 0) > 0,
+    weatherThreatMsg: s.weatherThreatMsg,
+    upcomingWeather: s.upcomingWeather ? { ...s.upcomingWeather } : null,
+    snowCover: s.snowCover,
+    gpsGuide: getGpsGuidance(s),
+    synergies: getActiveGearSynergies(s),
+    starterBonusId: s.starterBonusId,
     headlampOn: s.headlampOn,
     headlampBattery: Math.round(s.headlampBattery),
     tentPitched: s.tentPitched,
@@ -293,8 +320,8 @@ function snapshotFromState(s: TrekState): HudSnapshot {
   }
 }
 
-const DEFAULT_FALLBACK_SESSION = createTrekSession(createDefaultLoadout('gps'))
-const BAG_CONSUMABLES: GearId[] = ['foil', 'ration', 'thermos', 'filter']
+const DEFAULT_FALLBACK_SESSION = createTrekSession(createDefaultLoadout('gps'), 'gps')
+const BAG_CONSUMABLES: GearId[] = ['foil', 'ration', 'thermos', 'stove', 'filter']
 const REQUIRED_SHORT_NAMES: Record<GearId, string> = {
   hardshell: '硬壳',
   tent: '四季帐',
@@ -385,9 +412,10 @@ export default function Index() {
     if (raw && raw in GEAR_MAP) {
       const id = raw as GearId
       setPreselectId(id)
+      const bonus = id === 'gps' || id === 'foil' || id === 'stove' ? id : null
       const nextLoadout = createDefaultLoadout(id)
       setLoadout(nextLoadout)
-      const preview = createTrekSession(nextLoadout)
+      const preview = createTrekSession(nextLoadout, bonus)
       simRef.current = preview
       setHud(snapshotFromState(preview))
     }
@@ -501,16 +529,18 @@ export default function Index() {
       })
       return
     }
+    const bonus =
+      preselectId === 'gps' || preselectId === 'foil' || preselectId === 'stove' ? preselectId : null
     windowDimsRef.current = readWindowDims()
     clearInputs()
-    const session = createTrekSession(loadout)
+    const session = createTrekSession(loadout, bonus)
     simRef.current = session
     setHud(snapshotFromState(session))
     setShowBag(false)
     setShowCamp(false)
     setMapExpanded(false)
     setPhase('trekking')
-  }, [clearInputs, loadout, metrics])
+  }, [clearInputs, loadout, metrics, preselectId])
 
   const handleOpenCamp = useCallback(() => {
     clearInputs()
@@ -552,6 +582,30 @@ export default function Index() {
     const s = simRef.current
     toggleHeadlamp(s)
     handleHaptic('light')
+    setHud(snapshotFromState(s))
+  }, [handleHaptic])
+
+  const handleCyclePace = useCallback(() => {
+    const s = simRef.current
+    cyclePaceMode(s)
+    handleHaptic('light')
+    setHud(snapshotFromState(s))
+  }, [handleHaptic])
+
+  const handleToggleDown = useCallback(() => {
+    const s = simRef.current
+    toggleDownJacket(s)
+    handleHaptic('light')
+    setHud(snapshotFromState(s))
+  }, [handleHaptic])
+
+  const handleQuickUseItem = useCallback((id: GearId) => {
+    const s = simRef.current
+    const ok = applyConsumableItem(s, id)
+    handleHaptic(ok ? 'medium' : 'light')
+    if (!ok) {
+      Taro.showToast({ title: s.log, icon: 'none', duration: 1500 })
+    }
     setHud(snapshotFromState(s))
   }, [handleHaptic])
 
@@ -632,11 +686,13 @@ export default function Index() {
     setShowBag(false)
     setShowCamp(false)
     setMapExpanded(false)
-    const preview = createTrekSession(loadout)
+    const bonus =
+      preselectId === 'gps' || preselectId === 'foil' || preselectId === 'stove' ? preselectId : null
+    const preview = createTrekSession(loadout, bonus)
     simRef.current = preview
     setHud(snapshotFromState(preview))
     setPhase('prep')
-  }, [clearInputs, loadout])
+  }, [clearInputs, loadout, preselectId])
 
   const handleUnifiedTouchStart = useCallback((e: TouchEventLike) => {
     const list = e.changedTouches ?? e.touches
@@ -945,10 +1001,12 @@ export default function Index() {
             ) : null}
 
             {preselectId ? (
-              <View className="mb-2 flex flex-row items-center gap-1.5 rounded-md border border-[#f97316]/45 bg-[#f97316]/15 px-2.5 py-1">
+              <View className="mb-2 flex flex-row items-center gap-1.5 rounded-md border border-[#f97316]/45 bg-[#f97316]/15 px-2.5 py-1.5">
                 <View className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#f97316]" />
-                <Text className="block text-xs font-medium text-orange-100">
-                  {`已携入卡面所选装备：${GEAR_MAP[preselectId].name}`}
+                <Text className="block text-xs leading-4 font-medium text-orange-100">
+                  {preselectId === 'gps' || preselectId === 'foil' || preselectId === 'stove'
+                    ? `卡面专精生效 · ${STARTER_BONUSES[preselectId].name}：${STARTER_BONUSES[preselectId].desc}`
+                    : `已携入卡面所选装备：${GEAR_MAP[preselectId].name}`}
                 </Text>
               </View>
             ) : null}
@@ -1231,12 +1289,16 @@ export default function Index() {
                       className={
                         isTempDanger
                           ? 'aotai-pulse-urgent aotai-tabular block text-xs font-bold text-[#ef4444]'
-                          : isTempAlert
+                          : isTempAlert || hud.tempRatePerSec <= -0.04
                             ? 'aotai-pulse aotai-tabular block text-xs font-bold text-[#38bdf8]'
                             : 'aotai-tabular block text-xs font-bold text-[#f4f7fa]'
                       }
                     >
-                      {`${hud.coreTempC.toFixed(1)}℃`}
+                      {hud.tempRatePerSec <= -0.025
+                        ? `${hud.coreTempC.toFixed(1)}↓`
+                        : hud.tempRatePerSec >= 0.025
+                          ? `${hud.coreTempC.toFixed(1)}↑`
+                          : `${hud.coreTempC.toFixed(1)}℃`}
                     </Text>
                   </View>
                   <SegmentedBar
@@ -1305,6 +1367,31 @@ export default function Index() {
                   }}
                 />
               </View>
+              {/* Active Gear Synergy Pills & GPS Ridge Direction */}
+              <View className="flex flex-row flex-wrap items-center gap-1 pt-0.5">
+                {hud.starterBonusId ? (
+                  <Text className="block rounded border border-[#f5b942]/50 bg-[#f5b942]/18 px-1.5 py-0.5 text-xs font-bold text-[#f5b942]">
+                    {STARTER_BONUSES[hud.starterBonusId].shortBadge}
+                  </Text>
+                ) : null}
+                {hud.synergies.map((syn) => (
+                  <Text
+                    key={syn.id}
+                    className={
+                      syn.active
+                        ? 'block rounded border border-[#f97316]/50 bg-[#f97316]/18 px-1.5 py-0.5 text-xs font-semibold text-orange-100'
+                        : 'block rounded border border-slate-200/15 bg-white/8 px-1.5 py-0.5 text-xs text-slate-300/70'
+                    }
+                  >
+                    {syn.label}
+                  </Text>
+                ))}
+                {hud.gpsGuide && (hud.weather === 'fog' || hud.weather === 'blizzard' || hud.gpsGuide !== '主脊正中') ? (
+                  <Text className="block rounded border border-emerald-400/50 bg-emerald-500/18 px-1.5 py-0.5 text-xs font-bold text-emerald-200">
+                    {hud.gpsGuide}
+                  </Text>
+                ) : null}
+              </View>
             </View>
 
             {/* Single-line Narrative Ticker */}
@@ -1323,19 +1410,74 @@ export default function Index() {
             {/* Left Contextual Warning Badges + Top-Right AlpineGpsMap */}
             <View className="mt-1.5 flex flex-row items-start justify-between gap-2">
               <View className="flex min-w-0 flex-1 flex-col gap-1.5">
-                {isTempDanger ? (
-                  <View className="aotai-quick-urgent rounded-md border border-[#ef4444]/85 bg-[#3d1115]/90 px-2.5 py-1.5">
-                    <Text className="block text-xs font-bold leading-4 text-red-100">
-                      严重失温警戒 · 立即扎营或使用急救毯
+                {hud.upcomingWeather && (hud.inventory.radio || 0) > 0 ? (
+                  <View
+                    className="rounded-md border border-[#f5b942]/80 bg-[#2d1f0a]/90 px-2.5 py-1.5"
+                    style={{ pointerEvents: 'auto' }}
+                    onTouchStart={stopTouch}
+                    onTouchMove={stopTouch}
+                    onTouchEnd={stopTouch}
+                    onClick={hud.hasDown && !hud.wearingDown ? handleToggleDown : handleOpenCamp}
+                  >
+                    <Text className="block text-xs font-bold leading-4 text-[#f5b942]">
+                      {`对讲机预警：${hud.upcomingWeather.etaSec}s 后${hud.upcomingWeather.kind === 'blizzard' ? '初冬暴雪' : '白毛风浓雾'}过境`}
                     </Text>
                   </View>
-                ) : hud.weather === 'blizzard' || isTempAlert ? (
-                  <View className="aotai-pulse rounded-md border border-[#38bdf8]/75 bg-[#0c2738]/86 px-2.5 py-1.5">
-                    <Text className="block text-xs font-bold leading-4 text-sky-100">
-                      {hud.weather === 'blizzard'
-                        ? `暴雪低温预警 · 体感 ${hud.windChillTempC}℃`
-                        : `体温偏低警告 · ${hud.coreTempC.toFixed(1)}℃`}
+                ) : null}
+
+                {isTempDanger ? (
+                  <View className="aotai-quick-urgent rounded-md border border-[#ef4444]/85 bg-[#3d1115]/92 px-2.5 py-1.5">
+                    <Text className="block text-xs font-bold leading-4 text-red-100">
+                      {hud.weatherThreatMsg || '严重失温警戒 · 立即扎营或使用急救毯'}
                     </Text>
+                  </View>
+                ) : hud.weatherThreatMsg ? (
+                  <View className="aotai-pulse rounded-md border border-[#38bdf8]/75 bg-[#0c2738]/90 px-2.5 py-1.5">
+                    <Text className="block text-xs font-bold leading-4 text-sky-100">
+                      {hud.weatherThreatMsg}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {/* Contextual one-tap survival rescue chips when freezing or in blizzard */}
+                {(hud.weather === 'blizzard' || isTempAlert || hud.tempRatePerSec <= -0.04) && !hud.tentPitched ? (
+                  <View
+                    className="flex flex-row flex-wrap gap-1.5"
+                    style={{ pointerEvents: 'auto' }}
+                    onTouchStart={stopTouch}
+                    onTouchMove={stopTouch}
+                    onTouchEnd={stopTouch}
+                  >
+                    {hud.hasDown && !hud.wearingDown ? (
+                      <View
+                        className="rounded border border-[#f97316] bg-[#361c0c]/95 px-2 py-1"
+                        onClick={handleToggleDown}
+                      >
+                        <Text className="block whitespace-nowrap text-xs font-bold text-[#fb923c]">
+                          一键穿羽绒
+                        </Text>
+                      </View>
+                    ) : null}
+                    {(hud.inventory.foil || 0) > 0 && isTempAlert ? (
+                      <View
+                        className="rounded border border-[#ef4444] bg-[#3d1418]/95 px-2 py-1"
+                        onClick={() => handleQuickUseItem('foil')}
+                      >
+                        <Text className="block whitespace-nowrap text-xs font-bold text-red-100">
+                          裹急救毯 +{hud.starterBonusId === 'foil' ? '2.4' : '2.0'}℃
+                        </Text>
+                      </View>
+                    ) : null}
+                    {(hud.inventory.thermos || 0) > 0 && isTempAlert ? (
+                      <View
+                        className="rounded border border-[#f5b942] bg-[#33240d]/95 px-2 py-1"
+                        onClick={() => handleQuickUseItem('thermos')}
+                      >
+                        <Text className="block whitespace-nowrap text-xs font-bold text-[#f5b942]">
+                          饮热姜水 +1℃
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
                 ) : null}
 
@@ -1418,6 +1560,52 @@ export default function Index() {
                 onTouchEnd={stopTouch}
                 onTouchCancel={stopTouch}
               >
+                <View className="flex flex-row items-center gap-1.5">
+                  <View
+                    className={
+                      hud.paceMode === 3
+                        ? 'rounded-lg border border-[#ef4444] bg-[#3c1518]/92 px-2.5 py-2'
+                        : hud.paceMode === 2
+                          ? 'rounded-lg border border-[#f97316] bg-[#381d0e]/92 px-2.5 py-2'
+                          : 'rounded-lg border border-slate-200/25 bg-[#10161b]/88 px-2.5 py-2'
+                    }
+                    onClick={handleCyclePace}
+                  >
+                    <Text
+                      className={
+                        hud.paceMode === 3
+                          ? 'aotai-tabular block whitespace-nowrap text-xs font-bold text-red-100'
+                          : hud.paceMode === 2
+                            ? 'aotai-tabular block whitespace-nowrap text-xs font-bold text-[#fb923c]'
+                            : 'aotai-tabular block whitespace-nowrap text-xs font-semibold text-slate-100'
+                      }
+                    >
+                      {hud.paceMode === 3 ? '3x 强行军' : hud.paceMode === 2 ? '2x 疾行' : '1x 稳步'}
+                    </Text>
+                  </View>
+
+                  {hud.hasDown ? (
+                    <View
+                      className={
+                        hud.wearingDown
+                          ? 'rounded-lg border border-[#38bdf8] bg-[#0e2d3f]/92 px-2.5 py-2'
+                          : 'rounded-lg border border-slate-200/25 bg-[#10161b]/88 px-2.5 py-2'
+                      }
+                      onClick={handleToggleDown}
+                    >
+                      <Text
+                        className={
+                          hud.wearingDown
+                            ? 'block whitespace-nowrap text-xs font-bold text-[#bae6fd]'
+                            : 'block whitespace-nowrap text-xs font-semibold text-slate-100'
+                        }
+                      >
+                        {hud.wearingDown ? '羽绒中' : '穿羽绒'}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+
                 <View className="flex flex-row items-center gap-1.5">
                   <View
                     className={
@@ -1508,7 +1696,9 @@ export default function Index() {
                   </View>
                 </View>
 
-                <Text className="block whitespace-nowrap text-right text-xs text-slate-200/70">
+                <Text
+                  className="block whitespace-nowrap rounded bg-[#0b1014]/65 px-2 py-0.5 text-right text-xs text-slate-200/85"
+                >
                   左摇杆移动 · 右划屏环顾
                 </Text>
               </View>
@@ -1789,9 +1979,14 @@ export default function Index() {
           onTouchEnd={stopTouch}
         >
           <View className="aotai-fade-up flex w-full flex-col gap-3 rounded-2xl border border-[#f5b942]/50 bg-[#0e151a]/96 p-4">
-            <View className="flex flex-row items-center gap-2">
-              <View className="h-2 w-2 shrink-0 rounded-full bg-[#f5b942]" />
-              <Text className="block text-xs font-bold text-[#f5b942]">主脊突发抉择</Text>
+            <View className="flex flex-row items-center justify-between gap-2">
+              <View className="flex flex-row items-center gap-2">
+                <View className="h-2 w-2 shrink-0 rounded-full bg-[#f5b942]" />
+                <Text className="block text-xs font-bold text-[#f5b942]">主脊突发抉择</Text>
+              </View>
+              <Text className="block rounded border border-[#f5b942]/45 bg-[#f5b942]/14 px-2 py-0.5 text-xs font-semibold text-[#f5b942]">
+                {hud.activeEvent.triggerTag}
+              </Text>
             </View>
             <Text className="block text-lg font-bold text-[#f4f7fa]">{hud.activeEvent.title}</Text>
             <Text className="block text-xs leading-5 text-slate-200/90">
@@ -1808,8 +2003,8 @@ export default function Index() {
                     key={choice.id}
                     className={
                       locked
-                        ? 'flex flex-col gap-0.5 rounded-xl border border-slate-200/10 bg-[#141a20]/60 px-3 py-2.5 opacity-45'
-                        : 'flex flex-col gap-0.5 rounded-xl border border-[#f97316]/45 bg-[#191614] px-3 py-2.5'
+                        ? 'flex flex-col gap-1 rounded-xl border border-slate-200/10 bg-[#141a20]/60 px-3 py-2.5 opacity-45'
+                        : 'flex flex-col gap-1 rounded-xl border border-[#f97316]/45 bg-[#191614] px-3 py-2.5'
                     }
                     onClick={() => handleEventChoice(choice)}
                   >
@@ -1832,6 +2027,22 @@ export default function Index() {
                     <Text className="block text-xs leading-4 text-slate-200/75">
                       {choice.detail}
                     </Text>
+                    {choice.effectChips && choice.effectChips.length > 0 ? (
+                      <View className="flex flex-row flex-wrap gap-1 pt-0.5">
+                        {choice.effectChips.map((chip) => (
+                          <Text
+                            key={chip}
+                            className={
+                              chip.includes('-') && (chip.includes('体温') || chip.includes('体力'))
+                                ? 'block rounded bg-red-500/18 px-1.5 py-0.5 text-xs font-medium text-red-200'
+                                : 'block rounded bg-emerald-500/16 px-1.5 py-0.5 text-xs font-medium text-emerald-200'
+                            }
+                          >
+                            {chip}
+                          </Text>
+                        ))}
+                      </View>
+                    ) : null}
                   </View>
                 )
               })}
@@ -1896,7 +2107,15 @@ export default function Index() {
                           : 'block whitespace-nowrap text-xs text-slate-300/60'
                       }
                     >
-                      {qty > 0 ? `使用 (${qty})` : '未携带'}
+                      {qty <= 0
+                        ? '未携带'
+                        : id === 'stove'
+                          ? hud.snowCover >= 0.2
+                            ? '雪面煮水'
+                            : '需积雪'
+                          : id === 'filter'
+                            ? '水源直饮'
+                            : `使用 (${qty})`}
                     </Text>
                   </View>
                 )

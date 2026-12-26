@@ -2,9 +2,12 @@ import {
   AOTAI_CAMPS,
   BAIYUN_EXIT_POS,
   BAXIAN_TEMPLE_POS,
+  DAYEHAI_LAKE_CENTER,
+  DAYEHAI_RADIUS,
   START_POS,
   resolveTrekCollision,
   sampleExploredKeys,
+  sampleRidgeCenterX,
   sampleTerrainHeight,
   sampleZoneAt,
   type AotaiCampDef,
@@ -16,6 +19,7 @@ import {
   GEAR_MAP,
   RECOMMENDED_MAX_WEIGHT_KG,
   REQUIRED_GEAR_IDS,
+  STARTER_BONUSES,
   TREK_EVENTS,
   getDaylightPeriod,
   type DaylightPeriod,
@@ -29,6 +33,7 @@ import {
 export type { WeatherKind, DaylightPeriod, TrekEvent, TrekEventChoice, TrekOutcomeId, GearId }
 
 export type CampActionKind = 'pitch_tent' | 'boil_snow' | 'sleep_night' | 'pack_up'
+export type PaceMode = 1 | 2 | 3
 
 export type EquipAnimKind =
   | 'poles'
@@ -62,6 +67,12 @@ export interface EquipAnimState {
   durationMs: number
 }
 
+export interface UpcomingWeatherAlert {
+  kind: WeatherKind
+  etaSec: number
+  announced: boolean
+}
+
 export interface CanCampStatus {
   canPitch: boolean
   hasTent: boolean
@@ -91,6 +102,7 @@ export interface TrekState {
   pitch: number
   vel: Vec3
   isMoving: boolean
+  paceMode: PaceMode
   /** Spatial telemetry */
   elevationM: number
   maxElevationM: number
@@ -106,9 +118,10 @@ export interface TrekState {
   nearCampId: AotaiCampDef['id'] | null
   nearSummit: boolean
   collidedBoundary: boolean
-  /** Four core vital signs */
+  /** Four core vital signs + real-time rate feedback */
   coreTempC: number
   minCoreTempC: number
+  tempRatePerSec: number
   stamina: number
   hydration: number
   visibility: number
@@ -118,18 +131,24 @@ export interface TrekState {
   daylightPeriod: DaylightPeriod
   weather: WeatherKind
   weatherTimerSec: number
+  upcomingWeather: UpcomingWeatherAlert | null
+  blizzardExposeSec: number
+  weatherThreatMsg: string
   ambientTempC: number
   windSpeedMs: number
   windChillTempC: number
   snowCover: number
   fogDensity: number
   windBoostSec: number
+  slipCooldownSec: number
   cameraShake: number
   frostOverlay: number
-  /** Headlamp & gear state */
+  /** Headlamp, active down jacket & gear state */
   headlampOn: boolean
   headlampAutoTriggered: boolean
   headlampBattery: number
+  wearingDown: boolean
+  starterBonusId: 'gps' | 'foil' | 'stove' | null
   loadout: GearLoadout
   inventory: GearLoadout
   totalWeightKg: number
@@ -164,8 +183,13 @@ const PITCH_LIMIT_RAD = 0.85
 const EXPLORE_RADIUS_M = 16
 const TRAIL_SAMPLE_DIST_M = 3.0
 const MAX_TRAIL_POINTS = 260
-/** ~150 real seconds = 11.5 game hours (08:30 -> 20:00 dusk/night), 2–3 days ≈ 6–10 minutes full trek. */
+/** ~150 real seconds = 11.5 game hours (08:30 -> 20:00 dusk/night). */
 const GAME_HOURS_PER_REAL_SEC = 11.5 / 150
+const BASE_WALK_SPEED_MPS = 2.45
+const PACE_SPEED_MULT: Record<PaceMode, number> = { 1: 1.0, 2: 1.95, 3: 2.95 }
+const PACE_STAMINA_MULT: Record<PaceMode, number> = { 1: 1.0, 2: 1.22, 3: 1.50 }
+const PACE_WATER_MULT: Record<PaceMode, number> = { 1: 1.0, 2: 1.15, 3: 1.35 }
+const PACE_HEAT_MULT: Record<PaceMode, number> = { 1: 1.0, 2: 1.28, 3: 1.52 }
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v))
@@ -184,11 +208,19 @@ export function createEmptyLoadout(): GearLoadout {
 
 export function createDefaultLoadout(preselect?: string): GearLoadout {
   const loadout = createEmptyLoadout()
-  // Always pre-tick the 4 mandatory survival items for frictionless first play
   for (const id of REQUIRED_GEAR_IDS) {
     loadout[id] = 1
   }
-  if (preselect && preselect in GEAR_MAP) {
+  // OpenCard preselect grants tangible starting synergy kit!
+  if (preselect === 'gps') {
+    loadout.gps = 1
+    loadout.poles = Math.max(1, loadout.poles || 0)
+  } else if (preselect === 'foil') {
+    loadout.foil = Math.max(2, loadout.foil || 0)
+  } else if (preselect === 'stove') {
+    loadout.stove = 1
+    loadout.pot = Math.max(1, loadout.pot || 0)
+  } else if (preselect && preselect in GEAR_MAP) {
     loadout[preselect as GearId] = Math.max(1, loadout[preselect as GearId] || 0)
   }
   return loadout
@@ -208,10 +240,8 @@ export function calcLoadoutMetrics(loadout: GearLoadout) {
     }
   }
   const missingRequired = REQUIRED_GEAR_IDS.filter((id) => (loadout[id] || 0) <= 0)
-  // Cold protection rating label for prep board
   const ratingLabel =
     coldRatingC >= 20 ? '极寒 S' : coldRatingC >= 15 ? '高寒 A' : coldRatingC >= 9 ? '基础 B' : '不足 C'
-  // Estimated endurance in days based on rations/thermos/stove/sleepbag
   const hasStove = (loadout.stove || 0) > 0
   const hasSleepbag = (loadout.sleepbag || 0) > 0
   const rationCount = loadout.ration || 0
@@ -280,7 +310,6 @@ export function triggerEquipAnim(
   }
 }
 
-/** Simplified alpine wind-chill calculation (℃). */
 function calcWindChill(tempC: number, windMs: number): number {
   const windKmh = Math.max(0, windMs * 3.6)
   if (windKmh < 4.8 || tempC > 10) return Number(tempC.toFixed(1))
@@ -297,18 +326,16 @@ function computeAmbientTempC(
   hourOfDay: number,
   weather: WeatherKind,
 ): number {
-  // Base lapse rate relative to 3100m Shuiwozi valley floor (approx -0.8℃ per 100m in late autumn)
   const elevOffset = -((elevationM - 3100) / 100) * 0.85
-  // Diurnal curve peaks around 14:00 (+3℃), bottoms around 04:00 (-9℃)
   const diurnal = Math.sin(((hourOfDay - 8) / 24) * Math.PI * 2) * 5.8 - 3.6
   const weatherMod =
     weather === 'blizzard'
-      ? -6.5
+      ? -7.6
       : weather === 'fog'
-        ? -2.8
+        ? -3.4
         : weather === 'night'
-          ? -3.4
-          : 1.6
+          ? -4.8
+          : 2.2
   return Number((elevOffset + diurnal + weatherMod).toFixed(1))
 }
 
@@ -317,42 +344,49 @@ function computeWindSpeedMs(
   weather: WeatherKind,
   windBoostSec: number,
 ): number {
-  const base = 3.2 + zone.crosswindFactor * 10.5
+  const base = 3.0 + zone.crosswindFactor * 10.5
   const weatherMult =
     weather === 'blizzard'
-      ? 1.78
+      ? 1.92
       : weather === 'fog'
-        ? 1.32
+        ? 1.38
         : weather === 'night'
-          ? 0.92
-          : 0.78
+          ? 0.96
+          : 0.72
   const boost = windBoostSec > 0 ? 1.35 : 1.0
-  return Number(clamp(base * weatherMult * boost, 1.5, 24.5).toFixed(1))
+  return Number(clamp(base * weatherMult * boost, 1.5, 26.0).toFixed(1))
 }
 
 function computePredictedNightLowC(elevationM: number, weather: WeatherKind): number {
   const elevDrop = ((elevationM - 3100) / 100) * 0.65
-  const stormDrop = weather === 'blizzard' ? 2.4 : 0
+  const stormDrop = weather === 'blizzard' ? 2.6 : 0
   return Number(clamp(-15.5 - elevDrop - stormDrop, -22, -13).toFixed(1))
 }
 
-export function createTrekSession(loadout: GearLoadout): TrekState {
+export function createTrekSession(
+  loadout: GearLoadout,
+  starterBonus?: 'gps' | 'foil' | 'stove' | null,
+): TrekState {
   const metrics = calcLoadoutMetrics(loadout)
   const startZone = sampleZoneAt(START_POS.x, START_POS.z)
   const startElev = 3250
   const startWeather: WeatherKind = 'clear'
-  const startTemp = computeAmbientTempC(startElev, 8.5, startWeather)
+  const startTemp = computeAmbientTempC(startElev, 8.6, startWeather)
   const startWind = computeWindSpeedMs(startZone, startWeather, 0)
-  const startLog = '盆景园落叶松金黄如火，整理行装沿玛尼堆踏上主脊。'
+  const bonusDef = starterBonus ? STARTER_BONUSES[starterBonus] : null
+  const startLog = bonusDef
+    ? `已激活「${bonusDef.name}」：沿玛尼堆迎着金黄红杉林出发，可切换 1x/2x/3x 步速。`
+    : '盆景园落叶松金黄如火，沿玛尼堆迎着晴空云海出发！可切换 1x/2x/3x 步速。'
 
   return {
     phase: 'trekking',
     paused: false,
     pos: { ...START_POS },
     yaw: 0,
-    pitch: 0,
+    pitch: 0.06,
     vel: { x: 0, y: 0, z: 0 },
     isMoving: false,
+    paceMode: 1,
     elevationM: startElev,
     maxElevationM: startElev,
     progressPct: 0,
@@ -369,25 +403,32 @@ export function createTrekSession(loadout: GearLoadout): TrekState {
     collidedBoundary: false,
     coreTempC: 37.0,
     minCoreTempC: 37.0,
+    tempRatePerSec: 0,
     stamina: 100,
     hydration: 96,
-    visibility: 95,
+    visibility: 96,
     day: 1,
-    hourOfDay: 8.5,
-    daylightPeriod: getDaylightPeriod(8.5),
+    hourOfDay: 8.6,
+    daylightPeriod: getDaylightPeriod(8.6),
     weather: startWeather,
-    weatherTimerSec: 46,
+    weatherTimerSec: 26,
+    upcomingWeather: null,
+    blizzardExposeSec: 0,
+    weatherThreatMsg: '',
     ambientTempC: startTemp,
     windSpeedMs: startWind,
     windChillTempC: calcWindChill(startTemp, startWind),
     snowCover: startZone.snowBase,
-    fogDensity: 0.14,
+    fogDensity: 0.12,
     windBoostSec: 0,
+    slipCooldownSec: 0,
     cameraShake: 0,
     frostOverlay: 0,
     headlampOn: false,
     headlampAutoTriggered: false,
     headlampBattery: 100,
+    wearingDown: false,
+    starterBonusId: starterBonus ?? null,
     loadout: { ...loadout },
     inventory: { ...loadout },
     totalWeightKg: metrics.weightKg,
@@ -404,7 +445,7 @@ export function createTrekSession(loadout: GearLoadout): TrekState {
     trailPoints: [{ x: START_POS.x, z: START_POS.z, elevationM: startElev, day: 1 }],
     activeEvent: null,
     triggeredEventIds: [],
-    eventCooldownSec: 18,
+    eventCooldownSec: 16,
     elapsedSec: 0,
     lastLogTickSec: 0,
     log: startLog,
@@ -414,6 +455,69 @@ export function createTrekSession(loadout: GearLoadout): TrekState {
     outcome: null,
     retreatReason: '',
   }
+}
+
+export function cyclePaceMode(state: TrekState): PaceMode {
+  if (state.paceMode === 1) {
+    if (state.stamina < 15) {
+      appendLog(state, '体力低于 15%，暂无法加速，请先补给或休息！')
+      return 1
+    }
+    state.paceMode = 2
+    appendLog(state, '已切至 2x 疾行模式：步速 ×1.95，体力耗损 +22%。')
+  } else if (state.paceMode === 2) {
+    if (state.stamina < 22) {
+      state.paceMode = 1
+      appendLog(state, '体力偏低自动切回 1x 稳步模式。')
+    } else {
+      state.paceMode = 3
+      appendLog(state, '已切至 3x 强行军模式：步速 ×2.95，体力耗损 +50%、产热加快！')
+    }
+  } else {
+    state.paceMode = 1
+    appendLog(state, '已切回 1x 稳步模式：最省体力与水分。')
+  }
+  return state.paceMode
+}
+
+export function toggleDownJacket(state: TrekState): boolean {
+  if ((state.inventory.down || 0) <= 0) {
+    appendLog(state, '未携带 800蓬羽绒服，无法开启锁温层！')
+    return false
+  }
+  state.wearingDown = !state.wearingDown
+  appendLog(
+    state,
+    state.wearingDown
+      ? '已穿上 800蓬羽绒服！户外散热速率骤降 -48%，晴天疾行请注意补水。'
+      : '已脱下羽绒服收纳散热，减少出汗失水。',
+  )
+  return state.wearingDown
+}
+
+export function getActiveGearSynergies(state: TrekState): { id: string; label: string; active: boolean }[] {
+  const out: { id: string; label: string; active: boolean }[] = []
+  if ((state.inventory.hardshell || 0) > 0) out.push({ id: 'hardshell', label: '硬壳防风', active: true })
+  if ((state.inventory.down || 0) > 0) out.push({ id: 'down', label: state.wearingDown ? '羽绒锁温中' : '羽绒待穿', active: state.wearingDown })
+  if ((state.inventory.crampons || 0) > 0) out.push({ id: 'crampons', label: '冰爪防滑', active: state.snowCover > 0.35 || state.slopeDeg > 16 })
+  if ((state.inventory.poles || 0) > 0) out.push({ id: 'poles', label: '双杖省力', active: true })
+  if ((state.inventory.radio || 0) > 0) out.push({ id: 'radio', label: '对讲预警', active: Boolean(state.upcomingWeather) })
+  if ((state.inventory.gloves || 0) > 0) out.push({ id: 'gloves', label: '手套防冻', active: state.ambientTempC < -4 })
+  if ((state.inventory.stove || 0) > 0 && (state.inventory.pot || 0) > 0) out.push({ id: 'stove_pot', label: '炉锅协同×2', active: true })
+  return out.slice(0, 5)
+}
+
+export function getGpsGuidance(state: TrekState): string {
+  if ((state.inventory.gps || 0) <= 0) return ''
+  const cx = sampleRidgeCenterX(state.pos.z)
+  const dx = cx - state.pos.x
+  if (Math.abs(dx) < 1.8) return '主脊正中'
+  // Facing north (-Z): yaw=0 -> right is +X, left is -X
+  const dirX = dx > 0 ? 1 : -1
+  const rightDot = Math.cos(state.yaw) * dirX
+  if (rightDot > 0.3) return '主脊偏右 →'
+  if (rightDot < -0.3) return '← 主脊偏左'
+  return dx > 0 ? '主脊在东侧' : '主脊在西侧'
 }
 
 export function canCampHere(state: TrekState): CanCampStatus {
@@ -490,16 +594,11 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
       return { ok: false, action, message: '背包中缺少抗风四季帐！' }
     }
     if (state.tentPitched) {
-      return { ok: true, action, message: '四季帐已稳固扎设在身前，隔绝 85% 寒风。' }
+      return { ok: true, action, message: '四季帐已稳固扎设在身前，隔绝 85% 寒风并持续回暖。' }
     }
-    // Anchor tent ~3.2m directly ahead along facing yaw (-sin(yaw), -cos(yaw)), safely clamped on ridge
     const rawTx = state.pos.x - Math.sin(state.yaw) * 3.2
     const rawTz = state.pos.z - Math.cos(state.yaw) * 3.2
-    const resolved = resolveTrekCollision(state.pos, {
-      x: rawTx,
-      y: state.pos.y,
-      z: rawTz,
-    })
+    const resolved = resolveTrekCollision(state.pos, { x: rawTx, y: state.pos.y, z: rawTz })
     state.tentPitched = true
     state.tentPos = {
       x: Number(resolved.pos.x.toFixed(2)),
@@ -509,6 +608,7 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
     state.tentYaw = state.yaw + Math.PI
     state.boiledAtCamp = false
     state.isCamping = true
+    state.blizzardExposeSec = 0
     triggerEquipAnim(state, 'tent')
     if (status.camp && !state.campsUsed.includes(status.camp.name)) {
       state.campsUsed.push(status.camp.name)
@@ -517,7 +617,7 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
       ? `已在${status.camp?.shortName}扎起抗风四季帐，风寒隔绝 85%！`
       : status.onKnifeEdge
         ? '已于刃脊紧急压石扎帐！风力仍强，请尽快生火化水或过夜后撤离。'
-        : '抗风四季帐搭建完成，风声被牢牢挡在外帐之外。'
+        : '抗风四季帐搭建完成，暴雪寒风已被牢牢挡在外帐之外。'
     state.lastCampMsg = msg
     appendLog(state, msg)
     return { ok: true, action, message: msg }
@@ -541,18 +641,18 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
     state.boiledAtCamp = true
     triggerEquipAnim(state, 'stove')
     if (hasPot) {
-      state.hydration = clamp(state.hydration + 48, 0, 100)
-      state.coreTempC = Number(clamp(state.coreTempC + 1.2, 34.0, 37.0).toFixed(2))
-      state.stamina = clamp(state.stamina + 22, 0, 100)
-      const msg = '气罐炉 + 钛锅沸雪完成：水分 +48%、体温 +1.2℃、体力 +22%！'
+      state.hydration = clamp(state.hydration + 50, 0, 100)
+      state.coreTempC = Number(clamp(state.coreTempC + 1.35, 34.0, 37.0).toFixed(2))
+      state.stamina = clamp(state.stamina + 24, 0, 100)
+      const msg = '气罐炉 + 钛锅沸雪完成：水分 +50%、体温 +1.35℃、体力 +24%！'
       state.lastCampMsg = msg
       appendLog(state, msg)
       return { ok: true, action, message: msg }
     }
-    state.hydration = clamp(state.hydration + 24, 0, 100)
-    state.coreTempC = Number(clamp(state.coreTempC + 0.6, 34.0, 37.0).toFixed(2))
+    state.hydration = clamp(state.hydration + 25, 0, 100)
+    state.coreTempC = Number(clamp(state.coreTempC + 0.65, 34.0, 37.0).toFixed(2))
     state.stamina = clamp(state.stamina + 10, 0, 100)
-    const msg = '缺少钛合金雪水锅，勉强融化少量雪水：水分 +24%、体温 +0.6℃。'
+    const msg = '缺少钛合金雪水锅，勉强融化少量雪水：水分 +25%、体温 +0.65℃。'
     state.lastCampMsg = msg
     appendLog(state, msg)
     return { ok: true, action, message: msg }
@@ -564,7 +664,6 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
     const hasTent = state.tentPitched
     const nightLow = status.predictedNightLowC
 
-    // Evaluate warmth protection against -16℃ ~ -20℃ alpine overnight cold
     const warmthScore =
       (hasTent ? 10 : 0) +
       (hasSleepbag ? 11 : 0) +
@@ -574,10 +673,12 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
     const survivedWell = hasTent && hasSleepbag && warmthScore >= 21
 
     state.day += 1
-    state.hourOfDay = 6.75 // 06:45 golden sunrise!
+    state.hourOfDay = 6.75
     state.daylightPeriod = getDaylightPeriod(state.hourOfDay)
     state.weather = 'clear'
-    state.weatherTimerSec = 52
+    state.weatherTimerSec = 42
+    state.upcomingWeather = null
+    state.blizzardExposeSec = 0
     state.snowCover = Number(clamp(state.snowCover + 0.14, 0, 1).toFixed(2))
     state.fogDensity = 0.12
     state.nightsCamped += 1
@@ -590,16 +691,15 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
     state.visibility = clamp(state.visibility + 28, 70, 100)
 
     if (survivedWell) {
-      state.stamina = 92
-      state.coreTempC = Number(Math.min(37.0, Math.max(state.coreTempC, 36.8)).toFixed(2))
+      state.stamina = 94
+      state.coreTempC = Number(Math.min(37.0, Math.max(state.coreTempC, 36.85)).toFixed(2))
       state.hydration = clamp(state.hydration - 8, 25, 100)
-      const msg = `顶过夜间 ${nightLow}℃ 严寒！D${state.day} 06:45 日照金山放晴，体力恢复至 92%。`
+      const msg = `顶过夜间 ${nightLow}℃ 严寒！D${state.day} 06:45 日照金山放晴，体力恢复至 94%。`
       state.lastCampMsg = msg
       appendLog(state, msg)
       return { ok: true, action, message: msg, sleptNight: true, survivedWell: true }
     }
 
-    // Poor warmth protection causes harsh night shiver or hypothermia abort
     state.stamina = hasTent || hasSleepbag ? 60 : 42
     state.coreTempC = Number(
       clamp(state.coreTempC - (hasSleepbag ? 0.6 : 1.55) - (hasTent ? 0 : 0.7), 34.4, 36.4).toFixed(2),
@@ -625,7 +725,6 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
     return { ok: true, action, message: msg, sleptNight: true, survivedWell: false }
   }
 
-  // pack_up
   state.tentPitched = false
   state.tentPos = null
   state.boiledAtCamp = false
@@ -657,44 +756,76 @@ export function applyConsumableItem(state: TrekState, id: GearId): boolean {
 
   if (id === 'foil') {
     state.inventory.foil -= 1
-    state.coreTempC = Number(clamp(state.coreTempC + 2.0, 34.0, 37.0).toFixed(2))
+    const gain = state.starterBonusId === 'foil' ? 2.4 : 2.0
+    state.coreTempC = Number(clamp(state.coreTempC + gain, 34.0, 37.0).toFixed(2))
     state.stamina = clamp(state.stamina + 8, 0, 100)
     triggerEquipAnim(state, 'foil')
-    appendLog(state, '展开银色铝箔急救毯锁温！核心体温 +2.0℃。')
+    appendLog(
+      state,
+      state.starterBonusId === 'foil'
+        ? '展开专精银色急救毯锁温！核心体温 +2.4℃！'
+        : '展开银色铝箔急救毯锁温！核心体温 +2.0℃。',
+    )
     return true
   }
   if (id === 'ration') {
     state.inventory.ration -= 1
     state.stamina = clamp(state.stamina + 40, 0, 100)
-    state.coreTempC = Number(clamp(state.coreTempC + 0.4, 34.0, 37.0).toFixed(2))
+    state.coreTempC = Number(clamp(state.coreTempC + 0.5, 34.0, 37.0).toFixed(2))
     triggerEquipAnim(state, 'ration')
-    appendLog(state, '补充高能冻干路餐：体力 +40%、体温微回升。')
+    appendLog(state, '补充高能冻干路餐：体力 +40%、体温 +0.5℃。')
     return true
   }
   if (id === 'thermos') {
     state.inventory.thermos -= 1
     state.hydration = clamp(state.hydration + 34, 0, 100)
-    state.coreTempC = Number(clamp(state.coreTempC + 0.9, 34.0, 37.0).toFixed(2))
+    state.coreTempC = Number(clamp(state.coreTempC + 1.0, 34.0, 37.0).toFixed(2))
     state.stamina = clamp(state.stamina + 16, 0, 100)
     triggerEquipAnim(state, 'thermos')
-    appendLog(state, '畅饮热姜水：水分 +34%、核心体温 +0.9℃、体力 +16%。')
+    appendLog(state, '畅饮热姜水：水分 +34%、核心体温 +1.0℃、体力 +16%。')
+    return true
+  }
+  if (id === 'stove') {
+    if (state.snowCover < 0.2) {
+      appendLog(state, '当前地面无足够积雪融水，请行至雪线或营地使用炉头。')
+      return false
+    }
+    const hasPot = (state.inventory.pot || 0) > 0
+    triggerEquipAnim(state, 'stove')
+    if (hasPot) {
+      state.hydration = clamp(state.hydration + 42, 0, 100)
+      state.coreTempC = Number(clamp(state.coreTempC + 1.25, 34.0, 37.0).toFixed(2))
+      state.stamina = clamp(state.stamina + 18, 0, 100)
+      appendLog(state, '炉头+钛锅原地沸雪热饮！水分 +42%、体温 +1.25℃、体力 +18%！')
+    } else {
+      state.hydration = clamp(state.hydration + 22, 0, 100)
+      state.coreTempC = Number(clamp(state.coreTempC + 0.6, 34.0, 37.0).toFixed(2))
+      state.stamina = clamp(state.stamina + 8, 0, 100)
+      appendLog(state, '雪面炉头勉强融雪：水分 +22%、体温 +0.6℃（配钛锅收益翻倍）。')
+    }
     return true
   }
   if (id === 'filter') {
-    if (state.nearCampId === 'shuowozi_camp') {
+    const nearLake =
+      Math.hypot(state.pos.x - DAYEHAI_LAKE_CENTER.x, state.pos.z - DAYEHAI_LAKE_CENTER.z) <=
+      DAYEHAI_RADIUS + 12
+    if (state.nearCampId === 'shuowozi_camp' || nearLake) {
       state.hydration = clamp(state.hydration + 52, 0, 100)
       state.stamina = clamp(state.stamina + 10, 0, 100)
       triggerEquipAnim(state, 'filter')
-      appendLog(state, '在水窝子用滤芯直滤山涧活水，水分补充 +52%！')
+      appendLog(
+        state,
+        nearLake ? '在大爷海冰斗湖边滤芯直饮冰雪融水 +52%！' : '在水窝子滤芯直滤山涧活水 +52%！',
+      )
       return true
     }
-    appendLog(state, '当前路段无活水水源，请至水窝子营地使用滤芯或用炉头融雪。')
+    appendLog(state, '当前无活水水源，请至水窝子/大爷海使用滤芯，或用炉头融雪。')
     return false
   }
   if (id === 'gps') {
-    state.visibility = clamp(state.visibility + 12, 0, 100)
+    state.visibility = clamp(state.visibility + 14, 0, 100)
     triggerEquipAnim(state, 'gps')
-    appendLog(state, '核对离线等高线轨迹仪，确认主脊红线方位。')
+    appendLog(state, `核对离线轨迹仪：当前${getGpsGuidance(state)}，主脊红线已刷新。`)
     return true
   }
   if (id === 'headlamp') {
@@ -727,6 +858,9 @@ export function applyEventChoice(state: TrekState, choice: TrekEventChoice): voi
   if (choice.consumeGear && (state.inventory[choice.consumeGear] || 0) > 0) {
     state.inventory[choice.consumeGear] -= 1
   }
+  if (choice.wearDown && (state.inventory.down || 0) > 0) {
+    state.wearingDown = true
+  }
   if (choice.coreTempDelta) {
     state.coreTempC = Number(clamp(state.coreTempC + choice.coreTempDelta, 34.0, 37.0).toFixed(2))
     state.minCoreTempC = Math.min(state.minCoreTempC, state.coreTempC)
@@ -745,7 +879,8 @@ export function applyEventChoice(state: TrekState, choice: TrekEventChoice): voi
   }
   if (choice.weatherChange) {
     state.weather = choice.weatherChange
-    state.weatherTimerSec = 38
+    state.weatherTimerSec = 36
+    state.upcomingWeather = null
   }
   if (choice.windBoostSec) {
     state.windBoostSec = Math.max(state.windBoostSec, choice.windBoostSec)
@@ -755,7 +890,7 @@ export function applyEventChoice(state: TrekState, choice: TrekEventChoice): voi
   }
 
   state.activeEvent = null
-  state.eventCooldownSec = 24
+  state.eventCooldownSec = 22
   appendLog(state, choice.outcomeLog)
 
   if (choice.triggerRetreat) {
@@ -780,22 +915,22 @@ function pickNextWeather(state: TrekState, zone: AotaiZoneDef): WeatherKind {
   if (state.daylightPeriod === 'night') return 'night'
   const r = Math.random()
   if (zone.id === 'maijie_ridge' || zone.id === 'baxian_summit') {
-    if (r < 0.34) return 'blizzard'
-    if (r < 0.66) return 'fog'
+    if (r < 0.42) return 'blizzard'
+    if (r < 0.76) return 'fog'
     return 'clear'
   }
   if (zone.id === 'stone_sea') {
-    if (r < 0.28) return 'blizzard'
-    if (r < 0.68) return 'fog'
+    if (r < 0.36) return 'blizzard'
+    if (r < 0.74) return 'fog'
     return 'clear'
   }
   if (zone.id === 'bonsai_forest' || zone.id === 'shuowozi_camp') {
-    if (r < 0.14) return 'blizzard'
-    if (r < 0.36) return 'fog'
+    if (r < 0.24) return 'blizzard'
+    if (r < 0.56) return 'fog'
     return 'clear'
   }
-  if (r < 0.22) return 'blizzard'
-  if (r < 0.54) return 'fog'
+  if (r < 0.34) return 'blizzard'
+  if (r < 0.68) return 'fog'
   return 'clear'
 }
 
@@ -824,6 +959,7 @@ export function stepTrek3D(
   state.eventCooldownSec = Math.max(0, state.eventCooldownSec - dt)
   state.cliffHapticCooldownSec = Math.max(0, state.cliffHapticCooldownSec - dt)
   state.windBoostSec = Math.max(0, state.windBoostSec - dt)
+  state.slipCooldownSec = Math.max(0, state.slipCooldownSec - dt)
   state.cameraShake = Math.max(0, state.cameraShake - dt * 1.4)
 
   if (
@@ -848,35 +984,70 @@ export function stepTrek3D(
   ) {
     state.headlampAutoTriggered = true
     state.headlampOn = true
-    appendLog(state, '天色入夜！头灯已自动开启，气温快速下探请注意找营地。')
+    appendLog(state, '天色入夜！头灯已自动开启，寒夜失温剧增请立刻扎营过夜。')
     majorChange = true
   }
 
-  // Weather transitions ("一日历四季")
+  const hasCrampons = (state.inventory.crampons || 0) > 0
+  const hasPoles = (state.inventory.poles || 0) > 0
+  const hasHardshell = (state.inventory.hardshell || 0) > 0
+  const hasDown = (state.inventory.down || 0) > 0
+  const hasGloves = (state.inventory.gloves || 0) > 0
+  const hasGps = (state.inventory.gps || 0) > 0
+  const hasRadio = (state.inventory.radio || 0) > 0
+
+  // Weather transitions with 18s cold-front pre-warning for radio carriers!
   state.weatherTimerSec -= dt
   const currentZone = sampleZoneAt(state.pos.x, state.pos.z)
   if (state.daylightPeriod === 'night' && state.weather !== 'night' && state.weather !== 'blizzard') {
     state.weather = 'night'
     state.weatherTimerSec = 28
+    state.upcomingWeather = null
     majorChange = true
-  } else if (state.weatherTimerSec <= 0) {
+  } else if (state.weatherTimerSec <= 18 && state.weatherTimerSec > 0 && !state.upcomingWeather) {
     const nextW = pickNextWeather(state, currentZone)
-    if (nextW !== state.weather) {
-      state.weather = nextW
-      majorChange = true
-      if (nextW === 'blizzard') {
-        appendLog(state, '铅灰云压低，初冬暴雪突袭主脊！风寒骤升请尽快避风。')
-        onHaptic?.('medium')
-      } else if (nextW === 'fog') {
-        appendLog(state, '白毛风浓雾涌上梁顶，请盯紧 GPS 红线与玛尼堆。')
-      } else if (nextW === 'clear') {
-        appendLog(state, '风势渐歇云海撕开缺口，秦岭壮阔脊线重新显现！')
+    if (nextW !== state.weather && (nextW === 'blizzard' || nextW === 'fog')) {
+      state.upcomingWeather = { kind: nextW, etaSec: Math.ceil(state.weatherTimerSec), announced: false }
+      if (hasRadio) {
+        state.upcomingWeather.announced = true
+        const label = nextW === 'blizzard' ? '初冬暴雪' : '白毛风浓雾'
+        appendLog(state, `对讲机预警：约 ${Math.ceil(state.weatherTimerSec)}s 后「${label}」过境，请提前穿羽绒/找营地！`)
+        onHaptic?.('light')
+        majorChange = true
       }
     }
-    state.weatherTimerSec = 34 + Math.random() * 24
+  } else if (state.upcomingWeather) {
+    state.upcomingWeather.etaSec = Math.max(0, Math.ceil(state.weatherTimerSec))
   }
 
-  // Smooth kinematics with slope/weight/crampon/weather modifiers
+  if (state.weatherTimerSec <= 0) {
+    const nextW = state.upcomingWeather ? state.upcomingWeather.kind : pickNextWeather(state, currentZone)
+    state.upcomingWeather = null
+    if (nextW !== state.weather) {
+      state.weather = nextW
+      state.blizzardExposeSec = 0
+      majorChange = true
+      if (nextW === 'blizzard') {
+        appendLog(state, '初冬暴雪突袭！核心体温开始迅速下降，立刻穿羽绒/扎帐避风或启用急救毯！')
+        onHaptic?.('medium')
+      } else if (nextW === 'fog') {
+        appendLog(state, '白毛风浓雾漫过主脊，湿冷散热加剧，请紧盯轨迹仪红线！')
+        onHaptic?.('light')
+      } else if (nextW === 'clear') {
+        appendLog(state, '风雪暂歇云海裂开，秦岭晴空重新显现！')
+      }
+    }
+    state.weatherTimerSec = nextW === 'blizzard' ? 28 + Math.random() * 14 : 26 + Math.random() * 18
+  }
+
+  // Pace auto-downshift if exhausted
+  if (state.paceMode > 1 && state.stamina < 15) {
+    state.paceMode = 1
+    appendLog(state, '体力低于 15%，已自动降回 1x 稳步模式。')
+    majorChange = true
+  }
+
+  // Smooth kinematics with pace multiplier, slope, weight, poles, crampons, frost & dark modifiers
   state.pitch = clamp(state.pitch, -PITCH_LIMIT_RAD, PITCH_LIMIT_RAD)
   const sinY = Math.sin(state.yaw)
   const cosY = Math.cos(state.yaw)
@@ -890,26 +1061,20 @@ export function stepTrek3D(
   const rawMag = Math.hypot(rawX, rawY)
   const hasInput = rawMag > 1e-4
 
-  const hasCrampons = (state.inventory.crampons || 0) > 0
-  const hasPoles = (state.inventory.poles || 0) > 0
-  const hasHardshell = (state.inventory.hardshell || 0) > 0
-  const hasDown = (state.inventory.down || 0) > 0
-  const hasGloves = (state.inventory.gloves || 0) > 0
-  const hasGps = (state.inventory.gps || 0) > 0
-
   const overweightRatio = Math.max(0, state.totalWeightKg - RECOMMENDED_MAX_WEIGHT_KG) / 10
-  const frostSlow = state.coreTempC < 35.8 ? lerp(1.0, 0.68, (35.8 - state.coreTempC) / 0.8) : 1.0
-  const snowSlow = state.snowCover > 0.55 && !hasCrampons ? 0.84 : 1.0
-  const slopePenalty =
-    state.slopeDeg > 18 && !hasCrampons
-      ? lerp(1.0, 0.72, clamp((state.slopeDeg - 18) / 28, 0, 1))
-      : 1.0
+  const frostSlow = state.coreTempC < 35.8 ? lerp(1.0, 0.65, (35.8 - state.coreTempC) / 0.8) : 1.0
+  const slipperyTerrain = state.snowCover > 0.35 || state.slopeDeg > 16
+  const snowSlow = slipperyTerrain && !hasCrampons ? 0.72 : 1.0
+  const polesUphillBonus = hasPoles && state.slopeDeg > 10 ? 1.12 : 1.0
+  const darkSlow = state.daylightPeriod === 'night' && !state.headlampOn ? 0.75 : 1.0
   const maxSpeed =
-    1.85 *
+    BASE_WALK_SPEED_MPS *
+    PACE_SPEED_MULT[state.paceMode] *
     (1 - Math.min(0.24, overweightRatio * 0.25)) *
     frostSlow *
     snowSlow *
-    slopePenalty
+    polesUphillBonus *
+    darkSlow
 
   let targetVx = 0
   let targetVz = 0
@@ -927,33 +1092,47 @@ export function stepTrek3D(
     }
   }
 
-  // Gentle crosswind lateral push on knife-edge ridges
+  // Sheltered by pitched storm tent
   const shelteredByTent =
     state.tentPitched &&
     state.tentPos !== null &&
     Math.hypot(state.pos.x - state.tentPos.x, state.pos.z - state.tentPos.z) <= 5.5
+
+  // Crosswind push reduced 42% by trekking poles
   const windPushScale =
     shelteredByTent
       ? 0
       : currentZone.crosswindFactor *
-        (state.weather === 'blizzard' ? 0.68 : state.weather === 'fog' ? 0.34 : 0.14) *
-        (state.windBoostSec > 0 ? 1.5 : 1.0)
+        (state.weather === 'blizzard' ? 0.85 : state.weather === 'fog' ? 0.38 : 0.12) *
+        (state.windBoostSec > 0 ? 1.5 : 1.0) *
+        (hasPoles ? 0.58 : 1.0)
   targetVx += windPushScale * (Math.sin(state.elapsedSec * 0.9) * 0.35 + 0.65) * 0.62
 
-  const blend = 1 - Math.exp(-(hasInput ? 7.2 : 5.6) * dt)
+  const blend = 1 - Math.exp(-(hasInput ? 8.2 : 6.2) * dt)
   state.vel.x += (targetVx - state.vel.x) * blend
   state.vel.z += (targetVz - state.vel.z) * blend
 
+  // Sub-stepped collision so 3x sprint never tunnels across narrow knife-edge or skips camps
   const prevInDeadEnd = state.inDeadEnd
   const prevNearExit = state.nearBaiyunExit
   const prevNearCamp = state.nearCampId
   const prevPos = state.pos
-  const col = resolveTrekCollision(prevPos, {
-    x: prevPos.x + state.vel.x * dt,
-    y: prevPos.y,
-    z: prevPos.z + state.vel.z * dt,
-  })
-  const stepDist = Math.hypot(col.pos.x - prevPos.x, col.pos.z - prevPos.z)
+  const moveLen = Math.hypot(state.vel.x * dt, state.vel.z * dt)
+  const subSteps = Math.max(1, Math.min(4, Math.ceil(moveLen / 0.85)))
+  const subDt = dt / subSteps
+  let curPos = prevPos
+  let col = resolveTrekCollision(prevPos, prevPos)
+  let stepDist = 0
+  for (let i = 0; i < subSteps; i++) {
+    const nextPos = {
+      x: curPos.x + state.vel.x * subDt,
+      y: curPos.y,
+      z: curPos.z + state.vel.z * subDt,
+    }
+    col = resolveTrekCollision(curPos, nextPos)
+    stepDist += Math.hypot(col.pos.x - curPos.x, col.pos.z - curPos.z)
+    curPos = col.pos
+  }
 
   state.pos = col.pos
   state.vel.y = 0
@@ -973,6 +1152,18 @@ export function stepTrek3D(
   state.nearSummit = col.nearSummit
   state.isMoving = hasInput || Math.hypot(state.vel.x, state.vel.z) > 0.25
 
+  // Real crampon slip feedback on snowy / steep slopes when missing crampons
+  if (state.isMoving && slipperyTerrain && !hasCrampons && state.slipCooldownSec <= 0) {
+    if (Math.random() < dt * (state.weather === 'blizzard' ? 0.35 : 0.16)) {
+      state.slipCooldownSec = 9
+      state.stamina = clamp(state.stamina - 4, 0, 100)
+      state.cameraShake = Math.max(state.cameraShake, 0.36)
+      appendLog(state, '脚下冰雪打滑！未穿十齿冰爪，移速 -28% 且损耗体力 4%。')
+      onHaptic?.('light')
+      majorChange = true
+    }
+  }
+
   if (col.nearCliffEdge) {
     state.cameraShake = Math.max(state.cameraShake, 0.28)
     if (state.cliffHapticCooldownSec <= 0) {
@@ -981,10 +1172,10 @@ export function stepTrek3D(
     }
   }
   if (state.weather === 'blizzard' && !shelteredByTent) {
-    state.cameraShake = Math.max(state.cameraShake, 0.14 * col.crosswindFactor)
+    state.cameraShake = Math.max(state.cameraShake, 0.18 + 0.14 * col.crosswindFactor)
   }
 
-  // Discrete exploration & breadcrumb log updates
+  // Discrete exploration & breadcrumb updates
   const newlyExplored = sampleExploredKeys(state.pos, EXPLORE_RADIUS_M)
   for (const key of newlyExplored) {
     if (!state.exploredKeys.includes(key)) {
@@ -1008,7 +1199,7 @@ export function stepTrek3D(
   }
 
   if (col.inDeadEnd && !prevInDeadEnd) {
-    appendLog(state, '乱石封堵！这里是石海迷途支岔，请立即退回右侧主脊玛尼堆。')
+    appendLog(state, '乱石封堵！这里是石海迷途支岔，请退回右侧主脊玛尼堆。')
     onHaptic?.('medium')
     majorChange = true
   }
@@ -1020,7 +1211,7 @@ export function stepTrek3D(
   if (col.nearCampId && col.nearCampId !== prevNearCamp) {
     const camp = AOTAI_CAMPS.find((c) => c.id === col.nearCampId)
     if (camp) {
-      appendLog(state, `进入「${camp.name}」范围，点击右下扎营按钮可避风休整。`)
+      appendLog(state, `进入「${camp.name}」范围，点击扎营休整可搭帐烧雪。`)
       majorChange = true
     }
   }
@@ -1028,18 +1219,18 @@ export function stepTrek3D(
   // Microclimate & terrain snow cover smoothing
   const targetTemp = computeAmbientTempC(state.elevationM, state.hourOfDay, state.weather)
   const targetWind = computeWindSpeedMs(col.zone, state.weather, state.windBoostSec)
-  const climateBlend = 1 - Math.exp(-0.9 * dt)
+  const climateBlend = 1 - Math.exp(-1.1 * dt)
   state.ambientTempC = Number(lerp(state.ambientTempC, targetTemp, climateBlend).toFixed(1))
   state.windSpeedMs = Number(lerp(state.windSpeedMs, targetWind, climateBlend).toFixed(1))
   state.windChillTempC = calcWindChill(state.ambientTempC, state.windSpeedMs)
 
   const snowTarget = clamp(
-    col.zone.snowBase + (state.weather === 'blizzard' ? 0.42 : state.weather === 'fog' ? 0.1 : -0.04) + (state.day - 1) * 0.12,
+    col.zone.snowBase + (state.weather === 'blizzard' ? 0.48 : state.weather === 'fog' ? 0.12 : -0.04) + (state.day - 1) * 0.12,
     0.05,
     1,
   )
   state.snowCover = Number(
-    lerp(state.snowCover, snowTarget, 1 - Math.exp(-0.08 * dt)).toFixed(3),
+    lerp(state.snowCover, snowTarget, 1 - Math.exp(-0.10 * dt)).toFixed(3),
   )
   const fogTarget =
     state.weather === 'blizzard'
@@ -1048,9 +1239,9 @@ export function stepTrek3D(
         ? 0.72
         : state.weather === 'night'
           ? 0.46
-          : 0.15
+          : 0.12
   state.fogDensity = Number(
-    lerp(state.fogDensity, fogTarget, 1 - Math.exp(-0.65 * dt)).toFixed(3),
+    lerp(state.fogDensity, fogTarget, 1 - Math.exp(-0.75 * dt)).toFixed(3),
   )
 
   // Headlamp battery drain
@@ -1063,63 +1254,121 @@ export function stepTrek3D(
     }
   }
 
-  // Core vitals simulation
-  const windChillSeverity = clamp((-state.windChillTempC - 2) / 26, 0, 1.35)
-  const shelterFactor = shelteredByTent ? 0.85 : col.zone.shelterFactor * 0.35
-  const gearWarmth =
-    (hasHardshell ? 0.34 : 0) + (hasDown ? 0.32 : 0) + (hasGloves ? 0.14 : 0)
-  const effectiveExposure = Math.max(0.06, 1 - shelterFactor) * Math.max(0.18, 1 - gearWarmth)
+  // -------------------------------------------------------------------
+  // Strong Weather <-> Core Temperature Survival Coupling!
+  // Blizzard visibly pulls core temp down (-0.09 ~ -0.16 ℃/s bare/shell-only)!
+  // -------------------------------------------------------------------
+  const isBlizzard = state.weather === 'blizzard'
+  const isFog = state.weather === 'fog'
+  const isNight = state.weather === 'night' || state.daylightPeriod === 'night'
+  if (isBlizzard && !shelteredByTent) {
+    state.blizzardExposeSec += dt
+  } else {
+    state.blizzardExposeSec = 0
+  }
 
-  // Moving generates slight metabolic warmth; night/blizzard windchill steadily erodes core temp
-  const metabolicWarmth = state.isMoving ? 0.014 : 0.001
-  const coolRate = 0.009 + windChillSeverity * 0.056 * effectiveExposure
-  const netTempRate = metabolicWarmth - coolRate + (shelteredByTent ? 0.032 : 0)
+  const shelterRed = shelteredByTent ? 0.88 : col.zone.shelterFactor * 0.28
+  const shellRed = hasHardshell ? 0.38 : 0.0
+  const downRed = hasDown && state.wearingDown ? 0.48 : 0.0
+  const gloveRed = hasGloves && state.ambientTempC < -4 ? 0.16 : 0.0
+  const exposure = Math.max(0.10, 1 - shelterRed) * Math.max(0.18, 1 - shellRed) * Math.max(0.28, 1 - downRed - gloveRed)
+
+  const windChillSeverity = clamp((-state.windChillTempC - 2) / 22, 0, 1.45)
+  const weatherCoolBase = shelteredByTent
+    ? 0.0
+    : isBlizzard
+      ? 0.145
+      : isNight
+        ? 0.115
+        : isFog
+          ? 0.056
+          : 0.008
+  const coldPenaltyNoGloves = !shelteredByTent && !hasGloves && state.ambientTempC < -4 ? 0.024 : 0.0
+  const coolRate = weatherCoolBase * exposure * (0.72 + windChillSeverity * 0.55) + coldPenaltyNoGloves
+  const metabolicWarmth = state.isMoving ? 0.019 * PACE_HEAT_MULT[state.paceMode] : 0.002
+  const tentWarmth = shelteredByTent ? 0.055 : 0.0
+  const clearMildRecovery =
+    !shelteredByTent && state.weather === 'clear' && state.ambientTempC > -4 && state.coreTempC < 37.0
+      ? 0.018
+      : 0.0
+  const netTempRate = metabolicWarmth + tentWarmth + clearMildRecovery - coolRate
+
+  state.tempRatePerSec = Number(netTempRate.toFixed(3))
   state.coreTempC = Number(clamp(state.coreTempC + netTempRate * dt, 34.4, 37.0).toFixed(3))
   state.minCoreTempC = Math.min(state.minCoreTempC, state.coreTempC)
 
-  // Stamina drain/recovery calibrated for ~6–10 min multi-day crossing
-  const polesSave = hasPoles ? 0.82 : 1.0
+  // Live weather threat banner copy directly reflecting physiological impact
+  if (shelteredByTent) {
+    state.weatherThreatMsg = '四季帐庇护中 · 隔绝 85% 风寒，核心体温回升中'
+  } else if (isBlizzard) {
+    state.weatherThreatMsg = `初冬暴雪侵袭 · 体温快速下降 (${netTempRate.toFixed(2)}℃/s)！快穿羽绒/扎帐/用急救毯`
+  } else if (isNight) {
+    state.weatherThreatMsg = `极寒长夜暴露 · 体温持续流失 (${netTempRate.toFixed(2)}℃/s)！尽快搭帐过夜`
+  } else if (isFog && netTempRate < -0.02) {
+    state.weatherThreatMsg = `白毛风湿冷散热 · 体温下降 (${netTempRate.toFixed(2)}℃/s) · 盯紧轨迹仪`
+  } else if (state.coreTempC < 35.8) {
+    state.weatherThreatMsg = `低体温警示 (${state.coreTempC.toFixed(1)}℃) · 需立即补热复温`
+  } else {
+    state.weatherThreatMsg = ''
+  }
+
+  // Stamina & hydration drain strongly linked to weather, pace, down sweat & crampons
+  const polesSave = hasPoles ? 0.80 : 1.0
+  const cramponSave = hasCrampons && slipperyTerrain ? 0.75 : 1.0
+  const weatherStaminaMult = isBlizzard ? 1.42 : isFog ? 1.18 : 1.0
+  const downSweatMult = state.wearingDown && state.weather === 'clear' && state.ambientTempC > -2 ? 1.24 : 1.0
   const slopeCost = 1 + clamp(state.slopeDeg / 38, 0, 0.9)
   if (state.isMoving) {
-    const drain = (0.28 + 0.16 * overweightRatio) * slopeCost * polesSave
+    const drain =
+      (0.28 + 0.16 * overweightRatio) *
+      slopeCost *
+      polesSave *
+      cramponSave *
+      weatherStaminaMult *
+      PACE_STAMINA_MULT[state.paceMode]
     state.stamina = clamp(state.stamina - drain * dt, 0, 100)
-    state.hydration = clamp(state.hydration - (0.22 + 0.06 * slopeCost) * dt, 0, 100)
+    state.hydration = clamp(
+      state.hydration - (0.20 + 0.06 * slopeCost) * PACE_WATER_MULT[state.paceMode] * downSweatMult * dt,
+      0,
+      100,
+    )
   } else {
-    state.stamina = clamp(state.stamina + (shelteredByTent ? 1.8 : 0.65) * dt, 0, 100)
+    state.stamina = clamp(state.stamina + (shelteredByTent ? 2.2 : isBlizzard ? 0.25 : 0.72) * dt, 0, 100)
     state.hydration = clamp(state.hydration - 0.06 * dt, 0, 100)
   }
 
-  // Visibility
+  // Visibility (with OpenCard GPS bonus!)
+  const gpsBonus = state.starterBonusId === 'gps' ? 14 : 0
   const baseVisTarget =
     state.weather === 'blizzard'
       ? hasGps
-        ? 44
-        : 22
+        ? 44 + gpsBonus
+        : 20
       : state.weather === 'fog'
         ? hasGps
-          ? 56
-          : 30
+          ? 56 + gpsBonus
+          : 28
         : state.weather === 'night'
           ? state.headlampOn
             ? 74
-            : 28
+            : 26
           : 96
   state.visibility = clamp(
-    lerp(state.visibility, baseVisTarget, 1 - Math.exp(-0.55 * dt)),
+    lerp(state.visibility, baseVisTarget, 1 - Math.exp(-0.65 * dt)),
     0,
     100,
   )
 
   // Screen-edge frost/hypothermia overlay factor (0..1)
   const frostTarget = clamp(
-    (state.ambientTempC < 0 ? clamp(-state.ambientTempC / 18, 0, 0.45) : 0) +
-      (state.coreTempC < 35.8 ? clamp((35.8 - state.coreTempC) / 0.8, 0, 0.65) : 0) +
-      (state.weather === 'blizzard' ? 0.25 : 0),
+    (state.ambientTempC < 0 ? clamp(-state.ambientTempC / 16, 0, 0.45) : 0) +
+      (state.coreTempC < 36.0 ? clamp((36.0 - state.coreTempC) / 1.0, 0, 0.72) : 0) +
+      (isBlizzard ? 0.36 : isFog ? 0.14 : 0),
     0,
     1,
   )
   state.frostOverlay = Number(
-    lerp(state.frostOverlay, frostTarget, 1 - Math.exp(-1.8 * dt)).toFixed(3),
+    lerp(state.frostOverlay, frostTarget, 1 - Math.exp(-2.2 * dt)).toFixed(3),
   )
 
   // Summit victory check!
@@ -1135,7 +1384,7 @@ export function stepTrek3D(
     return true
   }
 
-  // Safety abort rules (educational, non-graphic)
+  // Safety abort rules
   if (state.coreTempC <= 35.0) {
     state.phase = 'summary'
     state.outcome = 'abort_hypothermia'
@@ -1166,22 +1415,40 @@ export function stepTrek3D(
     majorChange = true
   }
 
-  // Trigger context-appropriate authentic Aotai decision events
-  if (state.eventCooldownSec <= 0 && !shelteredByTent) {
+  // Strictly context-bound decision event triggering (weather + temp + zone + gear!)
+  const urgentBlizzardTrigger =
+    isBlizzard &&
+    !shelteredByTent &&
+    state.blizzardExposeSec >= 5 &&
+    !state.triggeredEventIds.includes('blizzard_hypothermia_strike')
+  const urgentTempTrigger =
+    state.coreTempC <= 35.9 &&
+    !shelteredByTent &&
+    !state.triggeredEventIds.includes('hypothermia_onset_crisis')
+
+  if (!shelteredByTent && (state.eventCooldownSec <= 0 || urgentBlizzardTrigger || urgentTempTrigger)) {
     const candidates = TREK_EVENTS.filter((evt) => {
       if (state.triggeredEventIds.includes(evt.id)) return false
       if (evt.zoneIds && !evt.zoneIds.includes(col.zone.id)) return false
+      if (evt.weatherKinds && !evt.weatherKinds.includes(state.weather)) return false
       if (evt.requireNight && state.daylightPeriod !== 'night') return false
+      if (evt.maxCoreTempC !== undefined && state.coreTempC > evt.maxCoreTempC) return false
       if (evt.minProgressPct !== undefined && state.progressPct < evt.minProgressPct) return false
       if (evt.maxProgressPct !== undefined && state.progressPct > evt.maxProgressPct) return false
+      if (evt.minHourOfDay !== undefined && state.hourOfDay < evt.minHourOfDay) return false
+      if (evt.maxHourOfDay !== undefined && state.hourOfDay > evt.maxHourOfDay) return false
+      if (evt.requiresAnyGear && !evt.requiresAnyGear.some((gid) => (state.inventory[gid] || 0) > 0)) {
+        return false
+      }
       return true
-    })
+    }).sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0))
+
     if (candidates.length > 0) {
-      const picked = candidates[Math.floor(Math.random() * candidates.length)]
+      const picked = candidates[0]
       state.activeEvent = picked
       state.triggeredEventIds.push(picked.id)
-      state.eventCooldownSec = 26
-      onHaptic?.('light')
+      state.eventCooldownSec = 24
+      onHaptic?.('medium')
       return true
     }
   }
