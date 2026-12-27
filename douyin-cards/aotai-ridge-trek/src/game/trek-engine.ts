@@ -5,6 +5,7 @@ import {
   BAXIAN_TEMPLE_POS,
   CH1_OFFSET_Z,
   DAYEHAI_LAKE_CENTER,
+  DAYEHAI_OVERLOOK_POS,
   DAYEHAI_RADIUS,
   MIST_FORK_POS,
   START_POS,
@@ -36,22 +37,29 @@ import {
   type VoiceTracker,
 } from './trek-voice'
 import {
+  AOTAI_ALBUM_CARDS,
   INTERACTABLE_EVENTS,
   GEAR_ITEMS,
   GEAR_MAP,
   RECOMMENDED_MAX_WEIGHT_KG,
   REQUIRED_GEAR_IDS,
   STARTER_BONUSES,
+  SUMMIT_CEREMONY_EVENT,
   TREK_EVENTS,
+  evaluateExpeditionBadge,
   getDaylightPeriod,
+  type AlbumCardDef,
   type DaylightPeriod,
+  type ExpeditionBadge,
   type GearId,
+  type PersistedAlbumStore,
   type TrekEvent,
   type TrekEventChoice,
   type TrekOutcomeId,
   type WeatherKind,
 } from './aotai-data'
 
+export { AOTAI_ALBUM_CARDS, evaluateExpeditionBadge }
 export type {
   WeatherKind,
   DaylightPeriod,
@@ -63,6 +71,9 @@ export type {
   VoiceCategory,
   VoiceLine,
   VoiceTracker,
+  ExpeditionBadge,
+  AlbumCardDef,
+  PersistedAlbumStore,
 }
 
 export type CampActionKind = 'pitch_tent' | 'boil_snow' | 'sleep_night' | 'pack_up'
@@ -155,6 +166,8 @@ export interface TrekState {
   inColdPool: boolean
   nearMistForkWarn: boolean
   iceHazardActive: boolean
+  highAltitudeStrain: boolean
+  summitReached: boolean
   nearbyInteractableId: string | null
   nearBaiyunExit: boolean
   nearCampId: AotaiCampDef['id'] | null
@@ -429,11 +442,21 @@ function computePredictedNightLowC(elevationM: number, weather: WeatherKind): nu
 export function createTrekSession(
   loadout: GearLoadout,
   starterBonus?: 'gps' | 'foil' | 'stove' | null,
-  startChapter: 1 | 2 | 3 | 4 = 1,
+  startChapter: 1 | 2 | 3 | 4 | 5 | 6 = 1,
 ): TrekState {
   const metrics = calcLoadoutMetrics(loadout)
   const spawnZ =
-    startChapter === 4 ? -426 : startChapter === 3 ? -384 : startChapter === 2 ? -152 : START_POS.z
+    startChapter === 6
+      ? -533
+      : startChapter === 5
+        ? -506
+        : startChapter === 4
+          ? -426
+          : startChapter === 3
+            ? -384
+            : startChapter === 2
+              ? -152
+              : START_POS.z
   const spawnX = startChapter === 1 ? START_POS.x : sampleRidgeCenterX(spawnZ)
   const spawnPos: Vec3 = {
     x: Number(spawnX.toFixed(2)),
@@ -442,62 +465,105 @@ export function createTrekSession(
   }
   const startZone = sampleZoneAt(spawnPos.x, spawnPos.z)
   const startElev =
-    startChapter === 4 ? 3262 : startChapter === 3 ? 3288 : startChapter === 2 ? 3250 : 1800
+    startChapter === 6
+      ? 3695
+      : startChapter === 5
+        ? 3545
+        : startChapter === 4
+          ? 3262
+          : startChapter === 3
+            ? 3288
+            : startChapter === 2
+              ? 3250
+              : 1800
   const startDay = startChapter
   const startHour =
-    startChapter === 4 ? 8.25 : startChapter === 3 ? 15.6 : startChapter === 2 ? 7.5 : 8.6
+    startChapter === 6
+      ? 6.75
+      : startChapter === 5
+        ? 6.35
+        : startChapter === 4
+          ? 8.25
+          : startChapter === 3
+            ? 15.6
+            : startChapter === 2
+              ? 7.5
+              : 8.6
   const startWeather: WeatherKind = startChapter === 4 ? 'fog' : 'clear'
   const startInColdPool = isInValleyColdPool(startZone.id, startHour)
   const startTemp = computeAmbientTempC(startElev, startHour, startWeather, startInColdPool)
   const startWind = computeWindSpeedMs(startZone, startWeather, 0)
   const lookTargetZ =
-    startChapter === 4 ? -455 : startChapter === 3 ? -402 : spawnZ - 12
+    startChapter === 6
+      ? -546
+      : startChapter === 5
+        ? -526
+        : startChapter === 4
+          ? -455
+          : startChapter === 3
+            ? -402
+            : spawnZ - 12
   const startYaw = Number(
     Math.atan2(-(sampleRidgeCenterX(lookTargetZ) - spawnPos.x), Math.max(1, spawnZ - lookTargetZ)).toFixed(4),
   )
   const startPitch =
-    startChapter === 4 ? 0.12 : startChapter === 3 ? -0.06 : startChapter === 2 ? 0.08 : 0.14
+    startChapter === 6
+      ? 0.16
+      : startChapter === 5
+        ? 0.12
+        : startChapter === 4
+          ? 0.12
+          : startChapter === 3
+            ? -0.06
+            : startChapter === 2
+              ? 0.08
+              : 0.14
   const startProgress =
     startChapter === 1 ? 0 : Number(((-spawnZ) / Math.abs(BAXIAN_TEMPLE_POS.z) * 100).toFixed(1))
   const bonusDef = starterBonus ? STARTER_BONUSES[starterBonus] : null
   const startLog =
-    startChapter === 4
-      ? 'D4 08:15 告别水窝子林线，踏入零植被的飞机梁与九重石海！白毛风薄雾已起，盯紧冰爪与离线轨迹。'
-      : startChapter === 3
-        ? 'D3 15:36 陡降进入水窝子落叶松谷底！西侧有活水山涧，右侧直通白云峡安全下撤口。'
-        : startChapter === 2
-          ? 'D2 07:30 离开盆景园林线！迎着清晨日照金山向 3476m 鳌山导航架进发。'
-          : bonusDef
-            ? `已激活「${bonusDef.name}」：自塘口村 1800m 入山，留意山涧涉水与火烧坡内层湿度。`
-            : '塘口村 1800m 湿泥密林起攀！切记控速排汗，过 2560m 禁穿牌与火烧坡前往盆景园。'
+    startChapter === 6
+      ? 'D6 06:45 晨光破晓！前方 14 米陡雪脊尽头即是秦岭主峰拔仙台 3771.2m，稳住最后一口气！'
+      : startChapter === 5
+        ? 'D5 06:21 踏入 3545m 万仙阵雪脊！海拔逼近 3600m 稀薄空气层，请切回 1x 匀步，右侧支岔可俯瞰大爷海冰斗湖。'
+        : startChapter === 4
+          ? 'D4 08:15 告别水窝子林线，踏入零植被的飞机梁与九重石海！白毛风薄雾已起，盯紧冰爪与离线轨迹。'
+          : startChapter === 3
+            ? 'D3 15:36 陡降进入水窝子落叶松谷底！西侧有活水山涧，右侧直通白云峡安全下撤口。'
+            : startChapter === 2
+              ? 'D2 07:30 离开盆景园林线！迎着清晨日照金山向 3476m 鳌山导航架进发。'
+              : bonusDef
+                ? `已激活「${bonusDef.name}」：自塘口村 1800m 入山，留意山涧涉水与火烧坡内层湿度。`
+                : '塘口村 1800m 湿泥密林起攀！切记控速排汗，过 2560m 禁穿牌与火烧坡前往盆景园。'
+  const ch1Ids = ['ch1_swollen_stream', 'ch1_huoshaopo_sweat', 'ch1_bonsai_overlook']
+  const ch2Ids = ['ch2_timberline_wind', 'ch2_xipaoma_mist', 'ch2_maijie_complete']
+  const ch3Ids = ['ch3_valley_cold_pool', 'ch3_baiyun_farewell', 'ch3_shuowozi_depart', 'shuowozi_retreat']
+  const ch4Ids = ['ch4_feijiliang_ascent', 'ch4_deadend_trap', 'ch4_stone_sea_complete', 'stone_sea_rock']
+  const ch5Ids = ['ch5_wanxian_altitude', 'ch5_dayehai_cirque_survey', 'ch5_wanxian_complete']
   const preTriggered =
-    startChapter === 4
-      ? [
-          'ch1_swollen_stream',
-          'ch1_huoshaopo_sweat',
-          'ch1_bonsai_overlook',
-          'ch2_timberline_wind',
-          'ch2_xipaoma_mist',
-          'ch2_maijie_complete',
-          'ch3_valley_cold_pool',
-          'ch3_baiyun_farewell',
-          'ch3_shuowozi_depart',
-          'shuowozi_retreat',
-        ]
-      : startChapter === 3
-        ? [
-            'ch1_swollen_stream',
-            'ch1_huoshaopo_sweat',
-            'ch1_bonsai_overlook',
-            'ch2_timberline_wind',
-            'ch2_xipaoma_mist',
-            'ch2_maijie_complete',
-          ]
-        : startChapter === 2
-          ? ['ch1_swollen_stream', 'ch1_huoshaopo_sweat', 'ch1_bonsai_overlook']
-          : []
+    startChapter === 6
+      ? [...ch1Ids, ...ch2Ids, ...ch3Ids, ...ch4Ids, ...ch5Ids]
+      : startChapter === 5
+        ? [...ch1Ids, ...ch2Ids, ...ch3Ids, ...ch4Ids]
+        : startChapter === 4
+          ? [...ch1Ids, ...ch2Ids, ...ch3Ids]
+          : startChapter === 3
+            ? [...ch1Ids, ...ch2Ids]
+            : startChapter === 2
+              ? [...ch1Ids]
+              : []
   const preCompleted =
-    startChapter === 4 ? [1, 2, 3] : startChapter === 3 ? [1, 2] : startChapter === 2 ? [1] : []
+    startChapter === 6
+      ? [1, 2, 3, 4, 5]
+      : startChapter === 5
+        ? [1, 2, 3, 4]
+        : startChapter === 4
+          ? [1, 2, 3]
+          : startChapter === 3
+            ? [1, 2]
+            : startChapter === 2
+              ? [1]
+              : []
 
   return {
     phase: 'trekking',
@@ -516,27 +582,96 @@ export function createTrekSession(
     zoneId: startZone.id,
     zoneName: startZone.name,
     chapterIndex: startZone.chapterIndex,
-    slopeDeg: startChapter === 4 ? 10 : startChapter === 3 ? 11 : startChapter === 2 ? 6 : 11,
+    slopeDeg: startChapter === 6 ? 9 : startChapter === 5 ? 9 : startChapter === 4 ? 10 : startChapter === 3 ? 11 : startChapter === 2 ? 6 : 11,
     nearCliffEdge: false,
     inDeadEnd: false,
     inStreamZone: false,
     inColdPool: startInColdPool,
     nearMistForkWarn: false,
     iceHazardActive: startChapter === 4 && startZone.snowBase >= 0.3,
+    highAltitudeStrain: startElev >= 3600,
+    summitReached: false,
     nearbyInteractableId: null,
     nearBaiyunExit: false,
     nearCampId: null,
     nearSummit: false,
     collidedBoundary: false,
-    coreTempC: startChapter === 4 ? 36.5 : startChapter === 3 ? 36.4 : startChapter === 2 ? 36.8 : 37.0,
-    minCoreTempC: startChapter === 4 ? 36.5 : startChapter === 3 ? 36.4 : startChapter === 2 ? 36.8 : 37.0,
+    coreTempC:
+      startChapter === 6
+        ? 36.3
+        : startChapter === 5
+          ? 36.4
+          : startChapter === 4
+            ? 36.5
+            : startChapter === 3
+              ? 36.4
+              : startChapter === 2
+                ? 36.8
+                : 37.0,
+    minCoreTempC:
+      startChapter === 6
+        ? 36.3
+        : startChapter === 5
+          ? 36.4
+          : startChapter === 4
+            ? 36.5
+            : startChapter === 3
+              ? 36.4
+              : startChapter === 2
+                ? 36.8
+                : 37.0,
     tempRatePerSec: 0,
-    innerMoisturePct: startChapter === 4 ? 24 : startChapter === 3 ? 32 : startChapter === 2 ? 18 : 10,
-    maxInnerMoisturePct: startChapter === 4 ? 24 : startChapter === 3 ? 32 : startChapter === 2 ? 18 : 10,
+    innerMoisturePct:
+      startChapter === 6
+        ? 18
+        : startChapter === 5
+          ? 20
+          : startChapter === 4
+            ? 24
+            : startChapter === 3
+              ? 32
+              : startChapter === 2
+                ? 18
+                : 10,
+    maxInnerMoisturePct:
+      startChapter === 6
+        ? 18
+        : startChapter === 5
+          ? 20
+          : startChapter === 4
+            ? 24
+            : startChapter === 3
+              ? 32
+              : startChapter === 2
+                ? 18
+                : 10,
     moistureRatePerSec: 0,
-    stamina: startChapter === 4 ? 84 : startChapter === 3 ? 78 : startChapter === 2 ? 92 : 100,
-    hydration: startChapter === 4 ? 76 : startChapter === 3 ? 64 : startChapter === 2 ? 88 : 96,
-    visibility: startChapter === 4 ? 72 : startChapter === 3 ? 92 : 96,
+    stamina:
+      startChapter === 6
+        ? 76
+        : startChapter === 5
+          ? 80
+          : startChapter === 4
+            ? 84
+            : startChapter === 3
+              ? 78
+              : startChapter === 2
+                ? 92
+                : 100,
+    hydration:
+      startChapter === 6
+        ? 72
+        : startChapter === 5
+          ? 74
+          : startChapter === 4
+            ? 76
+            : startChapter === 3
+              ? 64
+              : startChapter === 2
+                ? 88
+                : 96,
+    visibility:
+      startChapter === 6 ? 94 : startChapter === 5 ? 92 : startChapter === 4 ? 72 : startChapter === 3 ? 92 : 96,
     day: startDay,
     hourOfDay: startHour,
     daylightPeriod: getDaylightPeriod(startHour),
@@ -996,6 +1131,22 @@ export function applyConsumableItem(state: TrekState, id: GearId): boolean {
   return false
 }
 
+export function completeSummitSummary(state: TrekState): void {
+  state.summitReached = true
+  state.phase = 'summary'
+  state.isCamping = false
+  state.activeEvent = null
+  state.outcome = 'summit_master'
+  state.maxElevationM = Math.max(state.maxElevationM, 3771.2)
+  if (!state.completedChapters.includes(6)) {
+    state.completedChapters.push(6)
+  }
+  if (!state.unlockedAlbumIds.includes('album_ch6_baxian')) {
+    state.unlockedAlbumIds.push('album_ch6_baxian')
+  }
+  appendLog(state, '登顶秦岭最高峰拔仙台 3771.2m！俯瞰大爷海冰斗湖碧波如镜。')
+}
+
 export function triggerRetreat(state: TrekState, reason?: string): void {
   if (state.phase === 'summary') return
   state.phase = 'summary'
@@ -1100,6 +1251,10 @@ export function applyEventChoice(state: TrekState, choice: TrekEventChoice): voi
   state.eventCooldownSec = 22
   appendLog(state, choice.outcomeLog)
 
+  if (choice.completeSummit) {
+    completeSummitSummary(state)
+    return
+  }
   if (choice.triggerRetreat) {
     triggerRetreat(state, choice.outcomeLog)
     return
@@ -1124,6 +1279,11 @@ function pickNextWeather(state: TrekState, zone: AotaiZoneDef): WeatherKind {
   if (zone.id === 'maijie_ridge' || zone.id === 'baxian_summit') {
     if (r < 0.42) return 'blizzard'
     if (r < 0.76) return 'fog'
+    return 'clear'
+  }
+  if (zone.id === 'wanxian_array') {
+    if (r < 0.4) return 'blizzard'
+    if (r < 0.75) return 'fog'
     return 'clear'
   }
   if (zone.id === 'stone_sea') {
@@ -1177,9 +1337,11 @@ export function stepTrek3D(
     state.activeEquipAnim = null
   }
 
-  // Advance alpine day-night clock
+  // Advance alpine day-night clock (frozen during summit free-roam!)
   const prevPeriod = state.daylightPeriod
-  advanceClock(state, dt * GAME_HOURS_PER_REAL_SEC)
+  if (!state.summitReached) {
+    advanceClock(state, dt * GAME_HOURS_PER_REAL_SEC)
+  }
   let majorChange = prevPeriod !== state.daylightPeriod
   if (expireVoiceLine(state, nowMs)) {
     majorChange = true
@@ -1207,51 +1369,53 @@ export function stepTrek3D(
   const hasGps = (state.inventory.gps || 0) > 0
   const hasRadio = (state.inventory.radio || 0) > 0
 
-  // Weather transitions with 18s cold-front pre-warning for radio carriers!
-  state.weatherTimerSec -= dt
+  // Weather transitions with 18s cold-front pre-warning for radio carriers (paused on summit free-roam)!
   const currentZone = sampleZoneAt(state.pos.x, state.pos.z)
-  if (state.daylightPeriod === 'night' && state.weather !== 'night' && state.weather !== 'blizzard') {
-    state.weather = 'night'
-    state.weatherTimerSec = 28
-    state.upcomingWeather = null
-    majorChange = true
-  } else if (state.weatherTimerSec <= 18 && state.weatherTimerSec > 0 && !state.upcomingWeather) {
-    const nextW = pickNextWeather(state, currentZone)
-    if (nextW !== state.weather && (nextW === 'blizzard' || nextW === 'fog')) {
-      state.upcomingWeather = { kind: nextW, etaSec: Math.ceil(state.weatherTimerSec), announced: false }
-      if (hasRadio) {
-        state.upcomingWeather.announced = true
-        const label = nextW === 'blizzard' ? '初冬暴雪' : '白毛风浓雾'
-        appendLog(state, `对讲机预警：约 ${Math.ceil(state.weatherTimerSec)}s 后「${label}」过境，请提前穿羽绒/找营地！`)
-        onHaptic?.('light')
-        majorChange = true
-      }
-    }
-  } else if (state.upcomingWeather) {
-    state.upcomingWeather.etaSec = Math.max(0, Math.ceil(state.weatherTimerSec))
-  }
-
-  if (state.weatherTimerSec <= 0) {
-    const nextW = state.upcomingWeather ? state.upcomingWeather.kind : pickNextWeather(state, currentZone)
-    state.upcomingWeather = null
-    if (nextW !== state.weather) {
-      state.weather = nextW
-      state.blizzardExposeSec = 0
+  if (!state.summitReached) {
+    state.weatherTimerSec -= dt
+    if (state.daylightPeriod === 'night' && state.weather !== 'night' && state.weather !== 'blizzard') {
+      state.weather = 'night'
+      state.weatherTimerSec = 28
+      state.upcomingWeather = null
       majorChange = true
-      if (nextW === 'blizzard') {
-        appendLog(state, '初冬暴雪突袭！核心体温开始迅速下降，立刻穿羽绒/扎帐避风或启用急救毯！')
-        emitWeatherVoice(state, 'blizzard', nowMs)
-        onHaptic?.('medium')
-      } else if (nextW === 'fog') {
-        appendLog(state, '白毛风浓雾漫过主脊，湿冷散热加剧，请紧盯轨迹仪红线！')
-        emitWeatherVoice(state, 'fog', nowMs)
-        onHaptic?.('light')
-      } else if (nextW === 'clear') {
-        appendLog(state, '风雪暂歇云海裂开，秦岭晴空重新显现！')
-        emitWeatherVoice(state, 'clear', nowMs)
+    } else if (state.weatherTimerSec <= 18 && state.weatherTimerSec > 0 && !state.upcomingWeather) {
+      const nextW = pickNextWeather(state, currentZone)
+      if (nextW !== state.weather && (nextW === 'blizzard' || nextW === 'fog')) {
+        state.upcomingWeather = { kind: nextW, etaSec: Math.ceil(state.weatherTimerSec), announced: false }
+        if (hasRadio) {
+          state.upcomingWeather.announced = true
+          const label = nextW === 'blizzard' ? '初冬暴雪' : '白毛风浓雾'
+          appendLog(state, `对讲机预警：约 ${Math.ceil(state.weatherTimerSec)}s 后「${label}」过境，请提前穿羽绒/找营地！`)
+          onHaptic?.('light')
+          majorChange = true
+        }
       }
+    } else if (state.upcomingWeather) {
+      state.upcomingWeather.etaSec = Math.max(0, Math.ceil(state.weatherTimerSec))
     }
-    state.weatherTimerSec = nextW === 'blizzard' ? 28 + Math.random() * 14 : 26 + Math.random() * 18
+
+    if (state.weatherTimerSec <= 0) {
+      const nextW = state.upcomingWeather ? state.upcomingWeather.kind : pickNextWeather(state, currentZone)
+      state.upcomingWeather = null
+      if (nextW !== state.weather) {
+        state.weather = nextW
+        state.blizzardExposeSec = 0
+        majorChange = true
+        if (nextW === 'blizzard') {
+          appendLog(state, '初冬暴雪突袭！核心体温开始迅速下降，立刻穿羽绒/扎帐避风或启用急救毯！')
+          emitWeatherVoice(state, 'blizzard', nowMs)
+          onHaptic?.('medium')
+        } else if (nextW === 'fog') {
+          appendLog(state, '白毛风浓雾漫过主脊，湿冷散热加剧，请紧盯轨迹仪红线！')
+          emitWeatherVoice(state, 'fog', nowMs)
+          onHaptic?.('light')
+        } else if (nextW === 'clear') {
+          appendLog(state, '风雪暂歇云海裂开，秦岭晴空重新显现！')
+          emitWeatherVoice(state, 'clear', nowMs)
+        }
+      }
+      state.weatherTimerSec = nextW === 'blizzard' ? 28 + Math.random() * 14 : 26 + Math.random() * 18
+    }
   }
 
   // Pace auto-downshift if exhausted
@@ -1405,6 +1569,7 @@ export function stepTrek3D(
     Math.hypot(col.pos.x - MIST_FORK_POS.x, col.pos.z - MIST_FORK_POS.z) <= 10 && !col.inDeadEnd
   state.iceHazardActive =
     col.zone.id === 'stone_sea' && (state.snowCover >= 0.3 || col.slopeDeg >= 10)
+  state.highAltitudeStrain = col.elevationM >= 3600
   state.nearbyInteractableId = col.nearbyInteractableId
   state.nearBaiyunExit = col.nearBaiyunExit
   state.nearCampId = col.nearCampId
@@ -1500,7 +1665,10 @@ export function stepTrek3D(
       col.nearbyInteractableId === 'shuowozi_spring' ||
       col.nearbyInteractableId === 'baiyun_exit_sign' ||
       col.nearbyInteractableId === 'feijiliang_memorial' ||
-      col.nearbyInteractableId === 'stone_sea_ring'
+      col.nearbyInteractableId === 'stone_sea_ring' ||
+      col.nearbyInteractableId === 'wanxian_monolith' ||
+      col.nearbyInteractableId === 'dayehai_overlook_board' ||
+      col.nearbyInteractableId === 'baxian_summit_stele'
     ) {
       if (emitLandmarkVoice(state, col.nearbyInteractableId, nowMs)) {
         majorChange = true
@@ -1560,6 +1728,37 @@ export function stepTrek3D(
   state.fogDensity = Number(
     lerp(state.fogDensity, fogTarget, 1 - Math.exp(-0.75 * dt)).toFixed(3),
   )
+
+  // First arrival at 拔仙台 3771.2m triggers ceremony & 360° free-roam instead of instant summary cut
+  const atSummitZone =
+    Math.hypot(state.pos.x - BAXIAN_TEMPLE_POS.x, state.pos.z - BAXIAN_TEMPLE_POS.z) <= 6.2 ||
+    state.pos.z <= -399.5 + CH1_OFFSET_Z
+  if (atSummitZone && !state.summitReached) {
+    state.summitReached = true
+    state.maxElevationM = Math.max(state.maxElevationM, 3771.2)
+    if (!state.completedChapters.includes(6)) {
+      state.completedChapters.push(6)
+    }
+    if (!state.unlockedAlbumIds.includes('album_ch6_baxian')) {
+      state.unlockedAlbumIds.push('album_ch6_baxian')
+    }
+    state.activeEvent = SUMMIT_CEREMONY_EVENT
+    if (!state.triggeredEventIds.includes(SUMMIT_CEREMONY_EVENT.id)) {
+      state.triggeredEventIds.push(SUMMIT_CEREMONY_EVENT.id)
+    }
+    emitLandmarkVoice(state, 'baxian_temple', nowMs)
+    onHaptic?.('medium')
+    return true
+  }
+
+  // Safe summit free-roam: keep player warm/rested with frozen clock & vitals
+  if (state.summitReached) {
+    state.tempRatePerSec = 0
+    state.moistureRatePerSec = 0
+    state.weatherThreatMsg = ''
+    state.frostOverlay = Number(lerp(state.frostOverlay, 0, 1 - Math.exp(-3.0 * dt)).toFixed(3))
+    return majorChange
+  }
 
   // Headlamp battery drain
   if (state.headlampOn) {
@@ -1668,12 +1867,16 @@ export function stepTrek3D(
     state.weatherThreatMsg = ''
   }
 
-  // Stamina & hydration drain strongly linked to weather, pace, down sweat & crampons
+  // Stamina & hydration drain strongly linked to weather, pace, down sweat, crampons & 3600m+ altitude
   const polesSave = hasPoles ? 0.80 : 1.0
   const cramponSave = hasCrampons && slipperyTerrain ? 0.75 : 1.0
   const weatherStaminaMult = isBlizzard ? 1.42 : isFog ? 1.18 : 1.0
   const downSweatMult = state.wearingDown && state.weather === 'clear' && state.ambientTempC > -2 ? 1.24 : 1.0
   const slopeCost = 1 + clamp(state.slopeDeg / 38, 0, 0.9)
+  const highAltMask = clamp((state.elevationM - 3500) / 280, 0, 1)
+  const altitudeFatigueMult =
+    1 + highAltMask * (state.paceMode === 3 ? 0.55 : state.paceMode === 2 ? 0.28 : 0.1)
+  const altitudeHydrationMult = 1 + highAltMask * 0.22
   if (state.isMoving) {
     const drain =
       (0.28 + 0.16 * overweightRatio) *
@@ -1681,10 +1884,12 @@ export function stepTrek3D(
       polesSave *
       cramponSave *
       weatherStaminaMult *
-      PACE_STAMINA_MULT[state.paceMode]
+      PACE_STAMINA_MULT[state.paceMode] *
+      altitudeFatigueMult
     state.stamina = clamp(state.stamina - drain * dt, 0, 100)
     state.hydration = clamp(
-      state.hydration - (0.20 + 0.06 * slopeCost) * PACE_WATER_MULT[state.paceMode] * downSweatMult * dt,
+      state.hydration -
+        (0.20 + 0.06 * slopeCost) * PACE_WATER_MULT[state.paceMode] * downSweatMult * altitudeHydrationMult * dt,
       0,
       100,
     )
@@ -1743,24 +1948,11 @@ export function stepTrek3D(
   if (state.hydration <= 30) {
     if (emitThirstVoice(state, nowMs)) majorChange = true
   }
-  if (state.stamina <= 25) {
-    if (emitFatigueVoice(state, nowMs)) majorChange = true
+  if (state.stamina <= 25 || (state.highAltitudeStrain && state.isMoving && state.paceMode >= 2)) {
+    if (emitFatigueVoice(state, nowMs, state.highAltitudeStrain)) majorChange = true
   }
 
-  // Summit victory check!
-  if (
-    Math.hypot(state.pos.x - BAXIAN_TEMPLE_POS.x, state.pos.z - BAXIAN_TEMPLE_POS.z) <= 5.2 ||
-    state.pos.z <= -399.5 + CH1_OFFSET_Z
-  ) {
-    state.phase = 'summary'
-    state.outcome = 'summit_master'
-    state.maxElevationM = Math.max(state.maxElevationM, 3771.2)
-    appendLog(state, '登顶秦岭最高峰拔仙台 3771.2m！俯瞰大爷海冰斗湖碧波如镜。')
-    onHaptic?.('medium')
-    return true
-  }
-
-  // Safety abort rules
+  // Safety abort rules (summit victory handled above as free-roam ceremony!)
   if (state.coreTempC <= 35.0) {
     state.phase = 'summary'
     state.outcome = 'abort_hypothermia'
@@ -1818,6 +2010,11 @@ export function stepTrek3D(
     state.inColdPool &&
     !shelteredByTent &&
     !state.triggeredEventIds.includes('ch3_valley_cold_pool')
+  const urgentDayehaiSurvey =
+    Math.hypot(state.pos.x - DAYEHAI_OVERLOOK_POS.x, state.pos.z - DAYEHAI_OVERLOOK_POS.z) <= 8.5 &&
+    !state.triggeredEventIds.includes('ch5_dayehai_cirque_survey')
+  const urgentCh5Complete =
+    state.pos.z <= -530 && !state.triggeredEventIds.includes('ch5_wanxian_complete')
 
   if (
     !shelteredByTent &&
@@ -1829,7 +2026,9 @@ export function stepTrek3D(
       urgentDeadEndTrap ||
       urgentCh3Depart ||
       urgentCh4Complete ||
-      urgentColdPool)
+      urgentColdPool ||
+      urgentDayehaiSurvey ||
+      urgentCh5Complete)
   ) {
     const candidates = TREK_EVENTS.filter((evt) => {
       if (state.triggeredEventIds.includes(evt.id)) return false
@@ -1838,6 +2037,12 @@ export function stepTrek3D(
       if (evt.requireNight && state.daylightPeriod !== 'night') return false
       if (evt.requireNearBaiyunExit && !col.nearBaiyunExit) return false
       if (evt.requireInDeadEnd && !col.inDeadEnd) return false
+      if (
+        evt.requireNearDayehaiOverlook &&
+        Math.hypot(state.pos.x - DAYEHAI_OVERLOOK_POS.x, state.pos.z - DAYEHAI_OVERLOOK_POS.z) > 8.5
+      ) {
+        return false
+      }
       if (evt.maxCoreTempC !== undefined && state.coreTempC > evt.maxCoreTempC) return false
       if (evt.minZ !== undefined && state.pos.z < evt.minZ) return false
       if (evt.maxZ !== undefined && state.pos.z > evt.maxZ) return false

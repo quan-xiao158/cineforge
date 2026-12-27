@@ -8,6 +8,7 @@ import { Aotai3DViewport } from '@/components/Aotai3DViewport'
 import { AlpineGpsMap } from '@/components/AlpineGpsMap'
 import {
   ALL_ENDING_IDS,
+  AOTAI_ALBUM_CARDS,
   DAYLIGHT_LABELS,
   GEAR_CATEGORIES,
   GEAR_ITEMS,
@@ -18,9 +19,12 @@ import {
   STARTER_BONUSES,
   TREK_ENDINGS,
   WEATHER_LABELS,
+  evaluateExpeditionBadge,
   type DaylightPeriod,
+  type ExpeditionBadge,
   type GearCategory,
   type GearId,
+  type PersistedAlbumStore,
   type TrekEvent,
   type TrekEventChoice,
   type TrekOutcomeId,
@@ -33,6 +37,7 @@ import {
   applyEventChoice,
   calcLoadoutMetrics,
   canCampHere,
+  completeSummitSummary,
   createDefaultLoadout,
   createEmptyLoadout,
   createTrekSession,
@@ -152,6 +157,50 @@ type SavedRecord = {
 }
 
 const STORAGE_KEY = 'aotai_ridge_trek_v1'
+const ALBUM_STORAGE_KEY = 'aotai_album_v1'
+
+function createEmptyAlbumStore(): PersistedAlbumStore {
+  return {
+    version: 1,
+    unlockedIds: [],
+    bestElevationM: 0,
+    lowestSafeTempC: 37.0,
+    summitCount: 0,
+    retreatCount: 0,
+    lastUpdatedAt: '',
+  }
+}
+
+function loadAlbumStore(): PersistedAlbumStore {
+  try {
+    const raw = Taro.getStorageSync(ALBUM_STORAGE_KEY) as Partial<PersistedAlbumStore> | string | undefined
+    if (raw && typeof raw === 'object' && raw.version === 1) {
+      return {
+        version: 1,
+        unlockedIds: Array.isArray(raw.unlockedIds) ? raw.unlockedIds : [],
+        bestElevationM: Number(raw.bestElevationM || 0),
+        lowestSafeTempC:
+          typeof raw.lowestSafeTempC === 'number' && Number.isFinite(raw.lowestSafeTempC)
+            ? raw.lowestSafeTempC
+            : 37.0,
+        summitCount: Number(raw.summitCount || 0),
+        retreatCount: Number(raw.retreatCount || 0),
+        lastUpdatedAt: typeof raw.lastUpdatedAt === 'string' ? raw.lastUpdatedAt : '',
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return createEmptyAlbumStore()
+}
+
+function saveAlbumStore(store: PersistedAlbumStore) {
+  try {
+    Taro.setStorageSync(ALBUM_STORAGE_KEY, store)
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function loadRecord(): SavedRecord {
   try {
@@ -266,6 +315,8 @@ interface HudSnapshot {
   inColdPool: boolean
   nearMistForkWarn: boolean
   iceHazardActive: boolean
+  highAltitudeStrain: boolean
+  summitReached: boolean
   nearBaiyunExit: boolean
   nearCampId: string | null
   nearSummit: boolean
@@ -335,6 +386,8 @@ function snapshotFromState(s: TrekState): HudSnapshot {
     inColdPool: s.inColdPool,
     nearMistForkWarn: s.nearMistForkWarn,
     iceHazardActive: s.iceHazardActive,
+    highAltitudeStrain: s.highAltitudeStrain,
+    summitReached: s.summitReached,
     nearBaiyunExit: s.nearBaiyunExit,
     nearCampId: s.nearCampId,
     nearSummit: s.nearSummit,
@@ -373,20 +426,22 @@ const REQUIRED_SHORT_NAMES: Record<GearId, string> = {
 }
 
 const CHAPTER_OPTIONS: {
-  id: 1 | 2 | 3 | 4
+  id: 1 | 2 | 3 | 4 | 5 | 6
   chipLabel: string
   headerSub: string
   readySpot: string
 }[] = [
-  { id: 1, chipLabel: '第1章·塘口 1800m', headerSub: '塘口村 1800m · 入山前', readySpot: '塘口村' },
-  { id: 2, chipLabel: '第2章·麦秸岭 3250m', headerSub: '盆景园 3250m · 导航架与麦秸岭', readySpot: '盆景园' },
-  { id: 3, chipLabel: '第3章·水窝子 3100m', headerSub: '水窝子 3100m · 营地与白云峡下撤口', readySpot: '水窝子' },
-  { id: 4, chipLabel: '第4章·石海 3260m', headerSub: '九重石海 · 3262m 起攀', readySpot: '九重石海前缘' },
+  { id: 1, chipLabel: '1·塘口 1800m', headerSub: '塘口村 1800m · 入山前', readySpot: '塘口村' },
+  { id: 2, chipLabel: '2·麦秸岭 3250m', headerSub: '盆景园 3250m · 导航架与麦秸岭', readySpot: '盆景园' },
+  { id: 3, chipLabel: '3·水窝子 3100m', headerSub: '水窝子 3100m · 营地与白云峡下撤口', readySpot: '水窝子' },
+  { id: 4, chipLabel: '4·石海 3260m', headerSub: '九重石海 · 3262m 起攀', readySpot: '九重石海前缘' },
+  { id: 5, chipLabel: '5·万仙阵 3545m', headerSub: '万仙阵与大爷海 · 3545m 起攀', readySpot: '万仙阵前缘' },
+  { id: 6, chipLabel: '6·拔仙台 3695m', headerSub: '拔仙台终章 · 3695m 破晓冲顶', readySpot: '拔仙台雪脊' },
 ]
 
 export default function Index() {
   const [phase, setPhase] = useState<PagePhase>('prep')
-  const [chapterSelect, setChapterSelect] = useState<1 | 2 | 3 | 4>(1)
+  const [chapterSelect, setChapterSelect] = useState<1 | 2 | 3 | 4 | 5 | 6>(1)
   const [activeCat, setActiveCat] = useState<GearCategory>('warmth')
   const [showNotice, setShowNotice] = useState(false)
   const [showMoistureTip, setShowMoistureTip] = useState(false)
@@ -397,6 +452,9 @@ export default function Index() {
   const [campQuickPill, setCampQuickPill] = useState<string | null>(null)
   const [renderedVoice, setRenderedVoice] = useState<ActiveVoiceLine | null>(null)
   const [mapExpanded, setMapExpanded] = useState(false)
+  const [showAlbum, setShowAlbum] = useState(false)
+  const [zoomedAlbumId, setZoomedAlbumId] = useState<string | null>(null)
+  const [albumStore, setAlbumStore] = useState<PersistedAlbumStore>(() => loadAlbumStore())
   const [record, setRecord] = useState<SavedRecord>(() => loadRecord())
   const windowDimsRef = useRef<WindowDims>(readWindowDims())
   const [joyUi, setJoyUi] = useState<JoystickUi>(() => {
@@ -416,11 +474,15 @@ export default function Index() {
   const voiceClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [summaryData, setSummaryData] = useState<{
     outcome: TrekOutcomeId
+    badge: ExpeditionBadge
     maxElevationM: number
     distanceM: number
     days: number
     minCoreTempC: number
+    maxInnerMoisturePct: number
+    finalWeightKg: number
     nightsCamped: number
+    unlockedAlbumIds: string[]
     retreatReason: string
   } | null>(null)
 
@@ -481,14 +543,36 @@ export default function Index() {
     const ending = TREK_ENDINGS[s.outcome]
     const maxElev = Number(s.maxElevationM.toFixed(1))
     const distM = Math.round(s.totalDistanceM)
+    const minTemp = Number(s.minCoreTempC.toFixed(1))
+    const badge = evaluateExpeditionBadge(s)
+    const runAlbums = [...s.unlockedAlbumIds]
     setSummaryData({
       outcome: s.outcome,
+      badge,
       maxElevationM: maxElev,
       distanceM: distM,
       days: s.day,
-      minCoreTempC: Number(s.minCoreTempC.toFixed(1)),
+      minCoreTempC: minTemp,
+      maxInnerMoisturePct: Math.round(s.maxInnerMoisturePct),
+      finalWeightKg: Number(s.totalWeightKg.toFixed(1)),
       nightsCamped: s.nightsCamped,
+      unlockedAlbumIds: runAlbums,
       retreatReason: s.retreatReason,
+    })
+    setAlbumStore((prev) => {
+      const merged = new Set(prev.unlockedIds)
+      for (const id of runAlbums) merged.add(id)
+      const next: PersistedAlbumStore = {
+        version: 1,
+        unlockedIds: Array.from(merged),
+        bestElevationM: Math.max(prev.bestElevationM, maxElev),
+        lowestSafeTempC: ending.success ? Math.min(prev.lowestSafeTempC, minTemp) : prev.lowestSafeTempC,
+        summitCount: prev.summitCount + (s.outcome === 'summit_master' ? 1 : 0),
+        retreatCount: prev.retreatCount + (s.outcome === 'wise_retreat' ? 1 : 0),
+        lastUpdatedAt: new Date().toISOString().slice(0, 10),
+      }
+      saveAlbumStore(next)
+      return next
     })
     setRecord((prev) => {
       const nextTitles = prev.unlockedTitles.includes(s.outcome!)
@@ -563,6 +647,29 @@ export default function Index() {
       setCampQuickPill(null)
     }
   }, [hud.nearCampId])
+
+  useEffect(() => {
+    if (hud.unlockedAlbumIds.length === 0) return
+    setAlbumStore((prev) => {
+      let changed = false
+      const nextIds = [...prev.unlockedIds]
+      for (const id of hud.unlockedAlbumIds) {
+        if (!nextIds.includes(id)) {
+          nextIds.push(id)
+          changed = true
+        }
+      }
+      if (!changed) return prev
+      const next: PersistedAlbumStore = {
+        ...prev,
+        unlockedIds: nextIds,
+        bestElevationM: Math.max(prev.bestElevationM, hud.elevationM),
+        lastUpdatedAt: new Date().toISOString().slice(0, 10),
+      }
+      saveAlbumStore(next)
+      return next
+    })
+  }, [hud.unlockedAlbumIds, hud.elevationM])
 
   useDidHide(() => {
     clearInputs()
@@ -732,6 +839,13 @@ export default function Index() {
     clearInputs()
     const s = simRef.current
     triggerRetreat(s)
+    handleHaptic('medium')
+    finishTrekIfNeeded()
+  }, [clearInputs, finishTrekIfNeeded, handleHaptic])
+
+  const handleCompleteSummit = useCallback(() => {
+    clearInputs()
+    completeSummitSummary(simRef.current)
     handleHaptic('medium')
     finishTrekIfNeeded()
   }, [clearInputs, finishTrekIfNeeded, handleHaptic])
@@ -940,7 +1054,7 @@ export default function Index() {
 
   const endingInfo = summaryData ? TREK_ENDINGS[summaryData.outcome] : null
   const isOverweight = metrics.weightKg > RECOMMENDED_MAX_WEIGHT_KG
-  const hasModalOpen = showBag || showCamp || mapExpanded || Boolean(hud.activeEvent)
+  const hasModalOpen = showBag || showCamp || showAlbum || mapExpanded || Boolean(hud.activeEvent)
   const viewportPaused = hud.paused || hasModalOpen
   const gestureActive = phase === 'trekking' && !viewportPaused
   const isTempAlert = hud.coreTempC < 35.6
@@ -1113,18 +1227,31 @@ export default function Index() {
                   重装整备
                 </Text>
               </View>
-              <View
-                className="shrink-0 rounded-md border border-[#f5b942]/45 bg-[#20190f]/82 px-2.5 py-1.5"
-                onClick={() => setShowNotice((prev) => !prev)}
-              >
-                <Text className="block whitespace-nowrap text-xs font-semibold text-[#f5b942]">
-                  {showNotice ? '收起声明 ▲' : '气象与禁穿声明 ▼'}
-                </Text>
+              <View className="flex shrink-0 flex-row items-center gap-1.5">
+                <View
+                  className="rounded-md border border-[#38bdf8]/45 bg-[#0c2332]/85 px-2 py-1.5"
+                  onClick={() => {
+                    setZoomedAlbumId(null)
+                    setShowAlbum(true)
+                  }}
+                >
+                  <Text className="aotai-tabular block whitespace-nowrap text-xs font-semibold text-[#bae6fd]">
+                    {`科考相册 (${albumStore.unlockedIds.length}/${AOTAI_ALBUM_CARDS.length})`}
+                  </Text>
+                </View>
+                <View
+                  className="rounded-md border border-[#f5b942]/45 bg-[#20190f]/82 px-2 py-1.5"
+                  onClick={() => setShowNotice((prev) => !prev)}
+                >
+                  <Text className="block whitespace-nowrap text-xs font-semibold text-[#f5b942]">
+                    {showNotice ? '收起 ▲' : '声明 ▼'}
+                  </Text>
+                </View>
               </View>
             </View>
 
-            {/* Chapter quick-jump selector (2x2 compact grid: Chapters 1-4) */}
-            <View className="mb-2 grid grid-cols-2 gap-1.5">
+            {/* Chapter quick-jump selector (3x2 symmetric grid: Chapters 1-6) */}
+            <View className="mb-2 grid grid-cols-3 gap-1.5">
               {CHAPTER_OPTIONS.map((ch) => {
                 const selected = chapterSelect === ch.id
                 return (
@@ -1132,8 +1259,8 @@ export default function Index() {
                     key={ch.id}
                     className={
                       selected
-                        ? 'rounded-lg border border-[#f97316] bg-[#361d0c]/88 px-2 py-1.5'
-                        : 'rounded-lg border border-slate-200/15 bg-[#0e151a]/78 px-2 py-1.5'
+                        ? 'rounded-lg border border-[#f97316] bg-[#361d0c]/88 px-1 py-1.5'
+                        : 'rounded-lg border border-slate-200/15 bg-[#0e151a]/78 px-1 py-1.5'
                     }
                     onClick={() => setChapterSelect(ch.id)}
                   >
@@ -1743,6 +1870,28 @@ export default function Index() {
                   </View>
                 ) : null}
 
+                {hud.summitReached ? (
+                  <View className="rounded-md border border-[#f5b942]/90 bg-[#33240b]/92 px-2.5 py-1.5">
+                    <Text className="block text-xs font-bold leading-4 text-[#fde68a]">
+                      已登顶拔仙台 3771.2m · 自由环视模式
+                    </Text>
+                  </View>
+                ) : hud.highAltitudeStrain ? (
+                  <View
+                    className={
+                      hud.paceMode === 3
+                        ? 'aotai-pulse rounded-md border border-[#f59e0b]/95 bg-[#382108]/92 px-2.5 py-1.5'
+                        : 'rounded-md border border-[#f59e0b]/80 bg-[#2d1f0a]/90 px-2.5 py-1.5'
+                    }
+                  >
+                    <Text className="block text-xs font-bold leading-4 text-amber-100">
+                      {hud.paceMode === 3
+                        ? '3600m+ 低氧区 · 体耗 +55% · 速切 1x 匀步'
+                        : '3600m+ 低氧区 · 切 1x 匀步'}
+                    </Text>
+                  </View>
+                ) : null}
+
                 {hud.inColdPool && !hud.isCamping && !hud.tentPitched ? (
                   <View className="rounded-md border border-[#38bdf8]/80 bg-[#0b2536]/90 px-2.5 py-1.5">
                     <Text className="block text-xs font-bold leading-4 text-[#bae6fd]">
@@ -1891,27 +2040,35 @@ export default function Index() {
                 baiyun_exit_sign: '检视 · 白云峡下撤口路牌',
                 feijiliang_memorial: '检视 · 3481m 飞机梁石台',
                 stone_sea_ring: '检视 · 石海避风石阵环',
+                wanxian_monolith: '检视 · 万仙阵风口石塔',
+                dayehai_overlook_board: '检视 · 大爷海 3590m 观测牌',
+                baxian_summit_stele: '检视 · 3771.2m 测绘顶标方碑',
               }
               const id = hud.nearbyInteractableId
               const btnLabel = id ? labelMap[id] : ''
               if (!btnLabel || hasModalOpen) return null
               const isDanger = id === 'ban_sign_2560' || id === 'maijie_warning_post'
-              const isSpring = id === 'shuowozi_spring'
+              const isSpring = id === 'shuowozi_spring' || id === 'dayehai_overlook_board'
               const isExit = id === 'baiyun_exit_sign'
+              const isSummit = id === 'baxian_summit_stele'
               const boxClass = isDanger
                 ? 'rounded-lg border border-[#ef4444]/85 bg-[#2b1012]/92 px-3.5 py-2'
                 : isSpring
                   ? 'rounded-lg border border-[#38bdf8]/85 bg-[#0b2636]/92 px-3.5 py-2'
                   : isExit
                     ? 'rounded-lg border border-[#34d399]/85 bg-[#0a2b20]/92 px-3.5 py-2'
-                    : 'rounded-lg border border-[#f5b942]/85 bg-[#281e0e]/92 px-3.5 py-2'
+                    : isSummit
+                      ? 'rounded-lg border border-[#fde047]/90 bg-[#36270a]/94 px-3.5 py-2'
+                      : 'rounded-lg border border-[#f5b942]/85 bg-[#281e0e]/92 px-3.5 py-2'
               const textClass = isDanger
                 ? 'block whitespace-nowrap text-xs font-bold text-red-100'
                 : isSpring
                   ? 'block whitespace-nowrap text-xs font-bold text-sky-100'
                   : isExit
                     ? 'block whitespace-nowrap text-xs font-bold text-emerald-100'
-                    : 'block whitespace-nowrap text-xs font-bold text-amber-100'
+                    : isSummit
+                      ? 'block whitespace-nowrap text-xs font-bold text-[#fef08a]'
+                      : 'block whitespace-nowrap text-xs font-bold text-amber-100'
               return (
                 <View className="mb-2 flex flex-row justify-center">
                   <View
@@ -1938,6 +2095,18 @@ export default function Index() {
                 onTouchEnd={stopTouch}
                 onTouchCancel={stopTouch}
               >
+                {hud.summitReached ? (
+                  <View
+                    className="rounded-xl border border-[#fde047] bg-[#f5b942] px-3.5 py-2"
+                    style={{ boxShadow: '0 0 14px rgba(245,185,66,0.45)' }}
+                    onClick={handleCompleteSummit}
+                  >
+                    <Text className="block whitespace-nowrap text-xs font-extrabold text-[#0b1014]">
+                      完成 3771.2m 封顶结算
+                    </Text>
+                  </View>
+                ) : null}
+
                 <View className="flex flex-row items-center gap-1.5">
                   <View
                     className={
@@ -2118,31 +2287,28 @@ export default function Index() {
                 <Text className="block text-sm font-semibold text-[#f5b942]">
                   {endingInfo.subtitle}
                 </Text>
+                {/* Expedition Archetype Badge */}
+                <View className="flex flex-col gap-0.5 rounded-xl border border-[#f5b942]/50 bg-[#231b0e]/90 px-3 py-2">
+                  <Text className="block text-xs font-bold text-[#fde68a]">
+                    {`配装流派徽章 · ${summaryData.badge.name}`}
+                  </Text>
+                  <Text className="block text-xs leading-4 text-amber-100/88">
+                    {summaryData.badge.comment}
+                  </Text>
+                </View>
                 <Text className="block text-sm leading-5 text-slate-100/90">
                   {summaryData.retreatReason || endingInfo.summary}
                 </Text>
 
-                {/* 4-Grid Metrics */}
+                {/* 6-Grid Core Metrics */}
                 <View className="grid grid-cols-2 gap-2">
-                  <View className="flex flex-col gap-0.5 rounded-lg border border-slate-200/15 bg-[#121a21]/90 px-3 py-2.5">
+                  <View className="flex flex-col gap-0.5 rounded-lg border border-slate-200/15 bg-[#121a21]/90 px-3 py-2">
                     <Text className="block text-xs text-slate-300/75">最高海拔</Text>
                     <Text className="aotai-tabular block text-lg font-bold text-[#f5b942]">
                       {`${summaryData.maxElevationM}m`}
                     </Text>
                   </View>
-                  <View className="flex flex-col gap-0.5 rounded-lg border border-slate-200/15 bg-[#121a21]/90 px-3 py-2.5">
-                    <Text className="block text-xs text-slate-300/75">累计里程</Text>
-                    <Text className="aotai-tabular block text-lg font-bold text-[#f4f7fa]">
-                      {`${summaryData.distanceM}m`}
-                    </Text>
-                  </View>
-                  <View className="flex flex-col gap-0.5 rounded-lg border border-slate-200/15 bg-[#121a21]/90 px-3 py-2.5">
-                    <Text className="block text-xs text-slate-300/75">历经天数</Text>
-                    <Text className="aotai-tabular block text-lg font-bold text-[#fb923c]">
-                      {`${summaryData.days} 天`}
-                    </Text>
-                  </View>
-                  <View className="flex flex-col gap-0.5 rounded-lg border border-slate-200/15 bg-[#121a21]/90 px-3 py-2.5">
+                  <View className="flex flex-col gap-0.5 rounded-lg border border-slate-200/15 bg-[#121a21]/90 px-3 py-2">
                     <Text className="block text-xs text-slate-300/75">最低核心体温</Text>
                     <Text
                       className={
@@ -2156,7 +2322,57 @@ export default function Index() {
                       {`${summaryData.minCoreTempC.toFixed(1)}℃`}
                     </Text>
                   </View>
+                  <View className="flex flex-col gap-0.5 rounded-lg border border-slate-200/15 bg-[#121a21]/90 px-3 py-2">
+                    <Text className="block text-xs text-slate-300/75">最高内层湿度</Text>
+                    <Text className="aotai-tabular block text-lg font-bold text-[#38bdf8]">
+                      {`${summaryData.maxInnerMoisturePct}%`}
+                    </Text>
+                  </View>
+                  <View className="flex flex-col gap-0.5 rounded-lg border border-slate-200/15 bg-[#121a21]/90 px-3 py-2">
+                    <Text className="block text-xs text-slate-300/75">累计里程</Text>
+                    <Text className="aotai-tabular block text-lg font-bold text-[#f4f7fa]">
+                      {`${summaryData.distanceM}m`}
+                    </Text>
+                  </View>
+                  <View className="flex flex-col gap-0.5 rounded-lg border border-slate-200/15 bg-[#121a21]/90 px-3 py-2">
+                    <Text className="block text-xs text-slate-300/75">宿营夜数</Text>
+                    <Text className="aotai-tabular block text-lg font-bold text-[#fb923c]">
+                      {`${summaryData.nightsCamped} 夜`}
+                    </Text>
+                  </View>
+                  <View className="flex flex-col gap-0.5 rounded-lg border border-slate-200/15 bg-[#121a21]/90 px-3 py-2">
+                    <Text className="block text-xs text-slate-300/75">最终背负</Text>
+                    <Text className="aotai-tabular block text-lg font-bold text-[#f4f7fa]">
+                      {`${summaryData.finalWeightKg.toFixed(1)}kg`}
+                    </Text>
+                  </View>
                 </View>
+
+                {/* Unlocked Album Strip for this Run */}
+                {summaryData.unlockedAlbumIds.length > 0 ? (
+                  <View className="flex flex-col gap-1.5">
+                    <Text className="block text-xs font-bold text-slate-200">
+                      {`本次解锁科考剧照（${summaryData.unlockedAlbumIds.length}）`}
+                    </Text>
+                    <View className="grid grid-cols-3 gap-1.5">
+                      {AOTAI_ALBUM_CARDS.filter((c) => summaryData.unlockedAlbumIds.includes(c.id)).map((card) => (
+                        <View
+                          key={card.id}
+                          className="overflow-hidden rounded-lg border border-[#38bdf8]/40 bg-[#0b1014]"
+                          onClick={() => {
+                            setZoomedAlbumId(card.id)
+                            setShowAlbum(true)
+                          }}
+                        >
+                          <Image src={card.photo} mode="aspectFill" className="aspect-video w-full" />
+                          <Text className="block truncate px-1 py-0.5 text-center text-xs text-slate-200/90">
+                            {card.chapterLabel}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
 
                 {/* Safety & Legal Compliance Box */}
                 <View className="flex flex-col gap-1 rounded-lg border border-[#f5b942]/45 bg-[#20180d]/90 px-3 py-2.5">
@@ -2201,9 +2417,18 @@ export default function Index() {
                   </View>
                 </View>
 
-                <View className="mt-1 flex flex-row gap-2.5">
+                <View className="mt-1 flex flex-row gap-2">
                   <Button
-                    className="h-11 flex-1 rounded-lg border border-[#f97316] bg-[#f97316] text-base font-bold text-[#0b1014]"
+                    className="h-11 flex-1 rounded-lg border border-[#38bdf8]/55 bg-[#0c2332]/92 text-xs font-bold text-[#bae6fd]"
+                    onClick={() => {
+                      setZoomedAlbumId(null)
+                      setShowAlbum(true)
+                    }}
+                  >
+                    {`查看全六章相册 (${albumStore.unlockedIds.length}/${AOTAI_ALBUM_CARDS.length})`}
+                  </Button>
+                  <Button
+                    className="h-11 flex-1 rounded-lg border border-[#f97316] bg-[#f97316] text-sm font-bold text-[#0b1014]"
                     onClick={handleBackToPrep}
                   >
                     重新配装演练
@@ -2552,6 +2777,153 @@ export default function Index() {
                 继续穿越
               </Button>
             </View>
+          </View>
+        </View>
+      ) : null}
+
+      {/* ========== MODAL 5: FULL 6-CHAPTER SURVEY ALBUM (PERSISTED) ========== */}
+      {showAlbum ? (
+        <View
+          className="absolute inset-0 z-40 flex items-center justify-center bg-[#06090d]/84 p-3.5"
+          onTouchStart={stopTouch}
+          onTouchMove={stopTouch}
+          onTouchEnd={stopTouch}
+          onClick={() => {
+            setZoomedAlbumId(null)
+            setShowAlbum(false)
+          }}
+        >
+          <View
+            className="aotai-fade-up flex max-h-[84vh] w-full flex-col gap-2.5 rounded-2xl border border-[#38bdf8]/45 bg-[#0e151a]/96 p-3.5"
+            onClick={(e) => {
+              e.stopPropagation()
+            }}
+          >
+            <View className="flex flex-row items-center justify-between gap-2">
+              <View className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <Text className="block truncate text-base font-bold text-[#f4f7fa]">
+                  {`秦岭科考影像相册 (${albumStore.unlockedIds.length}/${AOTAI_ALBUM_CARDS.length})`}
+                </Text>
+                <Text className="block text-xs text-slate-300/75">
+                  全六章本地永久归档 · 仅作地貌科考留念
+                </Text>
+              </View>
+              <View
+                className="shrink-0 rounded-md bg-slate-200/15 px-2.5 py-1"
+                onClick={() => {
+                  setZoomedAlbumId(null)
+                  setShowAlbum(false)
+                }}
+              >
+                <Text className="block text-xs text-[#f4f7fa]">收起</Text>
+              </View>
+            </View>
+
+            {/* Persisted historical records strip */}
+            <View className="grid grid-cols-4 gap-1.5 rounded-lg border border-slate-200/12 bg-[#121a22] px-2 py-1.5">
+              <View className="flex flex-col items-center">
+                <Text className="block text-xs text-slate-400">最高海拔</Text>
+                <Text className="aotai-tabular block text-xs font-bold text-[#f5b942]">
+                  {`${Math.round(albumStore.bestElevationM)}m`}
+                </Text>
+              </View>
+              <View className="flex flex-col items-center">
+                <Text className="block text-xs text-slate-400">安全最低</Text>
+                <Text className="aotai-tabular block text-xs font-bold text-[#38bdf8]">
+                  {`${albumStore.lowestSafeTempC.toFixed(1)}℃`}
+                </Text>
+              </View>
+              <View className="flex flex-col items-center">
+                <Text className="block text-xs text-slate-400">登顶次数</Text>
+                <Text className="aotai-tabular block text-xs font-bold text-[#fb923c]">
+                  {String(albumStore.summitCount)}
+                </Text>
+              </View>
+              <View className="flex flex-col items-center">
+                <Text className="block text-xs text-slate-400">安全下撤</Text>
+                <Text className="aotai-tabular block text-xs font-bold text-emerald-300">
+                  {String(albumStore.retreatCount)}
+                </Text>
+              </View>
+            </View>
+
+            {(() => {
+              const zoomed = zoomedAlbumId
+                ? AOTAI_ALBUM_CARDS.find((c) => c.id === zoomedAlbumId && albumStore.unlockedIds.includes(c.id))
+                : null
+              if (zoomed) {
+                return (
+                  <View className="flex flex-col gap-2">
+                    <View className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#38bdf8]/45 bg-[#0b1014]">
+                      <Image src={zoomed.photo} mode="aspectFill" className="h-full w-full" />
+                    </View>
+                    <View className="flex flex-row items-center justify-between gap-2">
+                      <Text className="block min-w-0 flex-1 truncate text-sm font-bold text-[#f4f7fa]">
+                        {`${zoomed.chapterLabel} · ${zoomed.title}`}
+                      </Text>
+                      <View
+                        className="shrink-0 rounded-md border border-slate-200/20 bg-[#18222c] px-2.5 py-1"
+                        onClick={() => setZoomedAlbumId(null)}
+                      >
+                        <Text className="block text-xs text-slate-100">返回网格</Text>
+                      </View>
+                    </View>
+                  </View>
+                )
+              }
+              return (
+                <ScrollView scrollY className="min-h-0 flex-1">
+                  <View className="grid grid-cols-2 gap-2 pb-1">
+                    {AOTAI_ALBUM_CARDS.map((card) => {
+                      const unlocked = albumStore.unlockedIds.includes(card.id)
+                      return (
+                        <View
+                          key={card.id}
+                          className={
+                            unlocked
+                              ? 'flex flex-col overflow-hidden rounded-xl border border-[#38bdf8]/45 bg-[#121a22]'
+                              : 'flex flex-col overflow-hidden rounded-xl border border-slate-200/10 bg-[#11171e]'
+                          }
+                          onClick={() => {
+                            if (unlocked) setZoomedAlbumId(card.id)
+                          }}
+                        >
+                          {unlocked ? (
+                            <Image src={card.photo} mode="aspectFill" className="aspect-video w-full" />
+                          ) : (
+                            <View className="flex aspect-video w-full items-center justify-center bg-[#0a0f14] px-2">
+                              <Text className="block text-center text-xs leading-4 text-slate-400/75">
+                                {card.unlockHint}
+                              </Text>
+                            </View>
+                          )}
+                          <View className="flex flex-row items-center gap-1 px-2 py-1.5">
+                            <Text
+                              className={
+                                unlocked
+                                  ? 'block shrink-0 rounded bg-[#38bdf8]/20 px-1 py-0.5 text-xs font-bold text-[#7dd3fc]'
+                                  : 'block shrink-0 rounded bg-slate-700/45 px-1 py-0.5 text-xs text-slate-400'
+                              }
+                            >
+                              {card.chapterLabel}
+                            </Text>
+                            <Text
+                              className={
+                                unlocked
+                                  ? 'block min-w-0 flex-1 truncate text-xs font-medium text-[#f4f7fa]'
+                                  : 'block min-w-0 flex-1 truncate text-xs text-slate-400/70'
+                              }
+                            >
+                              {unlocked ? card.title : '待解锁影像'}
+                            </Text>
+                          </View>
+                        </View>
+                      )
+                    })}
+                  </View>
+                </ScrollView>
+              )
+            })()}
           </View>
         </View>
       ) : null}

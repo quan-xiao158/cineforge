@@ -312,6 +312,7 @@ export interface TrekEventChoice {
   wearDown?: boolean
   triggerCampModal?: boolean
   triggerRetreat?: boolean
+  completeSummit?: boolean
   advanceHours?: number
   setPaceMode?: 1 | 2 | 3
   triggerWeatherForecast?: boolean
@@ -338,6 +339,7 @@ export interface TrekEvent {
   requireNight?: boolean
   requireNearBaiyunExit?: boolean
   requireInDeadEnd?: boolean
+  requireNearDayehaiOverlook?: boolean
   requiresAnyGear?: GearId[]
   albumId?: string
   scenePhoto?: string
@@ -537,6 +539,7 @@ export const CH3_INTERACTABLE_EVENTS: Record<string, TrekEvent> = {
         badge: 'A 级安全',
         effectChips: ['理性下撤', 'A 级称号'],
         outcomeLog: '山永远在那里，平安归家才是完整旅程！你沿白云峡林道稳步撤离。',
+        unlockAlbumId: 'album_ch3_shuowozi',
         triggerRetreat: true,
       },
       {
@@ -602,6 +605,7 @@ export const CH4_INTERACTABLE_EVENTS: Record<string, TrekEvent> = {
         badge: '稳健推荐',
         effectChips: ['打开营地', '避风石圈'],
         outcomeLog: '避风石环内风势明显减弱，准备搭帐烤干湿气蓄力冲顶。',
+        unlockAlbumId: 'album_ch4_stonesea',
         triggerCampModal: true,
       },
       {
@@ -611,7 +615,119 @@ export const CH4_INTERACTABLE_EVENTS: Record<string, TrekEvent> = {
         badge: '轻度休整',
         effectChips: ['体温 +0.2℃', '体力 +5%'],
         outcomeLog: '背靠花岗岩墙歇了两分钟，体温与精神略有回稳。',
+        unlockAlbumId: 'album_ch4_stonesea',
         coreTempDelta: 0.2,
+        staminaDelta: 5,
+      },
+    ],
+  },
+}
+
+export const CH5_INTERACTABLE_EVENTS: Record<string, TrekEvent> = {
+  wanxian_monolith: {
+    id: 'interact_wanxian_monolith',
+    title: '万仙阵风口石塔',
+    triggerTag: '第五章地标 · 可交互',
+    scenePhoto: AOTAI_ASSETS.panoCh4StoneSea,
+    sceneCaption: '万仙阵冰川石塔风口 · 3655m',
+    description:
+      '叠层花岗岩石塔与高寒风标矗立在 3655m 无植被风口，空气已明显稀薄。前方右侧支岔通往大爷海观景石屋，正前方则是拔仙台终极雪脊。',
+    choices: [
+      {
+        id: 'wx_monolith_radar',
+        label: '核对万仙阵风标与冷锋方向',
+        detail: '刷新气象冷锋雷达并小幅提升视野与信心',
+        badge: '科考推荐',
+        effectChips: ['冷锋预警', '能见 +10%', '体力 +4%'],
+        outcomeLog: '已核对万仙阵风标与高空冷锋方向，雷达窗口已更新！',
+        triggerWeatherForecast: true,
+        visibilityDelta: 10,
+        staminaDelta: 4,
+        animKind: 'gps',
+      },
+      {
+        id: 'wx_monolith_pace',
+        label: '调整呼吸切回 1x 匀步适应稀薄空气',
+        detail: '低氧区放缓配速能显著降低体能与水分消耗',
+        badge: '稳健节奏',
+        effectChips: ['切回 1x', '湿度 -3%'],
+        outcomeLog: '已放慢步频改为深呼深吸，呼吸节奏平稳许多。',
+        setPaceMode: 1,
+        moistureDelta: -3,
+      },
+    ],
+  },
+  dayehai_overlook_board: {
+    id: 'interact_dayehai_overlook_board',
+    title: '大爷海 3590m 观测牌',
+    triggerTag: '第五章冰斗湖 · 可交互',
+    scenePhoto: AOTAI_ASSETS.panoCh5Dayehai,
+    sceneCaption: '大爷海冰斗湖观景台 · 3625m',
+    description:
+      '脚下冰斗洼地里静卧着秦岭最高冰川湖——大爷海（3590m）。干砌石屋背风面可搭帐整备，也可使用便携净水滤芯直饮冰融水补足状态。',
+    choices: [
+      {
+        id: 'dyh_board_filter',
+        label: '便携滤芯直饮大爷海冰融水',
+        detail: '补满高海拔流失水分并小幅恢复体力',
+        requiresGear: 'filter',
+        badge: '装备破局',
+        effectChips: ['水分 +52%', '体力 +10%'],
+        outcomeLog: '冰斗湖融水清冽甘甜，直饮后状态迅速满格回稳！',
+        hydrationDelta: 52,
+        staminaDelta: 10,
+        animKind: 'filter',
+      },
+      {
+        id: 'dyh_board_camp',
+        label: '进科考石屋旁扎营休整',
+        detail: '打开营地面板，搭帐排湿迎接终章拔仙台',
+        badge: '稳健休整',
+        effectChips: ['打开营地', '避风石屋'],
+        outcomeLog: '石屋旁平整开阔且近水源，是冲顶前绝佳的整备点。',
+        triggerCampModal: true,
+      },
+      {
+        id: 'dyh_board_log',
+        label: '抄录 3590m 冰斗湖水文数据',
+        detail: '归档大爷海珍贵科考照片与湖盆观测笔记',
+        badge: '解锁相册',
+        effectChips: ['解锁剧照', '体力 +6%'],
+        outcomeLog: '已将大爷海 3590m 水文观测与影像归档至科考相册！',
+        unlockAlbumId: 'album_ch5_dayehai',
+        staminaDelta: 6,
+      },
+    ],
+  },
+}
+
+export const CH6_INTERACTABLE_EVENTS: Record<string, TrekEvent> = {
+  baxian_summit_stele: {
+    id: 'interact_baxian_summit_stele',
+    title: '3771.2m 拔仙台测绘顶标方碑',
+    triggerTag: '第六章顶峰 · 可交互',
+    scenePhoto: AOTAI_ASSETS.panoCh6Baxian,
+    sceneCaption: '秦岭最高峰测绘顶标 · 3771.2m',
+    description:
+      '花岗岩方碑与三角测绘觇标巍然矗立于秦岭屋脊之上。请牢记现实中太白山国家级自然保护区核心区严禁非法穿越，本作品仅作冰川地貌科考与防失温安全演练。',
+    choices: [
+      {
+        id: 'bx_stele_log',
+        label: '核对 3771.2m 海拔坐标并留影',
+        detail: '归档秦岭最高峰测绘影像至科考相册',
+        badge: '解锁相册',
+        effectChips: ['解锁剧照', '海拔归档'],
+        outcomeLog: '3771.2m 测绘顶标坐标已写入科考影像相册！',
+        unlockAlbumId: 'album_ch6_baxian',
+        animKind: 'gps',
+      },
+      {
+        id: 'bx_stele_respect',
+        label: '默念保护区公约致敬秦岭',
+        detail: '怀抱敬畏之心欣赏四向雪峰与云海',
+        badge: '敬畏自然',
+        effectChips: ['体力 +5%'],
+        outcomeLog: '心怀敬畏，静看秦岭群峰与大爷海碧波尽收眼底。',
         staminaDelta: 5,
       },
     ],
@@ -623,6 +739,8 @@ export const INTERACTABLE_EVENTS: Record<string, TrekEvent> = {
   ...CH2_INTERACTABLE_EVENTS,
   ...CH3_INTERACTABLE_EVENTS,
   ...CH4_INTERACTABLE_EVENTS,
+  ...CH5_INTERACTABLE_EVENTS,
+  ...CH6_INTERACTABLE_EVENTS,
 }
 
 export const TREK_EVENTS: TrekEvent[] = [
@@ -872,6 +990,7 @@ export const TREK_EVENTS: TrekEvent[] = [
         badge: '稳健推荐',
         effectChips: ['第二章达成', '打开营地'],
         outcomeLog: '已点亮 D2 麦秸岭里程碑！准备降入水窝子避风谷底休整。',
+        unlockAlbumId: 'album_ch2_maijie',
         chapterMilestone: 2,
         triggerCampModal: true,
       },
@@ -882,6 +1001,7 @@ export const TREK_EVENTS: TrekEvent[] = [
         badge: '推进第三章',
         effectChips: ['第二章达成', '体力 +6%'],
         outcomeLog: '已点亮 D2 麦秸岭里程碑！前方水窝子将迎来“安全下撤 vs 冲顶”抉择。',
+        unlockAlbumId: 'album_ch2_maijie',
         chapterMilestone: 2,
         staminaDelta: 6,
       },
@@ -1139,7 +1259,8 @@ export const TREK_EVENTS: TrekEvent[] = [
     title: '九重石海冰壳松石',
     triggerTag: '到达九重石海主线触发',
     priority: 82,
-    zoneIds: ['stone_sea', 'baxian_summit'],
+    zoneIds: ['stone_sea'],
+    minZ: -505,
     scenePhoto: AOTAI_ASSETS.panoCh4StoneSea,
     sceneCaption: '九重石海冰川碎石坡',
     description: '脚下一块覆满冰壳的花岗岩巨石突然微微翘动，沉闷摩擦声在石缝深处回荡。',
@@ -1376,6 +1497,7 @@ export const TREK_EVENTS: TrekEvent[] = [
         badge: 'A 级安全',
         effectChips: ['平安返程'],
         outcomeLog: '评估冷锋与体力后理性下撤，平安抵达保护站！',
+        unlockAlbumId: 'album_ch3_shuowozi',
         triggerRetreat: true,
       },
       {
@@ -1507,6 +1629,7 @@ export const TREK_EVENTS: TrekEvent[] = [
         badge: 'A 级安全',
         effectChips: ['平安收官', '敬畏自然者'],
         outcomeLog: '已抵达白云峡保护站安全出口！理性下撤，山海长存，平安归家。',
+        unlockAlbumId: 'album_ch3_shuowozi',
         triggerRetreat: true,
       },
       {
@@ -1538,6 +1661,7 @@ export const TREK_EVENTS: TrekEvent[] = [
         badge: '稳健推荐',
         effectChips: ['第三章达成', '切回 1x', '体力 +5%'],
         outcomeLog: '已点亮 D3 水窝子里程碑！稳步踏入飞机梁与九重石海荒原。',
+        unlockAlbumId: 'album_ch3_shuowozi',
         chapterMilestone: 3,
         setPaceMode: 1,
         staminaDelta: 5,
@@ -1549,6 +1673,7 @@ export const TREK_EVENTS: TrekEvent[] = [
         badge: '节奏推进',
         effectChips: ['第三章达成', '体温 -0.15℃'],
         outcomeLog: '已点亮 D3 水窝子里程碑！迎面冷风骤强，留意冰爪与轨迹仪。',
+        unlockAlbumId: 'album_ch3_shuowozi',
         chapterMilestone: 3,
         coreTempDelta: -0.15,
       },
@@ -1658,6 +1783,7 @@ export const TREK_EVENTS: TrekEvent[] = [
         badge: '稳健推荐',
         effectChips: ['第四章达成', '开启羽绒层', '体力 +6%'],
         outcomeLog: '已点亮 D4 九重石海里程碑！锁住暖温准备迎接第五章极寒雪坡。',
+        unlockAlbumId: 'album_ch4_stonesea',
         chapterMilestone: 4,
         wearDown: true,
         staminaDelta: 6,
@@ -1669,9 +1795,181 @@ export const TREK_EVENTS: TrekEvent[] = [
         badge: '节能节奏',
         effectChips: ['第四章达成', '切回 1x', '水分 +6%'],
         outcomeLog: '已点亮 D4 九重石海里程碑！切换稳步保持状态向拔仙台进发。',
+        unlockAlbumId: 'album_ch4_stonesea',
         chapterMilestone: 4,
         setPaceMode: 1,
         hydrationDelta: 6,
+      },
+    ],
+  },
+  {
+    id: 'ch5_wanxian_altitude',
+    title: '3600m+ 高原低氧 · 呼吸调频',
+    triggerTag: '第五章 · 万仙阵稀薄空气层',
+    priority: 93,
+    zoneIds: ['wanxian_array'],
+    minZ: -524,
+    maxZ: -509,
+    scenePhoto: AOTAI_ASSETS.panoCh4StoneSea,
+    sceneCaption: '万仙阵极寒雪坡 · 3600m+',
+    description:
+      '跨入海拔 3600m 以上稀薄空气层后，呼吸明显加深、强行军耗能大幅攀升。放缓配速或补口热水，是在高海拔稳住心肺节奏的关键。',
+    choices: [
+      {
+        id: 'wx_alt_steady',
+        label: '立刻切 1x 深呼深吸稳住心率',
+        detail: '放慢节奏适应稀薄空气并散去微汗',
+        badge: '科考推荐',
+        effectChips: ['切回 1x', '体力 +6%', '湿度 -4%'],
+        outcomeLog: '切换 1x 匀步后喘息渐渐平复，高海拔适应感好了很多。',
+        setPaceMode: 1,
+        staminaDelta: 6,
+        moistureDelta: -4,
+      },
+      {
+        id: 'wx_alt_thermos',
+        label: '停步喝热水暖肺提神',
+        detail: '消耗 1 壶热姜茶快速补水回暖并提振体能',
+        requiresGear: 'thermos',
+        consumeGear: 'thermos',
+        badge: '补给联动',
+        effectChips: ['热水壶 -1', '水分 +30%', '体温 +0.9℃', '体力 +14%'],
+        outcomeLog: '温热姜茶润开干冷呼吸道，体能与核心体温同步回升！',
+        hydrationDelta: 30,
+        coreTempDelta: 0.9,
+        staminaDelta: 14,
+        animKind: 'thermos',
+      },
+      {
+        id: 'wx_alt_rush',
+        label: '维持 3x 快冲一口气翻越风口',
+        detail: '低氧下强冲会导致体力、水分急剧下滑且易闷汗',
+        badge: '高耗警示',
+        effectChips: ['体力 -18%', '水分 -12%', '湿度 +14%'],
+        outcomeLog: '稀薄空气里硬冲消耗极大，必须赶紧放慢步频调整呼吸。',
+        staminaDelta: -18,
+        hydrationDelta: -12,
+        moistureDelta: 14,
+      },
+    ],
+  },
+  {
+    id: 'ch5_dayehai_cirque_survey',
+    title: '大爷海冰斗湖水文科考',
+    triggerTag: '第五章支岔 · 3590m 冰川湖',
+    priority: 96,
+    requireNearDayehaiOverlook: true,
+    scenePhoto: AOTAI_ASSETS.panoCh5Dayehai,
+    sceneCaption: '大爷海冰斗湖观测台 · 3625m',
+    description:
+      '晨光映照下的大爷海静卧于花岗岩冰斗碗盆之中，湖面泛着冷冽深蓝光泽。完成水文测绘即可解锁第五章珍贵科考影像！',
+    choices: [
+      {
+        id: 'dyh_survey_gps',
+        label: '用轨迹仪测绘 3590m 冰斗湖档案',
+        detail: '记录冰川湖坐标与水温并振奋回温',
+        requiresGear: 'gps',
+        badge: '科考满分',
+        effectChips: ['解锁剧照', '体力 +12%', '体温 +0.4℃'],
+        outcomeLog: '大爷海 3590m 水文档案归档成功，科考相册已点亮！',
+        unlockAlbumId: 'album_ch5_dayehai',
+        staminaDelta: 12,
+        coreTempDelta: 0.4,
+        animKind: 'gps',
+      },
+      {
+        id: 'dyh_survey_view',
+        label: '在避风石屋旁驻足静赏日照金山',
+        detail: '缓解呼吸疲劳并散去内层潮气，解锁剧照',
+        badge: '解锁相册',
+        effectChips: ['解锁剧照', '体力 +8%', '湿度 -5%'],
+        outcomeLog: '背靠石屋静看湖光雪峰，呼吸与心境彻底平稳下来。',
+        unlockAlbumId: 'album_ch5_dayehai',
+        staminaDelta: 8,
+        moistureDelta: -5,
+      },
+    ],
+  },
+  {
+    id: 'ch5_wanxian_complete',
+    title: '翻越万仙阵 · 第五章完成',
+    triggerTag: 'D5 里程碑 · 冲顶前缘',
+    priority: 95,
+    maxZ: -530,
+    scenePhoto: AOTAI_ASSETS.panoCh5Dayehai,
+    sceneCaption: '拔仙台终章雪脊南口 · 3689m',
+    description:
+      '你已完成万仙阵高海拔雪脊考验，前方仅剩最后 14 米陡雪脊便可抵达秦岭最高峰拔仙台 3771.2m！做好最终保暖与配速整备。',
+    choices: [
+      {
+        id: 'ch5_prep_down',
+        label: '穿上羽绒迎战终章拔仙台 3771.2m',
+        detail: '点亮第五章里程碑，锁定暖温冲顶',
+        badge: '稳健推荐',
+        effectChips: ['第五章达成', '开启羽绒层', '体力 +6%'],
+        outcomeLog: '已点亮 D5 万仙阵里程碑！锁住核心体温迈向拔仙台古庙。',
+        chapterMilestone: 5,
+        wearDown: true,
+        staminaDelta: 6,
+      },
+      {
+        id: 'ch5_prep_pace',
+        label: '切稳健节奏保存体力冲顶',
+        detail: '点亮第五章里程碑，切回 1x 并补稳水分',
+        badge: '节奏推进',
+        effectChips: ['第五章达成', '切回 1x', '水分 +6%'],
+        outcomeLog: '已点亮 D5 万仙阵里程碑！稳步迎战最后一段终极雪脊。',
+        chapterMilestone: 5,
+        setPaceMode: 1,
+        hydrationDelta: 6,
+      },
+    ],
+  },
+  {
+    id: 'ch6_final_ridge_wind',
+    title: '拔仙台终极横风检核',
+    triggerTag: '第六章 · 最后十米冲顶雪脊',
+    priority: 94,
+    zoneIds: ['baxian_summit'],
+    minZ: -543,
+    maxZ: -535,
+    scenePhoto: AOTAI_ASSETS.panoCh6Baxian,
+    sceneCaption: '拔仙台冲顶陡雪脊 · 3742m',
+    description:
+      '距离 3771.2m 古庙平顶台地仅一步之遥！高空横风掠过陡雪脊呼啸作响，守住重心与核心体温即可完成全线收官。',
+    choices: [
+      {
+        id: 'ch6_wind_poles',
+        label: '冰爪+双杖低姿顶住最后十米横风',
+        detail: '三点支撑稳健踏上秦岭最高峰',
+        requiresGear: 'poles',
+        badge: '装备破局',
+        effectChips: ['双杖稳行', '体力 -5%'],
+        outcomeLog: '双杖稳稳扎进雪脊，你从容穿过最后十米强风带！',
+        staminaDelta: -5,
+        animKind: 'poles',
+      },
+      {
+        id: 'ch6_wind_down',
+        label: '紧拉羽绒风帽稳步贴轴挪进',
+        detail: '锁住核心体温，稳稳踏上古庙台地',
+        requiresGear: 'down',
+        badge: '保暖推荐',
+        effectChips: ['开启羽绒层', '体温 +0.2℃', '体力 -8%'],
+        outcomeLog: '羽绒与风帽隔绝了终极横风，前方已看见古庙残垣！',
+        wearDown: true,
+        coreTempDelta: 0.2,
+        staminaDelta: -8,
+      },
+      {
+        id: 'ch6_wind_push',
+        label: '咬牙无缓冲硬顶强风冲刺',
+        detail: '体力与体温骤降，仍接近峰顶平台',
+        badge: '高耗警示',
+        effectChips: ['体力 -16%', '体温 -0.6℃'],
+        outcomeLog: '顶着狂风喘息登坡，寒意直扑面颊，幸好古庙近在眼前。',
+        staminaDelta: -16,
+        coreTempDelta: -0.6,
       },
     ],
   },
@@ -1681,6 +1979,8 @@ export const TREK_EVENTS: TrekEvent[] = [
     triggerTag: '晴空抵达拔仙台前触发',
     priority: 75,
     zoneIds: ['baxian_summit'],
+    minZ: -543,
+    maxZ: -535,
     weatherKinds: ['clear'],
     scenePhoto: AOTAI_ASSETS.panoCh5Dayehai,
     sceneCaption: '大爷海冰斗湖 · 3590m',
@@ -1792,6 +2092,158 @@ export const TREK_ENDINGS: Record<TrekOutcomeId, TrekEndingInfo> = {
       '长距离重装爬升加之水分热量断档，体能彻底触底引发安全复盘。合理切换 1x 稳步、使用登山杖、路餐、炉头融雪与多日营地休息能大幅提升续航。',
     safetyTip: `${RESERVE_COMPLIANCE_NOTICE}高海拔低温下口渴感会迟钝，须定时补水与高碳水路餐，避免糖原耗尽诱发次生失温。`,
   },
+}
+
+export const SUMMIT_CEREMONY_EVENT: TrekEvent = {
+  id: 'ch6_baxian_summit_ceremony',
+  title: '登顶拔仙台 · 3771.2m',
+  triggerTag: '第六章终章 · 封顶仪式',
+  priority: 100,
+  albumId: 'album_ch6_baxian',
+  scenePhoto: AOTAI_ASSETS.panoCh6Baxian,
+  sceneCaption: '秦岭主峰拔仙台古庙 · 3771.2m',
+  description:
+    '你已稳稳站上秦岭最高峰拔仙台 3771.2m！此刻气温与时间已为你安全冻结，可以留驻峰顶自由环视 360° 日照金山与大爷海，随时点击右下角金色按钮完成封顶结算。',
+  choices: [
+    {
+      id: 'summit_free_roam',
+      label: '留驻峰顶自由环视 360° 日照金山',
+      detail: '无失温扣血、通透金光视角俯瞰雪峰与大爷海，随时可结算',
+      badge: '推荐体验',
+      effectChips: ['冻结消耗', '通透金光', '360° 环视'],
+      outcomeLog: '已开启拔仙台 3771.2m 自由环视模式！拖动视角欣赏秦岭云海与大爷海吧。',
+      unlockAlbumId: 'album_ch6_baxian',
+    },
+    {
+      id: 'summit_finish_now',
+      label: '立即完成 3771.2m S 级封顶结算',
+      detail: '进入结业复盘页查看流派徽章与全六章科考相册',
+      badge: 'S 级荣耀',
+      effectChips: ['封顶结算', '解锁相册'],
+      outcomeLog: '已完成秦岭主峰拔仙台 3771.2m 科考演练封顶结算！',
+      unlockAlbumId: 'album_ch6_baxian',
+      completeSummit: true,
+    },
+  ],
+}
+
+export interface ExpeditionBadge {
+  id:
+    | 'rational_guardian'
+    | 'alpine_scientist'
+    | 'ultralight_runner'
+    | 'fortress_survivor'
+    | 'iron_will_hiker'
+  name: string
+  comment: string
+}
+
+export interface ExpeditionBadgeInput {
+  outcome: TrekOutcomeId | null
+  unlockedAlbumIds: string[]
+  inspectedInteractables: string[]
+  totalWeightKg: number
+  coldProtectionC: number
+  minCoreTempC: number
+}
+
+export function evaluateExpeditionBadge(state: ExpeditionBadgeInput): ExpeditionBadge {
+  if (state.outcome === 'wise_retreat') {
+    return {
+      id: 'rational_guardian',
+      name: '理性避险派',
+      comment: '读懂山风预警及时转身，安全归家即满分智慧',
+    }
+  }
+  if (state.unlockedAlbumIds.length >= 5 || state.inspectedInteractables.length >= 6) {
+    return {
+      id: 'alpine_scientist',
+      name: '全图科考家',
+      comment: '完整归档秦岭垂直带地貌与水文科考影像',
+    }
+  }
+  if (state.outcome === 'summit_master' && state.totalWeightKg < 14.0) {
+    return {
+      id: 'ultralight_runner',
+      name: '轻量快穿派',
+      comment: '极简背负控制优异，高海拔体能分配游刃有余',
+    }
+  }
+  if (state.coldProtectionC >= 20 && state.minCoreTempC >= 35.9) {
+    return {
+      id: 'fortress_survivor',
+      name: '重装堡垒派',
+      comment: '防风保暖体系完备，全程核心体温稳如磐石',
+    }
+  }
+  return {
+    id: 'iron_will_hiker',
+    name: '稳健穿越者',
+    comment: '遵循科学配速与扎营节奏完成本次演练',
+  }
+}
+
+export interface AlbumCardDef {
+  id: string
+  chapterLabel: string
+  title: string
+  photo: string
+  unlockHint: string
+}
+
+export const AOTAI_ALBUM_CARDS: AlbumCardDef[] = [
+  {
+    id: 'album_ch1_tangkou',
+    chapterLabel: 'D1',
+    title: '塘口禁穿界碑与盆景园云海',
+    photo: AOTAI_ASSETS.panoCh1Bonsai,
+    unlockHint: '检视 2560m 警示牌或完成第一章',
+  },
+  {
+    id: 'album_ch2_maijie',
+    chapterLabel: 'D2',
+    title: '鳌山导航架与刀劈梁刃脊',
+    photo: AOTAI_ASSETS.panoCh2Nav,
+    unlockHint: '跨越麦秸岭刀劈梁完成第二章',
+  },
+  {
+    id: 'album_ch3_shuowozi',
+    chapterLabel: 'D3',
+    title: '水窝子落叶松避风谷底',
+    photo: AOTAI_ASSETS.panoCh3Camp2800,
+    unlockHint: '完成第三章或在白云峡安全下撤',
+  },
+  {
+    id: 'album_ch4_stonesea',
+    chapterLabel: 'D4',
+    title: '九重石海第四纪花岗岩海',
+    photo: AOTAI_ASSETS.panoCh4StoneSea,
+    unlockHint: '完成第四章或检视石海避风石阵环',
+  },
+  {
+    id: 'album_ch5_dayehai',
+    chapterLabel: 'D5',
+    title: '大爷海冰斗湖 3590m',
+    photo: AOTAI_ASSETS.panoCh5Dayehai,
+    unlockHint: '完成大爷海水文科考或检视观测牌',
+  },
+  {
+    id: 'album_ch6_baxian',
+    chapterLabel: 'D6',
+    title: '拔仙台古庙顶峰 3771.2m',
+    photo: AOTAI_ASSETS.panoCh6Baxian,
+    unlockHint: '登顶拔仙台或检视测绘顶标方碑',
+  },
+]
+
+export interface PersistedAlbumStore {
+  version: 1
+  unlockedIds: string[]
+  bestElevationM: number
+  lowestSafeTempC: number
+  summitCount: number
+  retreatCount: number
+  lastUpdatedAt: string
 }
 
 export const ALL_ENDING_IDS: TrekOutcomeId[] = [

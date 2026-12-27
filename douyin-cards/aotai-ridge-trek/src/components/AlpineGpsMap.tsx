@@ -7,6 +7,8 @@ import {
   BAIYUN_START_Z,
   BAN_SIGN_POS,
   BAXIAN_TEMPLE_POS,
+  DAYEHAI_FORK_POS,
+  DAYEHAI_OVERLOOK_POS,
   DAYEHAI_SPEC,
   DEAD_END_MIST_POS,
   FOG_CELL_SIZE_M,
@@ -185,6 +187,18 @@ function MapSurface({
   const exitLen = Math.max(2, Math.hypot(exitDx, exitDy))
   const exitDeg = (Math.atan2(exitDy, exitDx) * 180) / Math.PI
 
+  const dayehaiStart = projector.project(DAYEHAI_FORK_POS.x, DAYEHAI_FORK_POS.z)
+  const rawDayehaiEnd = projector.project(DAYEHAI_OVERLOOK_POS.x, DAYEHAI_OVERLOOK_POS.z)
+  // Separate stone-hut overlook slightly SE so it stays crisp next to Baxian summit & Dayehai lake.
+  const dayehaiEnd = {
+    x: Math.min(width - (expanded ? 18 : 8), rawDayehaiEnd.x + (expanded ? 11 : 4)),
+    y: Math.min(height - (expanded ? 12 : 6), rawDayehaiEnd.y + (expanded ? 11 : 4)),
+  }
+  const dayehaiDx = dayehaiEnd.x - dayehaiStart.x
+  const dayehaiDy = dayehaiEnd.y - dayehaiStart.y
+  const dayehaiLen = Math.max(2, Math.hypot(dayehaiDx, dayehaiDy))
+  const dayehaiDeg = (Math.atan2(dayehaiDy, dayehaiDx) * 180) / Math.PI
+
   const mistStart = projector.project(sampleRidgeCenterX(MIST_START_Z), MIST_START_Z)
   const mistEnd = projector.project(DEAD_END_MIST_POS.x, DEAD_END_MIST_POS.z)
   const mistDx = mistEnd.x - mistStart.x
@@ -292,6 +306,19 @@ function MapSurface({
         }}
       />
 
+      {/* Dayehai overlook eastern side branch */}
+      <View
+        className="absolute"
+        style={{
+          left: `${(dayehaiStart.x + dayehaiEnd.x) / 2 - dayehaiLen / 2}px`,
+          top: `${(dayehaiStart.y + dayehaiEnd.y) / 2 - 1}px`,
+          width: `${dayehaiLen}px`,
+          height: '0px',
+          borderTop: `${expanded ? '2px' : '1.5px'} dashed rgba(56, 189, 248, 0.9)`,
+          transform: `rotate(${dayehaiDeg}deg)`,
+        }}
+      />
+
       {/* Mist dead-end warning branch (visible when hasGps or explored) */}
       {showMistDeadEnd ? (
         <View
@@ -321,13 +348,13 @@ function MapSurface({
         <Text
           className="block absolute whitespace-nowrap text-[#7DD3FC]"
           style={{
-            left: `${Math.min(width - 36, lakePt.x + lakeSize / 2 + 2)}px`,
+            left: `${Math.min(width - 54, lakePt.x + lakeSize / 2 + 2)}px`,
             top: `${Math.max(2, lakePt.y - 6)}px`,
-            fontSize: '9px',
+            fontSize: '8px',
             lineHeight: 1.1,
           }}
         >
-          大爷海
+          大爷海 3590m
         </Text>
       ) : null}
 
@@ -345,8 +372,8 @@ function MapSurface({
         />
       ))}
 
-      {/* Camp markers */}
-      {AOTAI_CAMPS.map((camp) => {
+      {/* Camp markers (dayehai_camp rendered below in ice-blue) */}
+      {AOTAI_CAMPS.filter((camp) => camp.id !== 'dayehai_camp').map((camp) => {
         const pt = projector.project(camp.pos.x, camp.pos.z)
         return (
           <View
@@ -370,6 +397,27 @@ function MapSurface({
           </View>
         )
       })}
+
+      {/* Dayehai stone-hut overlook camp marker */}
+      <View
+        className="absolute flex items-center justify-center rounded-sm border border-[#38BDF8] bg-[#0C4A6E]/95"
+        style={{
+          left: `${dayehaiEnd.x - (expanded ? 6.5 : 4)}px`,
+          top: `${dayehaiEnd.y - (expanded ? 6.5 : 4)}px`,
+          width: `${expanded ? 13 : 8}px`,
+          height: `${expanded ? 13 : 8}px`,
+          boxShadow: '0 0 5px rgba(56, 189, 248, 0.55)',
+        }}
+      >
+        {expanded ? (
+          <Text
+            className="block font-bold text-[#BAE6FD]"
+            style={{ fontSize: '8px', lineHeight: 1 }}
+          >
+            屋
+          </Text>
+        ) : null}
+      </View>
 
       {/* Safe exit marker (Baiyun) */}
       <View

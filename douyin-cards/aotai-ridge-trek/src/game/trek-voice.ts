@@ -122,6 +122,10 @@ export const VOICE_LINES: Record<string, VoiceLine[]> = {
     { id: 'fatigue_2', text: '呼吸有点喘了，放慢配速别硬顶。', category: 'fatigue', priority: 1 },
     { id: 'fatigue_3', text: '体力掉得挺快，吃口路餐垫垫肚子。', category: 'fatigue', priority: 1 },
   ],
+  fatigue_altitude: [
+    { id: 'fat_alt_1', text: '三千六百米空气好薄，放慢步频深呼吸。', category: 'fatigue', priority: 2 },
+    { id: 'fat_alt_2', text: '海拔越高喘得越急，切稳步省着点力气。', category: 'fatigue', priority: 2 },
+  ],
   item_thermos: [
     { id: 'item_thermos_1', text: '呼——热姜茶下肚，胃里一下暖了。', category: 'item', priority: 2 },
     { id: 'item_thermos_2', text: '喝口滚烫热水，冻僵的手总算缓了。', category: 'item', priority: 2 },
@@ -281,6 +285,18 @@ export const VOICE_LINES: Record<string, VoiceLine[]> = {
     { id: 'lm_ssring_1', text: '这干砌石环真扎实，刚好能在里面扎帐。', category: 'landmark', priority: 2 },
     { id: 'lm_ssring_2', text: '冲顶前最后一处避风石圈，好好休整。', category: 'landmark', priority: 2 },
   ],
+  landmark_wanxian_monolith: [
+    { id: 'lm_wxmono_1', text: '万仙阵石塔到了，空气明显变稀薄了。', category: 'landmark', priority: 2 },
+    { id: 'lm_wxmono_2', text: '站上三千六风口，右边能去看大爷海。', category: 'landmark', priority: 2 },
+  ],
+  landmark_dayehai_overlook_board: [
+    { id: 'lm_dyhbrd_1', text: '就在观景台俯瞰大爷海，蓝得真透亮。', category: 'landmark', priority: 2 },
+    { id: 'lm_dyhbrd_2', text: '石屋旁还能直滤冰融水，冲顶前补满吧。', category: 'landmark', priority: 2 },
+  ],
+  landmark_baxian_summit_stele: [
+    { id: 'lm_bxstl_1', text: '3771.2米测绘方碑，秦岭最高点到了！', category: 'landmark', priority: 2, durationMs: 3200 },
+    { id: 'lm_bxstl_2', text: '一路风雪化作眼底云海，真该好好看看。', category: 'landmark', priority: 2, durationMs: 3200 },
+  ],
   camp_pitch_tent: [
     { id: 'camp_pitch_1', text: '呼，终于把狂风挡在外帐外面了。', category: 'camp', priority: 2 },
     { id: 'camp_pitch_2', text: '四季帐撑稳了，里面暖和安心多了。', category: 'camp', priority: 2 },
@@ -421,8 +437,12 @@ export function emitThirstVoice(host: VoiceHost, nowMs = Date.now()): boolean {
   return triggerVoiceByKey(host, 'thirst', nowMs)
 }
 
-export function emitFatigueVoice(host: VoiceHost, nowMs = Date.now()): boolean {
-  return triggerVoiceByKey(host, 'fatigue', nowMs)
+export function emitFatigueVoice(
+  host: VoiceHost,
+  nowMs = Date.now(),
+  highAltitude = false,
+): boolean {
+  return triggerVoiceByKey(host, highAltitude ? 'fatigue_altitude' : 'fatigue', nowMs)
 }
 
 export function emitItemVoice(host: VoiceHost, itemKey: VoiceItemKey, nowMs = Date.now()): boolean {

@@ -11,10 +11,13 @@ import {
   BAIYUN_EXIT_POS,
   BAIYUN_SIGN_POS,
   BAN_SIGN_POS,
+  BAXIAN_STELE_POS,
   BAXIAN_TEMPLE_POS,
   CAMP_2900_POS,
   CH1_OFFSET_Z,
   CORRIDOR_RENDER_HALF_W,
+  DAYEHAI_FORK_POS,
+  DAYEHAI_OVERLOOK_POS,
   DAYEHAI_SPEC,
   DEAD_END_MIST_POS,
   ELEVATION_BASE_M,
@@ -29,6 +32,7 @@ import {
   STONE_SEA_CAMP_POS,
   STREAM_POS,
   STREAM_Z,
+  WANXIAN_PASS_POS,
   YAOWANG_POS,
   samplePathDist,
   sampleRidgeCenterX,
@@ -631,6 +635,9 @@ function isNearExcludedArea(x: number, z: number, minPad = 0): boolean {
   if (Math.hypot(x - SHUOWOZI_SPRING_POS.x, z - SHUOWOZI_SPRING_POS.z) < 4.2 + minPad) return true
   if (Math.hypot(x - BAIYUN_SIGN_POS.x, z - BAIYUN_SIGN_POS.z) < 3.2 + minPad) return true
   if (Math.hypot(x - STONE_SEA_CAMP_POS.x, z - STONE_SEA_CAMP_POS.z) < 3.8 + minPad) return true
+  if (Math.hypot(x - DAYEHAI_OVERLOOK_POS.x, z - DAYEHAI_OVERLOOK_POS.z) < 6.2 + minPad) return true
+  if (Math.hypot(x - WANXIAN_PASS_POS.x, z - WANXIAN_PASS_POS.z) < 4.5 + minPad) return true
+  if (Math.hypot(x - BAXIAN_STELE_POS.x, z - BAXIAN_STELE_POS.z) < 2.6 + minPad) return true
   for (const camp of AOTAI_CAMPS) {
     if (Math.hypot(x - camp.pos.x, z - camp.pos.z) < 5.0 + minPad) return true
   }
@@ -2533,8 +2540,13 @@ export function createAotaiThree(
       const feijiliangPrims = collectNamedPrimitives(root, 'Landmark_Feijiliang_Cairn')
       const shelterRingPrims = collectNamedPrimitives(root, 'Landmark_StoneSea_ShelterRing')
       const iceSlabPrims = collectNamedPrimitives(root, 'Prop_IceSlab_Hazard')
+      const wanxianMonolithPrims = collectNamedPrimitives(root, 'Landmark_Wanxian_Monolith')
+      const dayehaiHutPrims = collectNamedPrimitives(root, 'Landmark_Dayehai_StoneHut')
+      const dayehaiBoardPrims = collectNamedPrimitives(root, 'Prop_Dayehai_SurveyBoard')
+      const baxianStelePrims = collectNamedPrimitives(root, 'Landmark_Baxian_TrigStele')
+      const prayerCairnPrims = collectNamedPrimitives(root, 'Prop_Summit_PrayerCairn')
 
-      for (const list of [navPrims, yaowangPrims, baxianPrims, tentPrims, banSignPrims, tangkouGatePrims, streamBridgePrims, camp2900Prims, windFlagPrims, maijieGatePrims, baiyunSignPrims, fireRingPrims, baiyunStationPrims, feijiliangPrims, shelterRingPrims]) {
+      for (const list of [navPrims, yaowangPrims, baxianPrims, tentPrims, banSignPrims, tangkouGatePrims, streamBridgePrims, camp2900Prims, windFlagPrims, maijieGatePrims, baiyunSignPrims, fireRingPrims, baiyunStationPrims, feijiliangPrims, shelterRingPrims, wanxianMonolithPrims, dayehaiHutPrims, dayehaiBoardPrims, baxianStelePrims, prayerCairnPrims]) {
         for (const p of list) {
           applyTexturesToMaterial(p.material as unknown as MatSlot)
         }
@@ -2707,6 +2719,49 @@ export function createAotaiThree(
           addContactShadow(ic.x, ic.z, 2.3, 1.9, ic.ry)
         }
       }
+      if (wanxianMonolithPrims.length) {
+        const g = cloneLandmarkGroup(THREE, wanxianMonolithPrims)
+        const wx = WANXIAN_PASS_POS.x + 2.4
+        const wz = WANXIAN_PASS_POS.z
+        g.position.set(wx, sampleTerrainHeight(wx, wz) - 0.14, wz)
+        g.rotation.y = -0.25
+        scene.add(g)
+        addContactShadow(wx, wz, 2.8, 2.4, -0.25)
+      }
+      if (dayehaiHutPrims.length) {
+        const g = cloneLandmarkGroup(THREE, dayehaiHutPrims)
+        const hx = DAYEHAI_OVERLOOK_POS.x - 1.8
+        const hz = DAYEHAI_OVERLOOK_POS.z - 1.6
+        g.position.set(hx, sampleTerrainHeight(hx, hz) - 0.10, hz)
+        g.rotation.y = 0.65
+        scene.add(g)
+        addContactShadow(hx, hz, 4.2, 3.6, 0.65)
+      }
+      if (dayehaiBoardPrims.length) {
+        const g = cloneLandmarkGroup(THREE, dayehaiBoardPrims)
+        const bx = DAYEHAI_OVERLOOK_POS.x + 2.1
+        const bz = DAYEHAI_OVERLOOK_POS.z - 1.5
+        g.position.set(bx, sampleTerrainHeight(bx, bz) - 0.08, bz)
+        g.rotation.y = -0.95
+        scene.add(g)
+        addContactShadow(bx, bz, 1.8, 1.1, -0.95)
+      }
+      if (baxianStelePrims.length) {
+        const g = cloneLandmarkGroup(THREE, baxianStelePrims)
+        g.position.set(BAXIAN_STELE_POS.x, sampleTerrainHeight(BAXIAN_STELE_POS.x, BAXIAN_STELE_POS.z) - 0.08, BAXIAN_STELE_POS.z)
+        g.rotation.y = 0.25
+        scene.add(g)
+        addContactShadow(BAXIAN_STELE_POS.x, BAXIAN_STELE_POS.z, 1.6, 1.6, 0.25)
+      }
+      if (prayerCairnPrims.length) {
+        const g = cloneLandmarkGroup(THREE, prayerCairnPrims)
+        const px = BAXIAN_TEMPLE_POS.x + 3.6
+        const pz = BAXIAN_TEMPLE_POS.z + 0.5
+        g.position.set(px, sampleTerrainHeight(px, pz) - 0.08, pz)
+        g.rotation.y = -0.8
+        scene.add(g)
+        addContactShadow(px, pz, 2.0, 2.0, -0.8)
+      }
       if (windFlagPrims.length) {
         const flagZs = [-180, -204, -226, -252, -274, -304, -326, -346, -366, -384]
         const flagPlacements: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; ry: number }> = []
@@ -2727,10 +2782,29 @@ export function createAotaiThree(
           })
           addContactShadow(fx, fz, 1.05, 1.05)
         })
+        // 4 guide flags along dayehai_overlook branch
+        const branchYaw = Math.atan2(
+          -(DAYEHAI_OVERLOOK_POS.x - DAYEHAI_FORK_POS.x),
+          -(DAYEHAI_OVERLOOK_POS.z - DAYEHAI_FORK_POS.z),
+        )
+        for (const t of [0.2, 0.45, 0.7, 0.9]) {
+          const fx = lerpNum(DAYEHAI_FORK_POS.x, DAYEHAI_OVERLOOK_POS.x, t)
+          const fz = lerpNum(DAYEHAI_FORK_POS.z, DAYEHAI_OVERLOOK_POS.z, t)
+          flagPlacements.push({
+            x: fx,
+            y: sampleTerrainHeight(fx, fz) - 0.08,
+            z: fz,
+            sx: 1.0,
+            sy: 1.0,
+            sz: 1.0,
+            ry: branchYaw,
+          })
+          addContactShadow(fx, fz, 0.9, 0.9, branchYaw)
+        }
         scatterInstanced(windFlagPrims, flagPlacements)
       }
       flushContactShadows()
-      for (const list of [navPrims, yaowangPrims, baxianPrims, banSignPrims, tangkouGatePrims, streamBridgePrims, camp2900Prims, maijieGatePrims, baiyunSignPrims, fireRingPrims, baiyunStationPrims, feijiliangPrims, shelterRingPrims]) {
+      for (const list of [navPrims, yaowangPrims, baxianPrims, banSignPrims, tangkouGatePrims, streamBridgePrims, camp2900Prims, maijieGatePrims, baiyunSignPrims, fireRingPrims, baiyunStationPrims, feijiliangPrims, shelterRingPrims, wanxianMonolithPrims, dayehaiHutPrims, dayehaiBoardPrims, baxianStelePrims, prayerCairnPrims]) {
         for (const p of list) {
           geos.push(p.geometry)
           mats.push(p.material)
@@ -2743,6 +2817,7 @@ export function createAotaiThree(
     // ---------------------------------------------------------------------
     let lastMs = 0
     let elapsedSec = 0
+    let summitClearBlend = 0
 
     renderer.setAnimationLoop((nowMs) => {
       if (disposed) return
@@ -2761,18 +2836,30 @@ export function createAotaiThree(
       const state = options.getState()
       const pal = evaluateSkyPalette(state.hourOfDay, state.weather, state.fogDensity)
 
+      // Smooth summit golden clarity when lingering at 3771.2m peak in clear skies
+      const summitTarget = state.summitReached && state.weather === 'clear' ? 1 : 0
+      summitClearBlend += (summitTarget - summitClearBlend) * (1 - Math.exp(-1.8 * dtSec))
+      const warmTint = summitClearBlend * 0.04
+      const goldenBoost = clampNum(pal.goldenAmt + warmTint, 0, 1)
+
       // Update atmosphere & layered alpine fog (The Long Dark crisp silhouette separation)
       const fogDensityWorld =
-        lerpNum(0.0046, 0.025, clampNum(pal.stormAmt * 0.86 + state.fogDensity * 0.34, 0, 1)) +
-        (state.zoneId === 'stone_sea' ? 0.0014 : 0)
-      fog.color.setRGB(pal.fogColor[0], pal.fogColor[1], pal.fogColor[2], THREE.SRGBColorSpace)
+        (lerpNum(0.0046, 0.025, clampNum(pal.stormAmt * 0.86 + state.fogDensity * 0.34, 0, 1)) +
+          (state.zoneId === 'stone_sea' ? 0.0014 : 0)) *
+        lerpNum(1.0, 0.72, summitClearBlend)
+      fog.color.setRGB(
+        lerpNum(pal.fogColor[0], 0.96, warmTint),
+        lerpNum(pal.fogColor[1], 0.74, warmTint),
+        lerpNum(pal.fogColor[2], 0.50, warmTint),
+        THREE.SRGBColorSpace,
+      )
       fog.density = fogDensityWorld
       if (scene.background && 'copy' in scene.background) {
         (scene.background as InstanceType<ThreeNS['Color']>).copy(fog.color)
       }
 
       skyUniforms.uStormMix.value = pal.stormAmt
-      skyUniforms.uGolden.value = pal.goldenAmt
+      skyUniforms.uGolden.value = goldenBoost
       skyUniforms.uDayFactor.value = pal.dayFactor
       skyUniforms.uNightFactor.value = pal.nightFactor
       skyUniforms.uTime.value = elapsedSec
@@ -2781,7 +2868,7 @@ export function createAotaiThree(
 
       for (const cu of cloudUniformsList) {
         cu.uFogColor.value.copy(fog.color)
-        cu.uGolden.value = pal.goldenAmt
+        cu.uGolden.value = goldenBoost
         cu.uDayFactor.value = pal.dayFactor
         cu.uStormMix.value = pal.stormAmt
       }
@@ -2789,7 +2876,12 @@ export function createAotaiThree(
         cloudRingGroup.rotation.y += dtSec * lerpNum(0.0025, 0.014, pal.stormAmt)
       }
 
-      sunLight.color.setRGB(pal.sunColor[0], pal.sunColor[1], pal.sunColor[2], THREE.SRGBColorSpace)
+      sunLight.color.setRGB(
+        lerpNum(pal.sunColor[0], 1.0, warmTint),
+        lerpNum(pal.sunColor[1], 0.82, warmTint),
+        lerpNum(pal.sunColor[2], 0.56, warmTint),
+        THREE.SRGBColorSpace,
+      )
       sunLight.intensity = pal.sunPower * 1.22
       sunLight.position.set(pal.sunDir.x * 160, pal.sunDir.y * 160, pal.sunDir.z * 160 - 200)
       hemiLight.intensity = pal.ambPower * 1.18
@@ -2797,13 +2889,13 @@ export function createAotaiThree(
       // Sync midground ridge ring & 4-slice 360° snow-peak horizon ring
       rangeNear.uniforms.uSunColor.value.copy(sunLight.color)
       rangeNear.uniforms.uFogColor.value.copy(fog.color)
-      rangeNear.uniforms.uGolden.value = pal.goldenAmt
+      rangeNear.uniforms.uGolden.value = goldenBoost
       rangeNear.uniforms.uDayFactor.value = pal.dayFactor
       rangeNear.uniforms.uStormMix.value = pal.stormAmt
       for (const pu of peakUniformsList) {
         pu.uSunColor.value.copy(sunLight.color)
         pu.uFogColor.value.copy(fog.color)
-        pu.uGolden.value = pal.goldenAmt
+        pu.uGolden.value = goldenBoost
         pu.uDayFactor.value = pal.dayFactor
         pu.uStormMix.value = pal.stormAmt
       }
@@ -2829,7 +2921,7 @@ export function createAotaiThree(
       terrainUniforms.uFogColor.value.copy(fog.color)
       terrainUniforms.uFogDensity.value = fogDensityWorld
       terrainUniforms.uSnowCover.value = clampNum(state.snowCover, 0, 1)
-      terrainUniforms.uGolden.value = pal.goldenAmt
+      terrainUniforms.uGolden.value = goldenBoost
 
       // Cloud sea sunlit rim tinting
       const cLitR = lerpNum(0.28, 0.94, pal.dayFactor)

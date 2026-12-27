@@ -13,6 +13,7 @@ export interface AotaiZoneDef {
     | 'maijie_ridge'
     | 'shuowozi_camp'
     | 'stone_sea'
+    | 'wanxian_array'
     | 'baxian_summit'
   index: number
   chapterIndex: 1 | 2 | 3 | 4 | 5 | 6
@@ -31,7 +32,13 @@ export interface AotaiZoneDef {
 }
 
 export interface AotaiCampDef {
-  id: 'camp_2900' | 'bonsai_camp' | 'yaowang_camp' | 'shuowozi_camp' | 'stone_sea_camp'
+  id:
+    | 'camp_2900'
+    | 'bonsai_camp'
+    | 'yaowang_camp'
+    | 'shuowozi_camp'
+    | 'stone_sea_camp'
+    | 'dayehai_camp'
   name: string
   shortName: string
   pos: Vec3
@@ -249,8 +256,14 @@ const MIST_START_X = sampleRidgeCenterX(MIST_START_Z)
 const MIST_END_X = MIST_START_X - 24
 const MIST_END_Z = -334 + CH1_OFFSET_Z // -484
 
+export const WANXIAN_PASS_Z = -376 + CH1_OFFSET_Z // -526
+export const DAYEHAI_FORK_Z = -380 + CH1_OFFSET_Z // -530
+export const DAYEHAI_FORK_X = sampleRidgeCenterX(DAYEHAI_FORK_Z)
+export const DAYEHAI_OVERLOOK_X = 21.11
+export const DAYEHAI_OVERLOOK_Z = -538
+
 const SIDE_BRANCHES: {
-  id: 'baiyun_exit' | 'mist_deadend'
+  id: 'baiyun_exit' | 'mist_deadend' | 'dayehai_overlook'
   seg: BranchSeg
 }[] = [
   {
@@ -275,6 +288,18 @@ const SIDE_BRANCHES: {
       halfWidth: 3.1,
       elevA: 3507,
       elevB: 3542,
+    },
+  },
+  {
+    id: 'dayehai_overlook',
+    seg: {
+      ax: DAYEHAI_FORK_X,
+      az: DAYEHAI_FORK_Z,
+      bx: DAYEHAI_OVERLOOK_X,
+      bz: DAYEHAI_OVERLOOK_Z,
+      halfWidth: 3.8,
+      elevA: 3678,
+      elevB: 3625,
     },
   },
 ]
@@ -323,6 +348,7 @@ const FLAT_PADS: { x: number; z: number; innerR: number; outerR: number }[] = [
   { x: sampleRidgeCenterX(-252 + CH1_OFFSET_Z), z: -252 + CH1_OFFSET_Z, innerR: 6.5, outerR: 13.5 },
   { x: BAIYUN_END_X, z: BAIYUN_END_Z, innerR: 3.5, outerR: 8 },
   { x: sampleRidgeCenterX(-338 + CH1_OFFSET_Z) + 4.5, z: -338 + CH1_OFFSET_Z, innerR: 4.8, outerR: 10 },
+  { x: DAYEHAI_OVERLOOK_X, z: DAYEHAI_OVERLOOK_Z, innerR: 4.0, outerR: 7.5 },
   { x: sampleRidgeCenterX(-396 + CH1_OFFSET_Z), z: -396 + CH1_OFFSET_Z, innerR: 4.8, outerR: 11 },
 ]
 
@@ -427,13 +453,19 @@ export function sampleTerrainHeight(x: number, z: number): number {
     }
   }
 
-  // Keep flat pad centers silky-level at exact spine altitude
+  // Keep flat pad centers silky-level at exact spine altitude (overlook pad beats lake rim wall)
   if (padFlat > 0.001) {
     const nearestPadSpineY = elevationToHeightY(sampleSpine(cz).elevM)
     const dBaiyun = Math.hypot(x - BAIYUN_END_X, cz - BAIYUN_END_Z)
+    const dDayehaiOverlook = Math.hypot(x - DAYEHAI_OVERLOOK_X, cz - DAYEHAI_OVERLOOK_Z)
     const targetPadY =
-      dBaiyun < 10 ? elevationToHeightY(3042) : nearestPadSpineY
-    h = lerp(h, targetPadY, padFlat * 0.85)
+      dDayehaiOverlook < 7.5
+        ? elevationToHeightY(3625)
+        : dBaiyun < 10
+          ? elevationToHeightY(3042)
+          : nearestPadSpineY
+    const weight = dDayehaiOverlook < 7.5 ? padFlat : padFlat * 0.85
+    h = lerp(h, targetPadY, weight)
   }
 
   return Number.isFinite(h) ? h : spineY
@@ -622,24 +654,45 @@ export const AOTAI_ZONES: AotaiZoneDef[] = [
     ],
   },
   {
-    id: 'baxian_summit',
+    id: 'wanxian_array',
     index: 8,
-    chapterIndex: 6,
-    name: '万仙阵·拔仙台',
-    shortName: '拔仙台',
+    chapterIndex: 5,
+    name: '万仙阵与大爷海',
+    shortName: '万仙阵',
     zStart: -355 + CH1_OFFSET_Z,
-    zEnd: AOTAI_MAP_BOUNDS.minZ,
+    zEnd: -382 + CH1_OFFSET_Z,
     minElevationM: 3540,
-    maxElevationM: 3771.2,
-    crosswindFactor: 0.88,
-    shelterFactor: 0.18,
-    screeFactor: 0.9,
+    maxElevationM: 3689,
+    crosswindFactor: 0.84,
+    shelterFactor: 0.20,
+    screeFactor: 0.85,
     treeFactor: 0.0,
-    snowBase: 0.58,
+    snowBase: 0.52,
     ambientLogs: [
-      '穿过高耸的万仙阵风口，海拔已站上 3600m 以上稀薄空气层。',
-      '古庙残垣在寒风中巍然矗立，距秦岭主峰拔仙台仅一步之遥！',
-      '俯瞰东侧冰斗洼地，深蓝色的大爷海静卧雪岩环抱之中。',
+      '踏入 3540m–3689m 万仙阵冰川石塔风口，植被彻底归零，呼吸开始加深。',
+      '海拔逼近 3600m 稀薄空气层，切回 1x 匀步是最聪明的体能分配。',
+      '右侧支岔通往大爷海观景石屋，可近距离俯瞰 3590m 蓝宝石冰斗湖。',
+    ],
+  },
+  {
+    id: 'baxian_summit',
+    index: 9,
+    chapterIndex: 6,
+    name: '拔仙台顶峰',
+    shortName: '拔仙台',
+    zStart: -382 + CH1_OFFSET_Z,
+    zEnd: AOTAI_MAP_BOUNDS.minZ,
+    minElevationM: 3689,
+    maxElevationM: 3771.2,
+    crosswindFactor: 0.90,
+    shelterFactor: 0.16,
+    screeFactor: 0.90,
+    treeFactor: 0.0,
+    snowBase: 0.62,
+    ambientLogs: [
+      '终章陡雪脊就在脚下，古庙残垣在破晓金光中巍然矗立！',
+      '稳住最后几步顶峰横风，即将站上秦岭最高点 3771.2m。',
+      '登顶后可自由环视 360° 云海雪峰，俯瞰东侧冰斗湖大爷海。',
     ],
   },
 ]
@@ -685,6 +738,10 @@ export const FEIJILIANG_POS: Vec3 = makePos(sampleRidgeCenterX(-305 + CH1_OFFSET
 export const MIST_FORK_POS: Vec3 = makePos(MIST_START_X, MIST_START_Z)
 export const DEAD_END_MIST_POS: Vec3 = makePos(MIST_END_X, MIST_END_Z)
 export const STONE_SEA_CAMP_POS: Vec3 = makePos(sampleRidgeCenterX(-338 + CH1_OFFSET_Z) + 4.5, -338 + CH1_OFFSET_Z)
+export const WANXIAN_PASS_POS: Vec3 = makePos(sampleRidgeCenterX(WANXIAN_PASS_Z), WANXIAN_PASS_Z)
+export const DAYEHAI_FORK_POS: Vec3 = makePos(DAYEHAI_FORK_X, DAYEHAI_FORK_Z)
+export const DAYEHAI_OVERLOOK_POS: Vec3 = makePos(DAYEHAI_OVERLOOK_X, DAYEHAI_OVERLOOK_Z)
+export const BAXIAN_STELE_POS: Vec3 = makePos(5.82, -544.5)
 export const BAXIAN_TEMPLE_POS: Vec3 = makePos(sampleRidgeCenterX(-396 + CH1_OFFSET_Z), -396 + CH1_OFFSET_Z)
 
 export const AOTAI_CAMPS: AotaiCampDef[] = [
@@ -742,6 +799,17 @@ export const AOTAI_CAMPS: AotaiCampDef[] = [
     hasWater: false,
     elevationM: sampleElevationM(STONE_SEA_CAMP_POS.x, STONE_SEA_CAMP_POS.z),
     desc: '花岗岩巨石垒成的半避风石圈，冲顶拔仙台前最后补能宿营点。',
+  },
+  {
+    id: 'dayehai_camp',
+    name: '大爷海观景石屋营地',
+    shortName: '大爷海营地',
+    pos: DAYEHAI_OVERLOOK_POS,
+    radiusM: 7.5,
+    shelterFactor: 0.78,
+    hasWater: true,
+    elevationM: 3625,
+    desc: '干砌花岗岩避风石屋旁的冰斗湖观景平台，可便携滤水直饮并备战拔仙台冲顶。',
   },
 ]
 
@@ -1021,7 +1089,13 @@ export function resolveTrekCollision(_prev: Vec3, next: Vec3): TrekCollisionResu
                   ? 'feijiliang_memorial'
                   : Math.hypot(bestX - STONE_SEA_CAMP_POS.x, bestZ - STONE_SEA_CAMP_POS.z) <= 7.2
                     ? 'stone_sea_ring'
-                    : null
+                    : Math.hypot(bestX - WANXIAN_PASS_POS.x, bestZ - WANXIAN_PASS_POS.z) <= 6.5
+                      ? 'wanxian_monolith'
+                      : Math.hypot(bestX - DAYEHAI_OVERLOOK_POS.x, bestZ - DAYEHAI_OVERLOOK_POS.z) <= 6.5
+                        ? 'dayehai_overlook_board'
+                        : Math.hypot(bestX - BAXIAN_STELE_POS.x, bestZ - BAXIAN_STELE_POS.z) <= 6.2
+                          ? 'baxian_summit_stele'
+                          : null
 
   const nearBaiyunExit =
     Math.hypot(bestX - BAIYUN_EXIT_POS.x, bestZ - BAIYUN_EXIT_POS.z) <= 6.2
