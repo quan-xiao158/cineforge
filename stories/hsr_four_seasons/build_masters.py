@@ -8,8 +8,8 @@
 
 from __future__ import annotations
 
+import argparse
 import math
-import os
 import random
 import subprocess
 from pathlib import Path
@@ -32,7 +32,10 @@ CLIPS = [
     {"name": "winter", "file": RENDERS / "clip_04_winter.mp4", "ss": 0.0, "dur": 8.0, "fx_on": 1.35, "fx_off": 8.00},
 ]
 XFADE_DURS = [0.35, 0.45, 0.45]  # Spring->Summer, Summer->Autumn, Autumn->Winter
+WINTER_FIRST_XFADE_DURS = [0.40, 0.35, 0.45, 0.40]  # Winter->Spring->Summer->Autumn->Winter(preroll)
 SPEED_BOOST = 1.55
+
+_XX, _YY = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
 
 
 def build_cr400_glass_mask(inset_px: int = 8) -> np.ndarray:
@@ -263,6 +266,173 @@ def apply_winter_golden_alpenglow(frame_rgb: np.ndarray, mask: np.ndarray, stren
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
+def apply_tunnel_portal_entry(
+    frame_rgb: np.ndarray,
+    tunnel_bg_rgb: np.ndarray,
+    mask: np.ndarray,
+    p: float,
+) -> np.ndarray:
+    """Sweep a real dark-tunnel portal LEFT->RIGHT across the CR400 window with ambient cabin darkening."""
+    p = max(0.0, min(1.0, p))
+    s = p * p * (3.0 - 2.0 * p)
+
+    # Perspective-tilted portal lip matching Spring/Autumn tunnel entry geometry (x ~ 744 -> 1920)
+    x_base = 640.0 + s * 1440.0
+    x_front = x_base - (_YY / H - 0.5) * 260.0
+    w_win = np.clip((x_front - _XX) / 150.0, 0.0, 1.0)
+    rim = np.exp(-((_XX - x_front + 35.0) / 85.0) ** 2)
+
+    u = max(0.0, min(1.0, (p - 0.15) / (0.95 - 0.15)))
+    w_cab = u * u * (3.0 - 2.0 * u)
+
+    alpha_total = (mask * w_win + (1.0 - mask) * w_cab)[..., None]
+    out = frame_rgb.astype(np.float32) * (1.0 - alpha_total) + tunnel_bg_rgb.astype(np.float32) * alpha_total
+    out *= (1.0 - 0.35 * rim * mask)[..., None]
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
+def load_loopable_tunnel_bg_frames(mp4_path: Path, ss: float = 0.20, n_src: int = 14, overlap: int = 4) -> list[np.ndarray]:
+    """Load pure dark-tunnel frames (pre-exit, zero bright sliver) and crossfade ends for seamless forward looping."""
+    frame_bytes = W * H * 3
+    raw = subprocess.check_output([
+        "ffmpeg", "-v", "error",
+        "-ss", f"{ss:.3f}",
+        "-i", str(mp4_path),
+        "-frames:v", str(n_src),
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+    ])
+    src = [
+        np.frombuffer(raw[i * frame_bytes : (i + 1) * frame_bytes], dtype=np.uint8).reshape((H, W, 3)).astype(np.float32)
+        for i in range(n_src)
+    ]
+    period = n_src - overlap
+    looped: list[np.ndarray] = []
+    for i in range(period):
+        if i < overlap:
+            alpha = (i + 1) / (overlap + 1)
+            blended = src[period + i] * (1.0 - alpha) + src[i] * alpha
+            looped.append(np.clip(blended, 0, 255).astype(np.uint8))
+        else:
+            looped.append(src[i].astype(np.uint8))
+    return looped
+
+
+def process_winter_with_tunnel_entry(mask: np.ndarray, out_mp4: Path, apply_glass_fx: bool) -> float:
+    """Trim Winter to dark-tunnel hook start, apply golden grade (+ optional snow), and synthesize L->R tunnel entry."""
+    winter_mp4 = RENDERS / "clip_04_winter.mp4"
+    spring_mp4 = RENDERS / "clip_01_spring.mp4"
+    ss = 0.600
+    n_frames = round(7.350 * FPS)  # 176 frames = 7.333s
+    exact_dur = n_frames / FPS
+    t_entry_start = 6.30
+    t_entry_end = 6.82
+
+    tunnel_bg = load_loopable_tunnel_bg_frames(winter_mp4, ss=0.20, n_src=14, overlap=4)
+    tracks = build_particle_tracks("winter", seed=44) if apply_glass_fx else []
+
+    # Splice real HSR tunnel-entry audio from Spring onto Winter's open-air audio (exact duration match)
+    audio_tmp = WORK / f"{out_mp4.stem}_audio.m4a"
+    spring_tail_dur = exact_dur - 6.55 + 0.30
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-v", "error",
+            "-ss", f"{ss:.3f}", "-t", "6.550", "-i", str(winter_mp4),
+            "-ss", "6.350", "-t", f"{spring_tail_dur:.3f}", "-i", str(spring_mp4),
+            "-filter_complex",
+            "[0:a]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS[a0];"
+            "[1:a]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS[a1];"
+            "[a0][a1]acrossfade=d=0.300:c1=tri:c2=tri[aout]",
+            "-map", "[aout]",
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+            str(audio_tmp),
+        ],
+        check=True,
+    )
+
+    dec = subprocess.Popen(
+        [
+            "ffmpeg", "-v", "error",
+            "-ss", f"{ss:.3f}",
+            "-i", str(winter_mp4),
+            "-frames:v", str(n_frames),
+            "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+        ],
+        stdout=subprocess.PIPE,
+    )
+    enc = subprocess.Popen(
+        [
+            "ffmpeg", "-y", "-v", "error",
+            "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+            "-i", str(audio_tmp),
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-c:v", "libx264", "-crf", "16", "-preset", "medium", "-pix_fmt", "yuv420p",
+            "-c:a", "copy", "-shortest",
+            str(out_mp4),
+        ],
+        stdin=subprocess.PIPE,
+    )
+
+    frame_bytes = W * H * 3
+    idx = 0
+    assert dec.stdout is not None and enc.stdin is not None
+    while idx < n_frames:
+        raw = dec.stdout.read(frame_bytes)
+        if len(raw) < frame_bytes:
+            break
+        t = idx / FPS
+        frame = np.frombuffer(raw, dtype=np.uint8).reshape((H, W, 3)).copy()
+
+        g_grade = gate_alpha(t, 0.75, 6.30, fade_in=0.35, fade_out=0.30)
+        if g_grade > 0.0:
+            frame = apply_winter_golden_alpenglow(frame, mask, strength=g_grade * 0.92)
+
+        if apply_glass_fx:
+            g_fx = gate_alpha(t, 0.75, 6.25, fade_in=0.35, fade_out=0.25)
+            if g_fx > 0.0:
+                layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+                for tr in tracks:
+                    dt = (t + ss) - tr["t0"]
+                    if 0.0 <= dt <= tr["dur"]:
+                        px = int(tr["x0"] + tr["vx"] * dt)
+                        py = int(tr["y0"] + tr["vy"] * dt)
+                        sp = tr["sprite"]
+                        sw, sh = sp.size
+                        edge = min(dt / 0.05, (tr["dur"] - dt) / 0.05, 1.0)
+                        a_scale = g_fx * tr["alpha"] * edge
+                        if px + sw < 400 or px > W + 100 or py + sh < 0 or py > H + 100:
+                            continue
+                        sp_arr = np.asarray(sp, dtype=np.float32).copy()
+                        sp_arr[..., 3] *= a_scale
+                        layer.alpha_composite(
+                            Image.fromarray(np.clip(sp_arr, 0, 255).astype(np.uint8), "RGBA"),
+                            dest=(px, py),
+                        )
+                l_arr = np.asarray(layer, dtype=np.float32)
+                alpha = (l_arr[..., 3] / 255.0) * mask
+                if np.any(alpha > 0.002):
+                    a3 = alpha[..., None]
+                    frame = np.clip(frame.astype(np.float32) * (1.0 - a3) + l_arr[..., :3] * a3, 0, 255).astype(np.uint8)
+
+        if t >= t_entry_start:
+            entry_idx = round((t - t_entry_start) * FPS)
+            bg = tunnel_bg[entry_idx % len(tunnel_bg)]
+            p = min(1.0, (t - t_entry_start) / (t_entry_end - t_entry_start))
+            frame = apply_tunnel_portal_entry(frame, bg, mask, p)
+
+        enc.stdin.write(frame.tobytes())
+        idx += 1
+
+    enc.stdin.close()
+    dec.stdout.close()
+    dec.wait()
+    enc.wait()
+    if dec.returncode != 0 or enc.returncode != 0:
+        raise RuntimeError(f"FFmpeg error on winter_entry ({out_mp4.name}): dec={dec.returncode} enc={enc.returncode}")
+    audio_tmp.unlink(missing_ok=True)
+    print(f"Processed winter_entry ({idx} frames, glass_fx={apply_glass_fx}) -> {out_mp4.name}")
+    return idx / FPS
+
+
 def process_clip_glassfx(clip_cfg: dict, mask: np.ndarray, out_mp4: Path) -> None:
     """Decode clip frames, composite window-masked exterior glass particles (+ Winter golden grade), re-encode."""
     kind = clip_cfg["name"]
@@ -402,11 +572,70 @@ def stitch_clips(clip_paths: list[Path], trims: list[tuple[float, float]] | None
     print(f"Stitched -> {out_mp4.name} (expected ~{final_dur:.2f}s)")
 
 
-def main() -> None:
-    WORK.mkdir(parents=True, exist_ok=True)
-    DELIVERABLES.mkdir(parents=True, exist_ok=True)
+def stitch_winter_first_loop(
+    segments: list[tuple[Path, float, float]],
+    out_mp4: Path,
+    speed: float = 1.0,
+) -> None:
+    """Stitch Winter->Spring->Summer->Autumn->Winter(preroll) into a seamless infinite loop (-14 LUFS)."""
+    inputs: list[str] = []
+    fc_parts: list[str] = []
+    durs: list[float] = []
 
-    # 1) Master A: Clean native-speed seamless stitch (~29.8s)
+    for i, (path, ss, dur) in enumerate(segments):
+        inputs += ["-ss", f"{ss:.3f}", "-t", f"{dur:.3f}", "-i", str(path)]
+        durs.append(dur)
+        fc_parts.append(f"[{i}:v]fps={FPS},format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
+        fc_parts.append(f"[{i}:a]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS[a{i}]")
+
+    cur_v, cur_a = "v0", "a0"
+    cum = durs[0]
+    for i in range(1, len(segments)):
+        xd = WINTER_FIRST_XFADE_DURS[i - 1]
+        offset = cum - xd
+        nv, na = f"vx{i}", f"ax{i}"
+        fc_parts.append(f"[{cur_v}][v{i}]xfade=transition=fade:duration={xd:.3f}:offset={offset:.3f}[{nv}]")
+        fc_parts.append(f"[{cur_a}][a{i}]acrossfade=d={xd:.3f}:c1=tri:c2=tri[{na}]")
+        cur_v, cur_a = nv, na
+        cum = offset + durs[i]
+
+    final_dur = cum / speed
+    micro_out = max(0.0, final_dur - 0.015)
+    if abs(speed - 1.0) > 1e-3:
+        fc_parts.append(f"[{cur_v}]setpts=PTS/{speed:.4f},fps={FPS}[vout]")
+        fc_parts.append(
+            f"[{cur_a}]atempo={speed:.4f},loudnorm=I=-14:TP=-1.5:LRA=11,"
+            f"afade=t=in:st=0:d=0.015,afade=t=out:st={micro_out:.3f}:d=0.015[aout]"
+        )
+    else:
+        fc_parts.append(f"[{cur_v}]null[vout]")
+        fc_parts.append(
+            f"[{cur_a}]loudnorm=I=-14:TP=-1.5:LRA=11,"
+            f"afade=t=in:st=0:d=0.015,afade=t=out:st={micro_out:.3f}:d=0.015[aout]"
+        )
+
+    cmd = [
+        "ffmpeg", "-y", "-v", "error",
+        *inputs,
+        "-filter_complex", ";".join(fc_parts),
+        "-map", "[vout]", "-map", "[aout]",
+        "-c:v", "libx264", "-crf", "17", "-preset", "medium", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+        "-movflags", "+faststart",
+        str(out_mp4),
+    ]
+    subprocess.run(cmd, check=True)
+    print(f"Stitched loop -> {out_mp4.name} (expected ~{final_dur:.2f}s)")
+
+
+def ensure_fx_clip(clip_cfg: dict, mask: np.ndarray) -> Path:
+    out_p = WORK / f"fx_{clip_cfg['name']}.mp4"
+    if not out_p.exists():
+        process_clip_glassfx(clip_cfg, mask, out_p)
+    return out_p
+
+
+def build_spring_first(mask: np.ndarray) -> None:
     native_out = DELIVERABLES / "hsr_four_seasons_1080p_native.mp4"
     stitch_clips(
         [c["file"] for c in CLIPS],
@@ -415,16 +644,68 @@ def main() -> None:
         speed=1.0,
     )
 
-    # 2) Master B: Window-masked exterior glass particles + Winter golden alpenglow + 1.55x high-speed boost (~19.2s)
-    mask = build_cr400_glass_mask(inset_px=8)
-    fx_paths: list[Path] = []
-    for c in CLIPS:
-        out_p = WORK / f"fx_{c['name']}.mp4"
-        process_clip_glassfx(c, mask, out_p)
-        fx_paths.append(out_p)
-
+    fx_paths = [ensure_fx_clip(c, mask) for c in CLIPS]
     fast_out = DELIVERABLES / "hsr_four_seasons_1080p_300kmh_glassfx.mp4"
     stitch_clips(fx_paths, None, fast_out, speed=SPEED_BOOST)
+
+
+def build_winter_first(mask: np.ndarray) -> None:
+    spring_cfg, summer_cfg, autumn_cfg = CLIPS[0], CLIPS[1], CLIPS[2]
+    winter_mp4 = RENDERS / "clip_04_winter.mp4"
+    winter_preroll = (winter_mp4, 0.200, 0.400)
+
+    # 1) Native-speed Winter-first infinite loop (~29.2s)
+    winter_native = WORK / "winter_entry_native.mp4"
+    w_dur_native = process_winter_with_tunnel_entry(mask, winter_native, apply_glass_fx=False)
+    stitch_winter_first_loop(
+        [
+            (winter_native, 0.0, w_dur_native),
+            (spring_cfg["file"], spring_cfg["ss"], spring_cfg["dur"]),
+            (summer_cfg["file"], summer_cfg["ss"], summer_cfg["dur"]),
+            (autumn_cfg["file"], autumn_cfg["ss"], autumn_cfg["dur"]),
+            winter_preroll,
+        ],
+        DELIVERABLES / "hsr_four_seasons_winter_first_loop_1080p_native.mp4",
+        speed=1.0,
+    )
+
+    # 2) 1.55x 300km/h + exterior glass particles Winter-first infinite loop (~18.8s)
+    winter_fx = WORK / "winter_entry_fx.mp4"
+    w_dur_fx = process_winter_with_tunnel_entry(mask, winter_fx, apply_glass_fx=True)
+    fx_spring = ensure_fx_clip(spring_cfg, mask)
+    fx_summer = ensure_fx_clip(summer_cfg, mask)
+    fx_autumn = ensure_fx_clip(autumn_cfg, mask)
+    stitch_winter_first_loop(
+        [
+            (winter_fx, 0.0, w_dur_fx),
+            (fx_spring, 0.0, spring_cfg["dur"]),
+            (fx_summer, 0.0, summer_cfg["dur"]),
+            (fx_autumn, 0.0, autumn_cfg["dur"]),
+            winter_preroll,
+        ],
+        DELIVERABLES / "hsr_four_seasons_winter_first_loop_1080p_300kmh_glassfx.mp4",
+        speed=SPEED_BOOST,
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Build HSR Four Seasons 1080p masters.")
+    parser.add_argument(
+        "--order",
+        choices=("winter-first", "spring-first", "all"),
+        default="winter-first",
+        help="Season ordering to build (default: winter-first).",
+    )
+    args = parser.parse_args()
+
+    WORK.mkdir(parents=True, exist_ok=True)
+    DELIVERABLES.mkdir(parents=True, exist_ok=True)
+    mask = build_cr400_glass_mask(inset_px=8)
+
+    if args.order in ("spring-first", "all"):
+        build_spring_first(mask)
+    if args.order in ("winter-first", "all"):
+        build_winter_first(mask)
 
 
 if __name__ == "__main__":
