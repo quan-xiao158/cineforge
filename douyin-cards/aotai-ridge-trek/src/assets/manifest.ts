@@ -32,7 +32,7 @@ export const AOTAI_ASSETS = {
   eqFilter: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/d0321875c2d8.png',
   glbRocks: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/7064697b6615.glb',
   glbFoliage: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/082954b4faa6.glb',
-  glbLandmarks: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/fbc0c12f4117.glb',
+  glbLandmarks: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/a5fa544ba65e.glb',
   sceneCh1Tangkou: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/8623c3ec99cf.jpg',
   texMudForestDiff: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/7a1b6d1418c2.jpg',
   texMudForestNorm: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/b972bb3aa687.jpg',
@@ -54,6 +54,10 @@ export const AOTAI_ASSETS = {
   peakRing1: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/f21246be797e.png',
   peakRing2: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/9961dbe87579.png',
   peakRing3: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/1f8d4a490ffd.png',
+  cloudRing0: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/35660b499eda.png',
+  cloudRing1: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/db7e2d2eab99.png',
+  cloudRing2: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/b681a80f72aa.png',
+  cloudRing3: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/901cdf771d1c.png',
 } as const
 
 export type AotaiAssetKey = keyof typeof AOTAI_ASSETS

@@ -313,6 +313,8 @@ export interface TrekEventChoice {
   triggerCampModal?: boolean
   triggerRetreat?: boolean
   advanceHours?: number
+  setPaceMode?: 1 | 2 | 3
+  triggerWeatherForecast?: boolean
   animKind?: 'poles' | 'gps' | 'foil' | 'stove' | 'tent' | 'thermos' | 'headlamp' | 'ration' | 'filter'
 }
 
@@ -374,6 +376,104 @@ export const CH1_INTERACTABLE_EVENTS: Record<string, TrekEvent> = {
       },
     ],
   },
+}
+
+export const CH2_INTERACTABLE_EVENTS: Record<string, TrekEvent> = {
+  nav_tower_plaque: {
+    id: 'interact_nav_tower_plaque',
+    title: '3476m 鳌山导航架',
+    triggerTag: '第二章地标 · 可交互',
+    scenePhoto: AOTAI_ASSETS.panoCh2Nav,
+    sceneCaption: '鳌山导航架 · 3476m 主脊风口',
+    description:
+      '锈蚀的钢桁架测绘塔矗立在无遮蔽的 3476m 梁顶风口，是鳌太线上极具辨识度的坐标锚点。从这里向北便是连绵起伏的西跑马梁与药王庙。',
+    choices: [
+      {
+        id: 'nav_log_weather',
+        label: '测绘当前风速并预报冷锋窗口',
+        detail: '提前探测下一轮天气突变，并振奋恢复少量体力',
+        badge: '科考推荐',
+        effectChips: ['冷锋预警', '体力 +4%'],
+        outcomeLog: '已记录 3476m 导航架气象数据，雷达已锁定下一轮云雾变化！',
+        triggerWeatherForecast: true,
+        staminaDelta: 4,
+        animKind: 'gps',
+      },
+      {
+        id: 'nav_check_layers',
+        label: '原地拉紧硬壳风帽排湿整备',
+        detail: '整理防风层减少湿气滞留，迎战高空横风',
+        badge: '防风整备',
+        effectChips: ['湿度 -4%', '能见 +6%'],
+        outcomeLog: '风帽与拉链全部密封就绪，内层潮气略微散去。',
+        moistureDelta: -4,
+        visibilityDelta: 6,
+      },
+    ],
+  },
+  yaowang_wall_shrine: {
+    id: 'interact_yaowang_wall_shrine',
+    title: '药王庙青灰石墙遗址',
+    triggerTag: '第二章营地 · 可交互',
+    scenePhoto: AOTAI_ASSETS.panoCh3Camp2800,
+    sceneCaption: '药王庙背风石墙 · 3361m',
+    description:
+      '古老的青灰片岩残墙恰好挡住西北横风，墙后碎石台是翻越麦秸岭“刀劈梁”之前最宝贵的避风休整营地。',
+    choices: [
+      {
+        id: 'yaowang_open_camp',
+        label: '借残墙背风扎帐排湿休整',
+        detail: '打开营地面板，搭帐烤干湿衣并补足热量',
+        badge: '稳健推荐',
+        effectChips: ['打开营地', '避风 85%'],
+        outcomeLog: '你在药王庙残墙背风面选定平地，准备扎帐排湿。',
+        triggerCampModal: true,
+      },
+      {
+        id: 'yaowang_keep_going',
+        label: '核对坐标继续扑向麦秸岭',
+        detail: '趁天气尚稳迅速通过前方刃脊',
+        badge: '推进节奏',
+        effectChips: ['体力 +4%'],
+        outcomeLog: '已核对药王庙坐标，前方麦秸岭刀劈梁请留意阵风预警！',
+        staminaDelta: 4,
+      },
+    ],
+  },
+  maijie_warning_post: {
+    id: 'interact_maijie_warning_post',
+    title: '麦秸岭“刀劈梁”风口警示',
+    triggerTag: '第二章险段 · 可交互',
+    scenePhoto: AOTAI_ASSETS.panoCh2Nav,
+    sceneCaption: '麦秸岭刃脊南口 · 3465m',
+    description:
+      '前方山脊骤然收窄至仅约 2.25m 宽的“刀劈梁”，两侧深壑毫无遮蔽。强横切阵风会按周期突发侧推，建议切回 1x 稳步并持碳纤双杖建立三角支点。',
+    choices: [
+      {
+        id: 'maijie_slow_down',
+        label: '切回 1x 稳步并压低重心',
+        detail: '立刻降速降低横风侧推，并小幅恢复稳定度',
+        badge: '安全推荐',
+        effectChips: ['切回 1x', '抗推增强'],
+        outcomeLog: '已切换 1x 稳步姿态，留意红布条风标与阵风预警箭头！',
+        setPaceMode: 1,
+        animKind: 'poles',
+      },
+      {
+        id: 'maijie_proceed_alert',
+        label: '确认风向周期直接踏入刃脊',
+        detail: '保持警惕并留意每次阵风前摇提示',
+        badge: '继续演练',
+        effectChips: ['保持当前配速'],
+        outcomeLog: '踏上刀劈梁刃脊！阵风来袭时请向迎风侧微调抵消。',
+      },
+    ],
+  },
+}
+
+export const INTERACTABLE_EVENTS: Record<string, TrekEvent> = {
+  ...CH1_INTERACTABLE_EVENTS,
+  ...CH2_INTERACTABLE_EVENTS,
 }
 
 export const TREK_EVENTS: TrekEvent[] = [
@@ -505,6 +605,135 @@ export const TREK_EVENTS: TrekEvent[] = [
         outcomeLog: '已点亮 D1 盆景园里程碑！迎着秦岭云海向海拔 3476m 鳌山导航架进发。',
         unlockAlbumId: 'album_ch1_tangkou',
         chapterMilestone: 1,
+        staminaDelta: 6,
+      },
+    ],
+  },
+  {
+    id: 'ch2_timberline_wind',
+    title: '离林线迎风 · 湿衣导热检验',
+    triggerTag: '第二章 · 3350m 高空风口',
+    priority: 93,
+    zoneIds: ['nav_tower'],
+    minZ: -228,
+    maxZ: -195,
+    scenePhoto: AOTAI_ASSETS.panoCh2Nav,
+    sceneCaption: '盆景园出林线 · 高空迎风面',
+    description:
+      '告别最后一片太白红杉掩护，主脊横风毫无保留地扑向胸背！如果第一章火烧坡积攒了内层汗湿，此时导热失温速度会明显放大。',
+    choices: [
+      {
+        id: 'ch2_wind_down',
+        label: '加穿 800蓬羽绒服阻隔风寒',
+        detail: '开启保暖层，强风环境下散热骤降 -48%',
+        requiresGear: 'down',
+        badge: '装备联动',
+        effectChips: ['开启羽绒层', '体温 +0.3℃'],
+        outcomeLog: '羽绒层及时隔绝高空冷风，体温曲线立刻趋于平稳！',
+        wearDown: true,
+        coreTempDelta: 0.3,
+      },
+      {
+        id: 'ch2_wind_dry_pace',
+        label: '切 1x 稳步散热排湿',
+        detail: '避免出汗叠加吹风，循序适应 3400m 高海拔',
+        badge: '科考推荐',
+        effectChips: ['切回 1x', '湿度 -8%', '体力 -4%'],
+        outcomeLog: '放缓节奏后风干透气，内层湿度下降至安全区间。',
+        setPaceMode: 1,
+        moistureDelta: -8,
+        staminaDelta: -4,
+      },
+      {
+        id: 'ch2_wind_push',
+        label: '不调整衣物顶风快步赶往导航架',
+        detail: '迎风散热加快，体温与体能双损',
+        badge: '湿冷风险',
+        effectChips: ['体温 -0.5℃', '体力 -10%'],
+        outcomeLog: '湿冷气流透衣带走热量，务必尽快到达背风处整理着装。',
+        coreTempDelta: -0.5,
+        staminaDelta: -10,
+      },
+    ],
+  },
+  {
+    id: 'ch2_xipaoma_mist',
+    title: '西跑马梁 · 开阔草甸雾区辨向',
+    triggerTag: '第二章 · 3422m 梁顶',
+    priority: 87,
+    zoneIds: ['yaowang_ridge'],
+    minZ: -282,
+    maxZ: -252,
+    scenePhoto: AOTAI_ASSETS.panoCh2Nav,
+    sceneCaption: '西跑马梁开阔主脊 · 3422m',
+    description:
+      '宽阔的西跑马梁地势平缓却极少地标参照，低云贴地掠过时极易偏离主脊。沿途暗橙红布条风标杆与离线轨迹是最可靠的引导。',
+    choices: [
+      {
+        id: 'xipaoma_gps',
+        label: '离线轨迹仪核对红布条方位',
+        detail: '精准咬住主脊航向，零偏航损耗',
+        requiresGear: 'gps',
+        badge: '装备破局',
+        effectChips: ['能见 +14%', '体力 -3%'],
+        outcomeLog: 'GPS 航迹与前方红布条风标重合，你从容穿过西跑马梁。',
+        visibilityDelta: 14,
+        staminaDelta: -3,
+        animKind: 'gps',
+      },
+      {
+        id: 'xipaoma_radio',
+        label: '用对讲机核实冷锋抵近时间',
+        detail: '提前获悉下一轮风雪变化，从容规划营地',
+        requiresGear: 'radio',
+        badge: '对讲联动',
+        effectChips: ['冷锋预警', '能见 +10%'],
+        outcomeLog: '对讲频道传回气象播报，你提前掌握了药王庙前的天气窗口。',
+        triggerWeatherForecast: true,
+        visibilityDelta: 10,
+      },
+      {
+        id: 'xipaoma_blind',
+        label: '低头盲追模糊草径赶往药王庙',
+        detail: '绕行消耗额外体力与热量',
+        badge: '偏航风险',
+        effectChips: ['体力 -12%', '体温 -0.3℃'],
+        outcomeLog: '偏离了缓坡多绕出一段碎石坡才看到药王庙石墙。',
+        staminaDelta: -12,
+        coreTempDelta: -0.3,
+      },
+    ],
+  },
+  {
+    id: 'ch2_maijie_complete',
+    title: '跨越刀劈梁 · 第二章完成',
+    triggerTag: 'D2 里程碑 · 俯瞰水窝子',
+    priority: 95,
+    zoneIds: ['maijie_ridge', 'shuowozi_camp'],
+    maxZ: -376,
+    scenePhoto: AOTAI_ASSETS.panoCh3Camp2800,
+    sceneCaption: '麦秸岭北端 · 远眺水窝子营地',
+    description:
+      '你稳稳走过仅约 2.25m 宽的麦秸岭“刀劈梁”并扛住高空横切阵风！脚下是落叶松掩映的水窝子避风谷底，右侧支岔通往白云峡安全下撤口。',
+    choices: [
+      {
+        id: 'ch2_descend_camp',
+        label: '降入水窝子营地补水排湿',
+        detail: '打开营地面板提前规划宿营，衔接第三章',
+        badge: '稳健推荐',
+        effectChips: ['第二章达成', '打开营地'],
+        outcomeLog: '已点亮 D2 麦秸岭里程碑！准备降入水窝子避风谷底休整。',
+        chapterMilestone: 2,
+        triggerCampModal: true,
+      },
+      {
+        id: 'ch2_continue_ch3',
+        label: '保持节奏直下水窝子与白云峡口',
+        detail: '小幅回稳状态并继续第三章科考行程',
+        badge: '推进第三章',
+        effectChips: ['第二章达成', '体力 +6%'],
+        outcomeLog: '已点亮 D2 麦秸岭里程碑！前方水窝子将迎来“安全下撤 vs 冲顶”抉择。',
+        chapterMilestone: 2,
         staminaDelta: 6,
       },
     ],

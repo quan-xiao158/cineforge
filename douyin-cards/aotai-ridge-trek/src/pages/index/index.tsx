@@ -257,6 +257,8 @@ interface HudSnapshot {
   isCamping: boolean
   lastCampMsg: string
   nearCliffEdge: boolean
+  gustPhase: 'calm' | 'windup' | 'gust'
+  gustDir: -1 | 1
   inDeadEnd: boolean
   nearBaiyunExit: boolean
   nearCampId: string | null
@@ -318,6 +320,8 @@ function snapshotFromState(s: TrekState): HudSnapshot {
     isCamping: s.isCamping,
     lastCampMsg: s.lastCampMsg,
     nearCliffEdge: s.nearCliffEdge,
+    gustPhase: s.gustPhase,
+    gustDir: s.gustDir,
     inDeadEnd: s.inDeadEnd,
     nearBaiyunExit: s.nearBaiyunExit,
     nearCampId: s.nearCampId,
@@ -356,6 +360,7 @@ const REQUIRED_SHORT_NAMES: Record<GearId, string> = {
 
 export default function Index() {
   const [phase, setPhase] = useState<PagePhase>('prep')
+  const [chapterSelect, setChapterSelect] = useState<1 | 2>(1)
   const [activeCat, setActiveCat] = useState<GearCategory>('warmth')
   const [showNotice, setShowNotice] = useState(false)
   const [showMoistureTip, setShowMoistureTip] = useState(false)
@@ -547,14 +552,14 @@ export default function Index() {
       preselectId === 'gps' || preselectId === 'foil' || preselectId === 'stove' ? preselectId : null
     windowDimsRef.current = readWindowDims()
     clearInputs()
-    const session = createTrekSession(loadout, bonus)
+    const session = createTrekSession(loadout, bonus, chapterSelect)
     simRef.current = session
     setHud(snapshotFromState(session))
     setShowBag(false)
     setShowCamp(false)
     setMapExpanded(false)
     setPhase('trekking')
-  }, [clearInputs, loadout, metrics, preselectId])
+  }, [chapterSelect, clearInputs, loadout, metrics, preselectId])
 
   const handleOpenCamp = useCallback(() => {
     clearInputs()
@@ -712,11 +717,11 @@ export default function Index() {
     setMapExpanded(false)
     const bonus =
       preselectId === 'gps' || preselectId === 'foil' || preselectId === 'stove' ? preselectId : null
-    const preview = createTrekSession(loadout, bonus)
+    const preview = createTrekSession(loadout, bonus, chapterSelect)
     simRef.current = preview
     setHud(snapshotFromState(preview))
     setPhase('prep')
-  }, [clearInputs, loadout, preselectId])
+  }, [chapterSelect, clearInputs, loadout, preselectId])
 
   const handleUnifiedTouchStart = useCallback((e: TouchEventLike) => {
     const list = e.changedTouches ?? e.touches
@@ -972,7 +977,7 @@ export default function Index() {
                 <View className="flex flex-row items-center gap-1.5">
                   <View className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#f97316]" />
                   <Text className="block truncate text-xs text-slate-200/85">
-                    塘口村 1800m · 入山前
+                    {chapterSelect === 2 ? '盆景园 3250m · 导航架与麦秸岭' : '塘口村 1800m · 入山前'}
                   </Text>
                 </View>
                 <Text className="block truncate text-2xl font-bold leading-8 text-[#f4f7fa]">
@@ -985,6 +990,46 @@ export default function Index() {
               >
                 <Text className="block whitespace-nowrap text-xs font-semibold text-[#f5b942]">
                   {showNotice ? '收起声明 ▲' : '气象与禁穿声明 ▼'}
+                </Text>
+              </View>
+            </View>
+
+            {/* Chapter quick-jump selector (Chapter 1 / Chapter 2) */}
+            <View className="mb-2 flex flex-row gap-1.5">
+              <View
+                className={
+                  chapterSelect === 1
+                    ? 'flex-1 rounded-lg border border-[#f97316] bg-[#361d0c]/88 px-2 py-1.5'
+                    : 'flex-1 rounded-lg border border-slate-200/15 bg-[#0e151a]/78 px-2 py-1.5'
+                }
+                onClick={() => setChapterSelect(1)}
+              >
+                <Text
+                  className={
+                    chapterSelect === 1
+                      ? 'block text-center text-xs font-bold text-[#fb923c]'
+                      : 'block text-center text-xs text-slate-200/75'
+                  }
+                >
+                  第1章 · 塘口密林 1800m
+                </Text>
+              </View>
+              <View
+                className={
+                  chapterSelect === 2
+                    ? 'flex-1 rounded-lg border border-[#f97316] bg-[#361d0c]/88 px-2 py-1.5'
+                    : 'flex-1 rounded-lg border border-slate-200/15 bg-[#0e151a]/78 px-2 py-1.5'
+                }
+                onClick={() => setChapterSelect(2)}
+              >
+                <Text
+                  className={
+                    chapterSelect === 2
+                      ? 'block text-center text-xs font-bold text-[#fb923c]'
+                      : 'block text-center text-xs text-slate-200/75'
+                  }
+                >
+                  第2章 · 导航架与麦秸岭 3250m
                 </Text>
               </View>
             </View>
@@ -1534,6 +1579,28 @@ export default function Index() {
                   </View>
                 ) : null}
 
+                {hud.gustPhase !== 'calm' ? (
+                  <View
+                    className={
+                      hud.gustPhase === 'gust'
+                        ? 'aotai-pulse rounded-md border border-[#ef4444]/85 bg-[#3d1113]/90 px-2.5 py-1.5'
+                        : 'rounded-md border border-[#f5b942]/80 bg-[#3a250a]/88 px-2.5 py-1.5'
+                    }
+                  >
+                    <Text
+                      className={
+                        hud.gustPhase === 'gust'
+                          ? 'block text-xs font-bold leading-4 text-red-100'
+                          : 'block text-xs font-bold leading-4 text-amber-100'
+                      }
+                    >
+                      {hud.gustPhase === 'gust'
+                        ? `${hud.gustDir > 0 ? '→' : '←'} 9级横切强阵风！切 1x 持双杖稳住中轴`
+                        : `${hud.gustDir > 0 ? '→' : '←'} 阵风前摇呼啸来袭，注意压低重心`}
+                    </Text>
+                  </View>
+                ) : null}
+
                 {hud.nearCliffEdge ? (
                   <View className="aotai-pulse rounded-md border border-[#f5b942]/80 bg-[#3a250a]/88 px-2.5 py-1.5">
                     <Text className="block text-xs font-bold leading-4 text-amber-100">
@@ -1604,22 +1671,37 @@ export default function Index() {
             <View className="min-h-0 flex-1" />
 
             {/* Non-blocking Landmark Interact Floating Button */}
-            {hud.nearbyInteractableId === 'ban_sign_2560' && !hasModalOpen ? (
-              <View className="mb-2 flex flex-row justify-center">
-                <View
-                  className="rounded-lg border border-[#ef4444]/85 bg-[#2b1012]/92 px-3.5 py-2"
-                  style={{ pointerEvents: 'auto' }}
-                  onTouchStart={stopTouch}
-                  onTouchMove={stopTouch}
-                  onTouchEnd={stopTouch}
-                  onClick={handleInspectInteractable}
-                >
-                  <Text className="block whitespace-nowrap text-xs font-bold text-red-100">
-                    检视 · 2560m 禁穿牌
-                  </Text>
+            {(() => {
+              const labelMap: Record<string, string> = {
+                ban_sign_2560: '检视 · 2560m 禁穿牌',
+                nav_tower_plaque: '检视 · 3476m 鳌山导航架',
+                yaowang_wall_shrine: '检视 · 药王庙古石墙',
+                maijie_warning_post: '检视 · 刀劈梁风口警示',
+              }
+              const btnLabel = hud.nearbyInteractableId ? labelMap[hud.nearbyInteractableId] : ''
+              if (!btnLabel || hasModalOpen) return null
+              const isDanger = hud.nearbyInteractableId === 'ban_sign_2560' || hud.nearbyInteractableId === 'maijie_warning_post'
+              return (
+                <View className="mb-2 flex flex-row justify-center">
+                  <View
+                    className={
+                      isDanger
+                        ? 'rounded-lg border border-[#ef4444]/85 bg-[#2b1012]/92 px-3.5 py-2'
+                        : 'rounded-lg border border-[#f5b942]/85 bg-[#281e0e]/92 px-3.5 py-2'
+                    }
+                    style={{ pointerEvents: 'auto' }}
+                    onTouchStart={stopTouch}
+                    onTouchMove={stopTouch}
+                    onTouchEnd={stopTouch}
+                    onClick={handleInspectInteractable}
+                  >
+                    <Text className={isDanger ? 'block whitespace-nowrap text-xs font-bold text-red-100' : 'block whitespace-nowrap text-xs font-bold text-amber-100'}>
+                      {btnLabel}
+                    </Text>
+                  </View>
                 </View>
-              </View>
-            ) : null}
+              )
+            })()}
 
             {/* Bottom-Right Survival Action Cluster (Zero Emojis) */}
             <View className="flex flex-row items-end justify-end pb-1">

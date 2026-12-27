@@ -16,7 +16,7 @@ import {
   type Vec3,
 } from './aotai-map'
 import {
-  CH1_INTERACTABLE_EVENTS,
+  INTERACTABLE_EVENTS,
   GEAR_ITEMS,
   GEAR_MAP,
   RECOMMENDED_MAX_WEIGHT_KG,
@@ -148,6 +148,9 @@ export interface TrekState {
   snowCover: number
   fogDensity: number
   windBoostSec: number
+  gustPhase: 'calm' | 'windup' | 'gust'
+  gustDir: -1 | 1
+  gustCycleSec: number
   slipCooldownSec: number
   cameraShake: number
   frostOverlay: number
@@ -377,36 +380,49 @@ function computePredictedNightLowC(elevationM: number, weather: WeatherKind): nu
 export function createTrekSession(
   loadout: GearLoadout,
   starterBonus?: 'gps' | 'foil' | 'stove' | null,
+  startChapter: 1 | 2 = 1,
 ): TrekState {
   const metrics = calcLoadoutMetrics(loadout)
-  const startZone = sampleZoneAt(START_POS.x, START_POS.z)
-  const startElev = 1800
+  const isCh2 = startChapter === 2
+  const spawnZ = isCh2 ? -152 : START_POS.z
+  const spawnX = isCh2 ? sampleRidgeCenterX(spawnZ) : START_POS.x
+  const spawnPos: Vec3 = {
+    x: Number(spawnX.toFixed(2)),
+    y: Number(sampleTerrainHeight(spawnX, spawnZ).toFixed(3)),
+    z: spawnZ,
+  }
+  const startZone = sampleZoneAt(spawnPos.x, spawnPos.z)
+  const startElev = isCh2 ? 3250 : 1800
+  const startDay = isCh2 ? 2 : 1
+  const startHour = isCh2 ? 7.5 : 8.6
   const startWeather: WeatherKind = 'clear'
-  const startTemp = computeAmbientTempC(startElev, 8.6, startWeather)
+  const startTemp = computeAmbientTempC(startElev, startHour, startWeather)
   const startWind = computeWindSpeedMs(startZone, startWeather, 0)
   const bonusDef = starterBonus ? STARTER_BONUSES[starterBonus] : null
-  const startLog = bonusDef
-    ? `已激活「${bonusDef.name}」：自塘口村 1800m 入山，留意山涧涉水与火烧坡内层湿度。`
-    : '塘口村 1800m 湿泥密林起攀！切记控速排汗，过 2560m 禁穿牌与火烧坡前往盆景园。'
+  const startLog = isCh2
+    ? 'D2 07:30 离开盆景园林线！迎着清晨日照金山向 3476m 鳌山导航架进发。'
+    : bonusDef
+      ? `已激活「${bonusDef.name}」：自塘口村 1800m 入山，留意山涧涉水与火烧坡内层湿度。`
+      : '塘口村 1800m 湿泥密林起攀！切记控速排汗，过 2560m 禁穿牌与火烧坡前往盆景园。'
 
   return {
     phase: 'trekking',
     paused: false,
-    pos: { ...START_POS },
-    yaw: Number(Math.atan2(-(sampleRidgeCenterX(-10) - START_POS.x), 10).toFixed(4)),
-    pitch: 0.14,
+    pos: { ...spawnPos },
+    yaw: Number(Math.atan2(-(sampleRidgeCenterX(spawnZ - 12) - spawnPos.x), 12).toFixed(4)),
+    pitch: isCh2 ? 0.08 : 0.14,
     vel: { x: 0, y: 0, z: 0 },
     isMoving: false,
     paceMode: 1,
     elevationM: startElev,
     maxElevationM: startElev,
-    progressPct: 0,
-    maxProgressPct: 0,
+    progressPct: isCh2 ? Number(((-spawnZ) / Math.abs(BAXIAN_TEMPLE_POS.z) * 100).toFixed(1)) : 0,
+    maxProgressPct: isCh2 ? Number(((-spawnZ) / Math.abs(BAXIAN_TEMPLE_POS.z) * 100).toFixed(1)) : 0,
     totalDistanceM: 0,
     zoneId: startZone.id,
     zoneName: startZone.name,
     chapterIndex: startZone.chapterIndex,
-    slopeDeg: 11,
+    slopeDeg: isCh2 ? 6 : 11,
     nearCliffEdge: false,
     inDeadEnd: false,
     inStreamZone: false,
@@ -415,18 +431,18 @@ export function createTrekSession(
     nearCampId: null,
     nearSummit: false,
     collidedBoundary: false,
-    coreTempC: 37.0,
-    minCoreTempC: 37.0,
+    coreTempC: isCh2 ? 36.8 : 37.0,
+    minCoreTempC: isCh2 ? 36.8 : 37.0,
     tempRatePerSec: 0,
-    innerMoisturePct: 10,
-    maxInnerMoisturePct: 10,
+    innerMoisturePct: isCh2 ? 18 : 10,
+    maxInnerMoisturePct: isCh2 ? 18 : 10,
     moistureRatePerSec: 0,
-    stamina: 100,
-    hydration: 96,
+    stamina: isCh2 ? 92 : 100,
+    hydration: isCh2 ? 88 : 96,
     visibility: 96,
-    day: 1,
-    hourOfDay: 8.6,
-    daylightPeriod: getDaylightPeriod(8.6),
+    day: startDay,
+    hourOfDay: startHour,
+    daylightPeriod: getDaylightPeriod(startHour),
     weather: startWeather,
     weatherTimerSec: 26,
     upcomingWeather: null,
@@ -438,6 +454,9 @@ export function createTrekSession(
     snowCover: startZone.snowBase,
     fogDensity: 0.12,
     windBoostSec: 0,
+    gustPhase: 'calm',
+    gustDir: 1,
+    gustCycleSec: 0,
     slipCooldownSec: 0,
     cameraShake: 0,
     frostOverlay: 0,
@@ -458,13 +477,13 @@ export function createTrekSession(
     nightsCamped: 0,
     campsUsed: [],
     lastCampMsg: '',
-    exploredKeys: sampleExploredKeys(START_POS, EXPLORE_RADIUS_M),
-    trailPoints: [{ x: START_POS.x, z: START_POS.z, elevationM: startElev, day: 1 }],
+    exploredKeys: sampleExploredKeys(spawnPos, EXPLORE_RADIUS_M),
+    trailPoints: [{ x: spawnPos.x, z: spawnPos.z, elevationM: startElev, day: startDay }],
     activeEvent: null,
-    triggeredEventIds: [],
+    triggeredEventIds: isCh2 ? ['ch1_swollen_stream', 'ch1_huoshaopo_sweat', 'ch1_bonsai_overlook'] : [],
     inspectedInteractables: [],
     unlockedAlbumIds: [],
-    completedChapters: [],
+    completedChapters: isCh2 ? [1] : [],
     eventCooldownSec: 12,
     elapsedSec: 0,
     lastLogTickSec: 0,
@@ -878,7 +897,7 @@ export function triggerRetreat(state: TrekState, reason?: string): void {
 
 export function openInteractableEvent(state: TrekState, interactableId: string): boolean {
   if (state.phase !== 'trekking' || state.activeEvent) return false
-  const evt = CH1_INTERACTABLE_EVENTS[interactableId]
+  const evt = INTERACTABLE_EVENTS[interactableId]
   if (!evt) return false
   state.activeEvent = evt
   if (!state.inspectedInteractables.includes(interactableId)) {
@@ -944,6 +963,13 @@ export function applyEventChoice(state: TrekState, choice: TrekEventChoice): voi
   }
   if (choice.windBoostSec) {
     state.windBoostSec = Math.max(state.windBoostSec, choice.windBoostSec)
+  }
+  if (choice.setPaceMode) {
+    state.paceMode = choice.setPaceMode
+  }
+  if (choice.triggerWeatherForecast) {
+    const nextW: WeatherKind = state.weather === 'clear' ? 'fog' : state.weather === 'fog' ? 'blizzard' : 'clear'
+    state.upcomingWeather = { kind: nextW, etaSec: Math.max(8, Math.ceil(state.weatherTimerSec)), announced: true }
   }
   if (choice.animKind) {
     triggerEquipAnim(state, choice.animKind)
@@ -1158,7 +1184,25 @@ export function stepTrek3D(
     state.tentPos !== null &&
     Math.hypot(state.pos.x - state.tentPos.x, state.pos.z - state.tentPos.z) <= 5.5
 
-  // Crosswind push reduced 42% by trekking poles
+  // Periodic 9-level crosswind gust cycle on Maijie knife-edge ridge (maijie_ridge)
+  if (currentZone.id === 'maijie_ridge' && !shelteredByTent) {
+    state.gustCycleSec += dt
+    if (state.gustCycleSec >= 10.0) {
+      state.gustCycleSec -= 10.0
+      state.gustDir = state.gustDir === 1 ? -1 : 1
+    }
+    state.gustPhase =
+      state.gustCycleSec < 4.0
+        ? 'calm'
+        : state.gustCycleSec < 6.5
+          ? 'windup'
+          : 'gust'
+  } else {
+    state.gustPhase = 'calm'
+    state.gustCycleSec = 0
+  }
+
+  // Crosswind push reduced by trekking poles & steady 1x pace
   const windPushScale =
     shelteredByTent
       ? 0
@@ -1167,6 +1211,16 @@ export function stepTrek3D(
         (state.windBoostSec > 0 ? 1.5 : 1.0) *
         (hasPoles ? 0.58 : 1.0)
   targetVx += windPushScale * (Math.sin(state.elapsedSec * 0.9) * 0.35 + 0.65) * 0.62
+
+  if (state.gustPhase === 'gust') {
+    const gustMult =
+      (hasPoles ? 0.45 : 1.0) *
+      (state.paceMode === 1 ? 0.65 : state.paceMode === 3 && !hasPoles ? 1.28 : 1.0)
+    targetVx += state.gustDir * 1.45 * gustMult
+    state.cameraShake = Math.max(state.cameraShake, hasPoles ? 0.14 : state.paceMode === 3 ? 0.34 : 0.24)
+  } else if (state.gustPhase === 'windup') {
+    state.cameraShake = Math.max(state.cameraShake, 0.09)
+  }
 
   const blend = 1 - Math.exp(-(hasInput ? 8.2 : 6.2) * dt)
   state.vel.x += (targetVx - state.vel.x) * blend

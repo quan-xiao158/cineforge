@@ -18,6 +18,7 @@ import {
   DEAD_END_MIST_POS,
   ELEVATION_BASE_M,
   ELEVATION_SCALE,
+  MAIJIE_GATE_POS,
   NAV_TOWER_POS,
   SHUOWOZI_CAMP_POS,
   START_POS,
@@ -28,6 +29,7 @@ import {
   sampleRidgeCenterX,
   sampleTerrainHeight,
   sampleTerrainNormal,
+  sampleWalkableHalfWidth,
   sampleZoneAt,
   type Vec3,
 } from '@/game/aotai-map'
@@ -93,7 +95,7 @@ const SHADOW_W = 192
 const SHADOW_H = 512
 
 const SNOW_PARTICLE_COUNT = 760
-const MAX_CONTACT_SHADOWS = 960
+const MAX_CONTACT_SHADOWS = 1024
 const EYE_HEIGHT_M = 1.65
 
 function signedPow(x: number, p: number): number {
@@ -518,12 +520,13 @@ function evaluateSkyPalette(
   const dayFactor = smoothstep(-0.18, 0.28, sunArc)
   const nightFactor = 1 - dayFactor
 
-  const sunAzimuth = lerpNum(-1.05, 1.05, clampNum((h - 5.5) / 13.5, 0, 1))
-  const sunElev = Math.max(0.12, sunArc * 0.85 + 0.14)
+  // Side-backlit solar arc (~35-45 deg upper-left in morning matching snow-peak shading, zero forward glare)
+  const sunAzimuth = lerpNum(-1.05, 0.95, clampNum((h - 5.5) / 13.5, 0, 1))
+  const sunElev = Math.max(0.18, sunArc * 0.80 + 0.18)
   const sunDir: Vec3 = {
-    x: Math.cos(sunElev) * Math.sin(sunAzimuth),
+    x: Math.cos(sunElev) * (Math.sin(sunAzimuth) - 0.36),
     y: Math.sin(sunElev),
-    z: Math.cos(sunElev) * Math.cos(sunAzimuth) * -0.55 - 0.35,
+    z: Math.cos(sunElev) * Math.cos(sunAzimuth) * -0.42 - 0.15,
   }
   const sdLen = Math.hypot(sunDir.x, sunDir.y, sunDir.z)
   sunDir.x /= sdLen
@@ -633,8 +636,6 @@ export function createAotaiThree(
     // ---------------------------------------------------------------------
     // Fallback textures (immediate frame-1 rendering, zero black screen!)
     // ---------------------------------------------------------------------
-    const fallbackSkyClear = makeSolidTexture(THREE, 128, 158, 192)
-    const fallbackSkyStorm = makeSolidTexture(THREE, 92, 102, 114)
     const fallbackMud = makeSolidTexture(THREE, 86, 68, 48)
     const fallbackMeadow = makeSolidTexture(THREE, 126, 104, 62)
     const fallbackGranite = makeSolidTexture(THREE, 168, 164, 158)
@@ -642,8 +643,6 @@ export function createAotaiThree(
     const fallbackSnow = makeSolidTexture(THREE, 228, 236, 244)
     const fallbackNorm = makeSolidTexture(THREE, 128, 128, 255)
     texs.push(
-      fallbackSkyClear,
-      fallbackSkyStorm,
       fallbackMud,
       fallbackMeadow,
       fallbackGranite,
@@ -658,20 +657,17 @@ export function createAotaiThree(
     texs.push(shadowTex)
 
     // ---------------------------------------------------------------------
-    // 1. Dual-weather 360° Sky Dome + twinkling night starfield
+    // 1. Physical high-altitude cobalt sky gradient + crisp sun disc + night starfield
     // ---------------------------------------------------------------------
     const skyGeo = new THREE.SphereGeometry(620, 32, 18)
     const skyUniforms = {
-      uClearMap: { value: fallbackSkyClear as unknown },
-      uStormMap: { value: fallbackSkyStorm as unknown },
       uStormMix: { value: 0.0 },
       uGolden: { value: 0.0 },
       uDayFactor: { value: 1.0 },
       uNightFactor: { value: 0.0 },
       uTime: { value: 0.0 },
       uFogColor: { value: new THREE.Color(0x9cb4c8) },
-      uSunDir: { value: new THREE.Vector3(-0.6, 0.55, -0.58) },
-      uDrift: { value: 0.0 },
+      uSunDir: { value: new THREE.Vector3(-0.75, 0.48, -0.35) },
     }
     const skyMat = new THREE.ShaderMaterial({
       uniforms: skyUniforms,
@@ -680,16 +676,12 @@ export function createAotaiThree(
       fog: false,
       vertexShader: `
         varying vec3 vWorldDir;
-        varying vec2 vUv;
         void main() {
-          vUv = uv;
           vWorldDir = normalize(position);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: `
-        uniform sampler2D uClearMap;
-        uniform sampler2D uStormMap;
         uniform float uStormMix;
         uniform float uGolden;
         uniform float uDayFactor;
@@ -697,9 +689,7 @@ export function createAotaiThree(
         uniform float uTime;
         uniform vec3 uFogColor;
         uniform vec3 uSunDir;
-        uniform float uDrift;
         varying vec3 vWorldDir;
-        varying vec2 vUv;
 
         float hashStar(vec2 p) {
           return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -707,22 +697,29 @@ export function createAotaiThree(
 
         void main() {
           vec3 d = normalize(vWorldDir);
-          vec2 pUv = vec2(fract(vUv.x + uDrift), vUv.y);
-          vec3 clearCol = texture2D(uClearMap, pUv).rgb;
-          vec3 stormCol = texture2D(uStormMap, vec2(fract(vUv.x + uDrift * 2.2), vUv.y)).rgb;
-          vec3 col = mix(clearCol, stormCol, uStormMix);
+          float elev = clamp(d.y, 0.0, 1.0);
+          vec3 zenithClear = vec3(0.055, 0.19, 0.48);
+          vec3 midClear = vec3(0.22, 0.44, 0.74);
+          vec3 horizClear = mix(uFogColor, vec3(0.56, 0.72, 0.88), 0.35);
+          vec3 col = mix(horizClear, midClear, smoothstep(0.0, 0.32, elev));
+          col = mix(col, zenithClear, smoothstep(0.20, 0.85, elev));
 
-          // Day / dusk / night grading (linear working space)
-          vec3 nightTint = vec3(0.012, 0.022, 0.055);
-          col = mix(col * vec3(0.08, 0.12, 0.24), col, uDayFactor);
-          col = mix(col, nightTint + col * 0.08, uNightFactor * 0.72);
+          // Storm overcast cold slate-blue sky
+          vec3 stormSky = mix(uFogColor * 0.92, vec3(0.18, 0.24, 0.32), smoothstep(0.05, 0.75, elev));
+          col = mix(col, stormSky, uStormMix * 0.92);
 
-          // Sun disc & golden-hour scattering ("日照金山")
-          float sunDot = max(dot(d, normalize(uSunDir)), 0.0001);
-          float horizonBand = exp(-abs(d.y) * 5.2);
-          col += vec3(1.0, 0.32, 0.06) * pow(sunDot, 5.0) * uGolden * (1.0 - uStormMix * 0.75) * 0.92;
-          col += vec3(0.92, 0.26, 0.08) * horizonBand * uGolden * (1.0 - uStormMix * 0.7) * 0.38;
-          col += vec3(1.0, 0.88, 0.65) * smoothstep(0.9965, 0.9994, sunDot) * uDayFactor * (1.0 - uStormMix * 0.85) * 2.6;
+          // Night deep alpine indigo
+          vec3 nightSky = mix(vec3(0.020, 0.036, 0.072), vec3(0.008, 0.016, 0.044), smoothstep(0.0, 0.75, elev));
+          col = mix(nightSky, col, uDayFactor);
+
+          // Compact crisp side-backlit sun disc & subtle golden-hour glow (zero giant white washout!)
+          vec3 sDir = normalize(uSunDir);
+          float sunDot = max(dot(d, sDir), 0.0001);
+          float horizonBand = exp(-abs(d.y) * 6.5);
+          col += vec3(1.0, 0.44, 0.16) * pow(sunDot, 12.0) * uGolden * (1.0 - uStormMix * 0.80) * 0.52;
+          col += vec3(0.95, 0.34, 0.12) * horizonBand * uGolden * (1.0 - uStormMix * 0.75) * (0.20 + 0.35 * max(dot(d.xz, sDir.xz), 0.0));
+          col += vec3(1.0, 0.92, 0.76) * pow(sunDot, 28.0) * uDayFactor * (1.0 - uStormMix * 0.85) * 0.42;
+          col += vec3(1.0, 0.96, 0.88) * smoothstep(0.9985, 0.9997, sunDot) * uDayFactor * (1.0 - uStormMix * 0.90) * 2.2;
 
           // Subtle twinkling alpine stars when night & clear sky
           if (uNightFactor > 0.12 && uStormMix < 0.75 && d.y > 0.04) {
@@ -735,11 +732,11 @@ export function createAotaiThree(
             }
           }
 
-          // Crisp horizon melt only in storm/whiteout so clear alpine blue sky & distant snow peaks shine!
-          float clearTop = mix(0.055, 0.34, uStormMix);
-          float hFog = smoothstep(clearTop, -0.07, d.y);
-          col = mix(col, uFogColor, hFog * mix(0.46, 0.94, uStormMix));
-          vec3 x = max(col * 1.10, vec3(0.0001));
+          // Smooth horizon melt only near 0 deg and in storm/whiteout
+          float clearTop = mix(0.045, 0.34, uStormMix);
+          float hFog = smoothstep(clearTop, -0.06, d.y);
+          col = mix(col, uFogColor, hFog * mix(0.42, 0.94, uStormMix));
+          vec3 x = max(col * 1.04, vec3(0.0001));
           vec3 mapped = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0001, 1.0);
           gl_FragColor = vec4(pow(mapped, vec3(1.0 / 2.2)), 1.0);
         }
@@ -747,7 +744,7 @@ export function createAotaiThree(
     })
     const skyDome = new THREE.Mesh(skyGeo, skyMat)
     skyDome.frustumCulled = false
-    skyDome.renderOrder = -2
+    skyDome.renderOrder = -3
     scene.add(skyDome)
     geos.push(skyGeo)
     mats.push(skyMat)
@@ -813,6 +810,78 @@ export function createAotaiThree(
 
     const fallbackPeakTex = makeTransparentTexture(THREE)
     texs.push(fallbackPeakTex)
+
+    // 4-slice 360° high-altitude real photographic cloud ring (drifts slowly behind snow peaks)
+    const cloudRingGroup = new THREE.Group()
+    scene.add(cloudRingGroup)
+    const cloudUniformsList: Array<{
+      uCloudMap: { value: unknown }
+      uFogColor: { value: InstanceType<ThreeNS['Color']> }
+      uGolden: { value: number }
+      uDayFactor: { value: number }
+      uStormMix: { value: number }
+    }> = []
+    for (let i = 0; i < 4; i++) {
+      const angStart = (i * Math.PI) / 2
+      const angEnd = ((i + 1) * Math.PI) / 2
+      const cArcGeo = buildPeakArcGeometry(THREE, 520, 48, 340, angStart, angEnd, 32)
+      const cUniforms = {
+        uCloudMap: { value: fallbackPeakTex as unknown },
+        uFogColor: { value: new THREE.Color(0x9cb4c8) },
+        uGolden: { value: 0.0 },
+        uDayFactor: { value: 1.0 },
+        uStormMix: { value: 0.0 },
+      }
+      const cArcMat = new THREE.ShaderMaterial({
+        uniforms: cUniforms,
+        side: THREE.FrontSide,
+        transparent: true,
+        depthWrite: false,
+        depthTest: true,
+        fog: false,
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D uCloudMap;
+          uniform vec3 uFogColor;
+          uniform float uGolden;
+          uniform float uDayFactor;
+          uniform float uStormMix;
+          varying vec2 vUv;
+          void main() {
+            vec4 tex = texture2D(uCloudMap, vUv);
+            if (tex.a < 0.02) discard;
+            vec3 col = tex.rgb;
+            // Golden hour sunlit fiery-amber undersides ("火烧云")
+            float underSide = 1.0 - smoothstep(0.18, 0.72, vUv.y);
+            vec3 goldenCloud = col * vec3(1.18, 0.64, 0.34) + vec3(0.24, 0.08, 0.02) * underSide;
+            col = mix(col, goldenCloud, uGolden * (0.45 + 0.45 * underSide));
+            // Storm dark slate thickening
+            vec3 stormCloud = mix(vec3(0.22, 0.28, 0.36), uFogColor * 0.85, 0.45);
+            col = mix(col, stormCloud, uStormMix * 0.82);
+            // Night moonlight silhouette
+            col *= mix(vec3(0.10, 0.14, 0.24), vec3(1.0), uDayFactor);
+            float alpha = tex.a * mix(0.92, 0.98, uStormMix) * mix(0.45, 1.0, uDayFactor);
+            vec3 x = max(col * 1.02, vec3(0.0001));
+            vec3 mapped = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0001, 1.0);
+            gl_FragColor = vec4(pow(mapped, vec3(1.0 / 2.2)), clamp(alpha, 0.0, 1.0));
+          }
+        `,
+      })
+      const cArcMesh = new THREE.Mesh(cArcGeo, cArcMat)
+      cArcMesh.frustumCulled = false
+      cArcMesh.renderOrder = -2
+      cloudRingGroup.add(cArcMesh)
+      geos.push(cArcGeo)
+      mats.push(cArcMat)
+      cloudUniformsList.push(cUniforms)
+    }
+
     const peakRingGroup = new THREE.Group()
     scene.add(peakRingGroup)
     const peakUniformsList: Array<{
@@ -1698,8 +1767,20 @@ export function createAotaiThree(
       contactShadowInst.instanceMatrix.needsUpdate = true
     }
 
-    loadTex(AOTAI_ASSETS.skyClear, true, false, (t) => { skyUniforms.uClearMap.value = t })
-    loadTex(AOTAI_ASSETS.skyStorm, true, false, (t) => { skyUniforms.uStormMap.value = t })
+    const cloudRingUrls = [
+      AOTAI_ASSETS.cloudRing0,
+      AOTAI_ASSETS.cloudRing1,
+      AOTAI_ASSETS.cloudRing2,
+      AOTAI_ASSETS.cloudRing3,
+    ]
+    cloudRingUrls.forEach((url, idx) => {
+      loadTex(url, true, false, (t) => {
+        t.wrapS = THREE.ClampToEdgeWrapping
+        t.wrapT = THREE.ClampToEdgeWrapping
+        t.needsUpdate = true
+        cloudUniformsList[idx].uCloudMap.value = t
+      })
+    })
     loadTex(AOTAI_ASSETS.texMudForestDiff, true, true, (t) => { terrainUniforms.uMudDiff.value = t })
     loadTex(AOTAI_ASSETS.texMudForestNorm, false, true, (t) => { terrainUniforms.uDetailNorm.value = t })
     loadTex(AOTAI_ASSETS.texMeadowDiff, true, true, (t) => { terrainUniforms.uMeadowDiff.value = t })
@@ -1972,8 +2053,10 @@ export function createAotaiThree(
       const tangkouGatePrims = collectNamedPrimitives(root, 'Landmark_TangkouGate')
       const streamBridgePrims = collectNamedPrimitives(root, 'Prop_StreamBridge_Log')
       const camp2900Prims = collectNamedPrimitives(root, 'Landmark_Camp2900_Sign')
+      const windFlagPrims = collectNamedPrimitives(root, 'Prop_WindFlag_Post')
+      const maijieGatePrims = collectNamedPrimitives(root, 'Landmark_Maijie_CairnGate')
 
-      for (const list of [navPrims, yaowangPrims, baxianPrims, tentPrims, banSignPrims, tangkouGatePrims, streamBridgePrims, camp2900Prims]) {
+      for (const list of [navPrims, yaowangPrims, baxianPrims, tentPrims, banSignPrims, tangkouGatePrims, streamBridgePrims, camp2900Prims, windFlagPrims, maijieGatePrims]) {
         for (const p of list) {
           applyTexturesToMaterial(p.material as unknown as MatSlot)
         }
@@ -2054,8 +2137,43 @@ export function createAotaiThree(
           mats.push(p.material)
         }
       }
+      if (maijieGatePrims.length) {
+        const g = cloneLandmarkGroup(THREE, maijieGatePrims)
+        const gz = MAIJIE_GATE_POS.z
+        const gx = MAIJIE_GATE_POS.x
+        const gyaw = Math.atan2(-(sampleRidgeCenterX(gz - 4) - sampleRidgeCenterX(gz + 4)), 8)
+        g.position.set(gx, sampleTerrainHeight(gx, gz) - 0.12, gz)
+        g.rotation.y = gyaw
+        scene.add(g)
+        const cosG = Math.cos(gyaw)
+        const sinG = Math.sin(gyaw)
+        addContactShadow(gx - cosG * 3.2, gz + sinG * 3.2, 2.2, 2.2, gyaw)
+        addContactShadow(gx + cosG * 3.2, gz - sinG * 3.2, 2.2, 2.2, gyaw)
+      }
+      if (windFlagPrims.length) {
+        const flagZs = [-180, -204, -226, -252, -274, -304, -326, -346, -366, -384]
+        const flagPlacements: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; ry: number }> = []
+        flagZs.forEach((fz, idx) => {
+          const cx = sampleRidgeCenterX(fz)
+          const side = idx % 2 === 0 ? -1 : 1
+          const hw = sampleWalkableHalfWidth(fz)
+          const fx = cx + side * Math.max(1.5, hw * 0.65)
+          if (isNearExcludedArea(fx, fz)) return
+          flagPlacements.push({
+            x: fx,
+            y: sampleTerrainHeight(fx, fz) - 0.08,
+            z: fz,
+            sx: 1.0,
+            sy: 1.0,
+            sz: 1.0,
+            ry: side > 0 ? -0.4 : 0.4,
+          })
+          addContactShadow(fx, fz, 1.05, 1.05)
+        })
+        scatterInstanced(windFlagPrims, flagPlacements)
+      }
       flushContactShadows()
-      for (const list of [navPrims, yaowangPrims, baxianPrims, banSignPrims, tangkouGatePrims, streamBridgePrims, camp2900Prims]) {
+      for (const list of [navPrims, yaowangPrims, baxianPrims, banSignPrims, tangkouGatePrims, streamBridgePrims, camp2900Prims, maijieGatePrims]) {
         for (const p of list) {
           geos.push(p.geometry)
           mats.push(p.material)
@@ -2101,7 +2219,16 @@ export function createAotaiThree(
       skyUniforms.uTime.value = elapsedSec
       skyUniforms.uFogColor.value.copy(fog.color)
       skyUniforms.uSunDir.value.set(pal.sunDir.x, pal.sunDir.y, pal.sunDir.z)
-      skyUniforms.uDrift.value = elapsedSec * lerpNum(0.0018, 0.011, pal.stormAmt)
+
+      for (const cu of cloudUniformsList) {
+        cu.uFogColor.value.copy(fog.color)
+        cu.uGolden.value = pal.goldenAmt
+        cu.uDayFactor.value = pal.dayFactor
+        cu.uStormMix.value = pal.stormAmt
+      }
+      if (!paused) {
+        cloudRingGroup.rotation.y += dtSec * lerpNum(0.0025, 0.014, pal.stormAmt)
+      }
 
       sunLight.color.setRGB(pal.sunColor[0], pal.sunColor[1], pal.sunColor[2], THREE.SRGBColorSpace)
       sunLight.intensity = pal.sunPower * 1.22
@@ -2312,8 +2439,9 @@ export function createAotaiThree(
         }
       }
 
-      // Keep sky dome & distant Qinling mountain skyline locked horizontally to viewer
+      // Keep sky dome, clouds & distant Qinling mountain skyline locked horizontally to viewer
       skyDome.position.set(camera.position.x, camera.position.y - 4.5, camera.position.z)
+      cloudRingGroup.position.set(camera.position.x, camera.position.y * 0.20, camera.position.z)
       rangeNear.mesh.position.set(camera.position.x, camera.position.y - 8, camera.position.z)
       peakRingGroup.position.set(camera.position.x, camera.position.y * 0.25 - 12, camera.position.z)
       terrainUniforms.uCamPos.value.copy(camera.position)

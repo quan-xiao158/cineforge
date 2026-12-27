@@ -674,6 +674,7 @@ export const BONSAI_CAMP_POS: Vec3 = makePos(sampleRidgeCenterX(-150), -150)
 // Chapters 2–6 positions shifted by CH1_OFFSET_Z
 export const NAV_TOWER_POS: Vec3 = makePos(sampleRidgeCenterX(-88 + CH1_OFFSET_Z), -88 + CH1_OFFSET_Z)
 export const YAOWANG_POS: Vec3 = makePos(sampleRidgeCenterX(-144 + CH1_OFFSET_Z), -144 + CH1_OFFSET_Z)
+export const MAIJIE_GATE_POS: Vec3 = makePos(sampleRidgeCenterX(-170 + CH1_OFFSET_Z), -170 + CH1_OFFSET_Z)
 export const MAIJIE_PEAK_POS: Vec3 = makePos(sampleRidgeCenterX(-200 + CH1_OFFSET_Z), -200 + CH1_OFFSET_Z)
 export const SHUOWOZI_CAMP_POS: Vec3 = makePos(sampleRidgeCenterX(-252 + CH1_OFFSET_Z), -252 + CH1_OFFSET_Z)
 export const BAIYUN_EXIT_POS: Vec3 = makePos(BAIYUN_END_X, BAIYUN_END_Z)
@@ -1001,7 +1002,13 @@ export function resolveTrekCollision(_prev: Vec3, next: Vec3): TrekCollisionResu
   const nearbyInteractableId =
     Math.hypot(bestX - BAN_SIGN_POS.x, bestZ - BAN_SIGN_POS.z) <= 5.8
       ? 'ban_sign_2560'
-      : null
+      : Math.hypot(bestX - NAV_TOWER_POS.x, bestZ - NAV_TOWER_POS.z) <= 7.8
+        ? 'nav_tower_plaque'
+        : Math.hypot(bestX - YAOWANG_POS.x, bestZ - YAOWANG_POS.z) <= 8.2
+          ? 'yaowang_wall_shrine'
+          : Math.hypot(bestX - MAIJIE_GATE_POS.x, bestZ - MAIJIE_GATE_POS.z) <= 7.0
+            ? 'maijie_warning_post'
+            : null
 
   const nearBaiyunExit =
     Math.hypot(bestX - BAIYUN_EXIT_POS.x, bestZ - BAIYUN_EXIT_POS.z) <= 6.2
