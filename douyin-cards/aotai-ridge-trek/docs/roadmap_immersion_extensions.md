@@ -3,7 +3,7 @@
 > **文档目的**：完整沉淀 2026-12-27 真机试玩反馈定位的 **3 大沉浸感核心短板**（雨雪发假、人物无语言、道具联动弱），并串联既有视觉待办与第 3–6 章全线扩展路线，作为后续迭代施工的唯一规划蓝图。
 > **当前状态**：仅落盘规划书，**尚未修改任何业务源码、音频或 3D 资产**。
 > **关联工程**：[aotai-ridge-trek](file:///Users/quanxingxiao/workspace/cineforge/douyin-cards/aotai-ridge-trek/)（项目 ID：`card_7723635446420622120_ext`）
-> **协同文档**：[visual_upgrade_backlog.md](file:///Users/quanxingxiao/workspace/cineforge/douyin-cards/aotai-ridge-trek/docs/visual_upgrade_backlog.md) · [plan_b_chapter_3.md](file:///Users/quanxingxiao/workspace/cineforge/douyin-cards/aotai-ridge-trek/docs/plan_b_chapter_3.md) · [plan_b_chapter_4.md](file:///Users/quanxingxiao/workspace/cineforge/douyin-cards/aotai-ridge-trek/docs/plan_b_chapter_4.md)
+> **协同文档**：[visual_upgrade_backlog.md](file:///Users/quanxingxiao/workspace/cineforge/douyin-cards/aotai-ridge-trek/docs/visual_upgrade_backlog.md) · [plan_b_chapter_3.md](file:///Users/quanxingxiao/workspace/cineforge/douyin-cards/aotai-ridge-trek/docs/plan_b_chapter_3.md) · [plan_b_chapter_4.md](file:///Users/quanxingxiao/workspace/cineforge/douyin-cards/aotai-ridge-trek/docs/plan_b_chapter_4.md) · [plan_b_chapter_5.md](file:///Users/quanxingxiao/workspace/cineforge/douyin-cards/aotai-ridge-trek/docs/plan_b_chapter_5.md) · [plan_b_chapter_6.md](file:///Users/quanxingxiao/workspace/cineforge/douyin-cards/aotai-ridge-trek/docs/plan_b_chapter_6.md)
 
 ---
 
@@ -152,7 +152,8 @@ export interface VoiceLine {
 | **D2** | 盆景园 → 鳌山导航架 → 西跑马梁/药王庙 → 麦秸岭“刀劈梁” `3500m` | ✅ 已上线（含新蓝天/云层） | [plan_b_chapter_2.md](file:///Users/quanxingxiao/workspace/cineforge/douyin-cards/aotai-ridge-trek/docs/plan_b_chapter_2.md) |
 | **D3** | 水窝子营地 `3100m` & 白云峡安全下撤口 `3042m`（冷湖降温/活水/下撤仪式） | 📝 蓝图已定稿 | [plan_b_chapter_3.md](file:///Users/quanxingxiao/workspace/cineforge/douyin-cards/aotai-ridge-trek/docs/plan_b_chapter_3.md) |
 | **D4** | 飞机梁 `3481m` → 九重石海 `3540m`（冰壳松石/C型石圈营地/死胡同） | 📝 蓝图已定稿 | [plan_b_chapter_4.md](file:///Users/quanxingxiao/workspace/cineforge/douyin-cards/aotai-ridge-trek/docs/plan_b_chapter_4.md) |
-| **D5–D6** | **待规划**：万仙阵雪坡 → 大爷海冰斗湖 `3590m` → 拔仙台古庙顶峰 `3771.2m`（极寒终夜、高反耗能、冰斗湖日照金山科考与全线 S 级收官） | ⏳ 待编写蓝图 | 计划 `plan_b_chapter_5_6.md` |
+| **D5** | 万仙阵极寒雪坡 `3540m → 3689m` & 大爷海冰斗湖观景石屋 `3625m`（低氧耗能/水文科考） | 📝 蓝图已定稿 | [plan_b_chapter_5.md](file:///Users/quanxingxiao/workspace/cineforge/douyin-cards/aotai-ridge-trek/docs/plan_b_chapter_5.md) |
+| **D6** | 拔仙台古庙顶峰 `3771.2m`（终极冲顶/自由环视封顶/流派徽章/全六章科考相册） | 📝 蓝图已定稿 | [plan_b_chapter_6.md](file:///Users/quanxingxiao/workspace/cineforge/douyin-cards/aotai-ridge-trek/docs/plan_b_chapter_6.md) |
 
 ### 5.3 重玩留存与体验打磨（P2）
 - **「秦岭科考影像相册」图鉴页**：汇集全 6 章已解锁的 11+ 张 `16:9` 实景档案明信片与通关日期/最高海拔/最低体温记录（本地持久化）；
@@ -172,7 +173,7 @@ export interface VoiceLine {
    - 依次落地 **第三章（水窝子 & 白云峡）** 与 **第四章（飞机梁 & 九重石海）**，并将 P0 字幕与道具演出无缝复用进新章节地标与活水/石圈营地中。
 3. **Iteration C（听觉与全线收官）**：
    - 接入 P1-1 轻量拟真 SFX 短音效包；
-   - 编写并落地第五、六章（大爷海冰斗湖与拔仙台顶峰）；
+   - 落地第五、六章（蓝图已定稿：万仙阵低氧雪脊、大爷海冰斗湖与拔仙台自由环视封顶）；
    - 验证 Alpha WebP 后推进雪山 `2×` 清晰度收官打磨。
 
 ### 6.2 验收硬指标（每期必须全部达标）
