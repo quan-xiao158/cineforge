@@ -333,6 +333,59 @@ function makeContactShadowTexture(THREE: ThreeNS) {
   return tex
 }
 
+/** Build one inward-facing curved cylinder arc for a 360° transparent distant snow-peak ring. */
+function buildPeakArcGeometry(
+  THREE: ThreeNS,
+  radius: number,
+  yBottom: number,
+  yTop: number,
+  angStart: number,
+  angEnd: number,
+  segs = 32,
+): MeshGeo {
+  const pos: number[] = []
+  const uv: number[] = []
+  const idx: number[] = []
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs
+    const ang = lerpNum(angStart, angEnd, u)
+    const x = Math.cos(ang) * radius
+    const z = Math.sin(ang) * radius
+    pos.push(x, yBottom, z)
+    uv.push(u, 0)
+    pos.push(x, yTop, z)
+    uv.push(u, 1)
+  }
+  // Winding (a, c, b), (b, c, d) faces inward toward the origin (viewer)
+  for (let i = 0; i < segs; i++) {
+    const a = i * 2
+    const b = a + 1
+    const c = a + 2
+    const d = a + 3
+    idx.push(a, c, b, b, c, d)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  g.computeBoundingSphere()
+  return g
+}
+
+/** 1x1 fully transparent fallback DataTexture so peak arcs stay invisible until PNG slices arrive. */
+function makeTransparentTexture(THREE: ThreeNS) {
+  const data = new Uint8Array([0, 0, 0, 0])
+  const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat)
+  tex.wrapS = THREE.ClampToEdgeWrapping
+  tex.wrapT = THREE.ClampToEdgeWrapping
+  tex.magFilter = THREE.LinearFilter
+  tex.minFilter = THREE.LinearFilter
+  tex.generateMipmaps = false
+  tex.colorSpace = THREE.NoColorSpace
+  tex.needsUpdate = true
+  return tex
+}
+
 /** Build a dramatic 360-degree jagged distant Qinling mountain skyline ring (1 Draw Call, zero extra textures). */
 function buildDistantRangeGeometry(THREE: ThreeNS, radius: number, baseY: number, amp: number, seed: number): MeshGeo {
   const segs = 128
@@ -694,12 +747,13 @@ export function createAotaiThree(
     })
     const skyDome = new THREE.Mesh(skyGeo, skyMat)
     skyDome.frustumCulled = false
+    skyDome.renderOrder = -2
     scene.add(skyDome)
     geos.push(skyGeo)
     mats.push(skyMat)
 
     // ---------------------------------------------------------------------
-    // 1b. 360° Distant Qinling Snow-Peak Mountain Horizon Rings (2 Draw Calls)
+    // 1b. Midground hazy ridge ring + 4-slice 4K-class 360° transparent Qinling snow peaks
     // ---------------------------------------------------------------------
     const makeRangeLayer = (radius: number, baseY: number, amp: number, seed: number, distFade: number) => {
       const geo = buildDistantRangeGeometry(THREE, radius, baseY, amp, seed)
@@ -755,8 +809,79 @@ export function createAotaiThree(
       mats.push(mat)
       return { mesh, uniforms }
     }
-    const rangeNear = makeRangeLayer(330, -34, 88, 0.7, 0.34)
-    const rangeFar = makeRangeLayer(460, -28, 128, 2.9, 0.58)
+    const rangeNear = makeRangeLayer(330, -34, 52, 0.7, 0.42)
+
+    const fallbackPeakTex = makeTransparentTexture(THREE)
+    texs.push(fallbackPeakTex)
+    const peakRingGroup = new THREE.Group()
+    scene.add(peakRingGroup)
+    const peakUniformsList: Array<{
+      uPeakMap: { value: unknown }
+      uSunColor: { value: InstanceType<ThreeNS['Color']> }
+      uFogColor: { value: InstanceType<ThreeNS['Color']> }
+      uGolden: { value: number }
+      uDayFactor: { value: number }
+      uStormMix: { value: number }
+    }> = []
+    for (let i = 0; i < 4; i++) {
+      const angStart = (i * Math.PI) / 2
+      const angEnd = ((i + 1) * Math.PI) / 2
+      const arcGeo = buildPeakArcGeometry(THREE, 450, -72, 195, angStart, angEnd, 32)
+      const uniforms = {
+        uPeakMap: { value: fallbackPeakTex as unknown },
+        uSunColor: { value: new THREE.Color(0xfff0d6) },
+        uFogColor: { value: new THREE.Color(0x9cb4c8) },
+        uGolden: { value: 0.0 },
+        uDayFactor: { value: 1.0 },
+        uStormMix: { value: 0.0 },
+      }
+      const arcMat = new THREE.ShaderMaterial({
+        uniforms,
+        side: THREE.FrontSide,
+        transparent: true,
+        depthWrite: false,
+        depthTest: true,
+        fog: false,
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D uPeakMap;
+          uniform vec3 uSunColor;
+          uniform vec3 uFogColor;
+          uniform float uGolden;
+          uniform float uDayFactor;
+          uniform float uStormMix;
+          varying vec2 vUv;
+          void main() {
+            vec4 tex = texture2D(uPeakMap, vUv);
+            if (tex.a < 0.04) discard;
+            float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+            float snowMask = smoothstep(0.42, 0.80, luma);
+            vec3 col = tex.rgb * mix(vec3(0.08, 0.12, 0.22), vec3(1.0), uDayFactor);
+            vec3 goldenTint = col * vec3(1.22, 0.78, 0.48) + vec3(0.22, 0.09, 0.02);
+            col = mix(col, goldenTint, uGolden * (0.35 + 0.65 * snowMask));
+            float valleyHaze = smoothstep(0.36, 0.02, vUv.y) * 0.88;
+            float haze = clamp(0.16 + valleyHaze + uStormMix * 0.74, 0.0, 0.96);
+            col = mix(col, uFogColor, haze);
+            vec3 x = max(col * 1.02, vec3(0.0001));
+            vec3 mapped = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0001, 1.0);
+            gl_FragColor = vec4(pow(mapped, vec3(1.0 / 2.2)), tex.a);
+          }
+        `,
+      })
+      const arcMesh = new THREE.Mesh(arcGeo, arcMat)
+      arcMesh.frustumCulled = false
+      arcMesh.renderOrder = -1
+      peakRingGroup.add(arcMesh)
+      geos.push(arcGeo)
+      mats.push(arcMat)
+      peakUniformsList.push(uniforms)
+    }
 
     // ---------------------------------------------------------------------
     // 2. 3-Chunk Seamless Corridor Terrain + 5-Layer PBR Splatting + Shadow/AO
@@ -1629,6 +1754,20 @@ export function createAotaiThree(
       loadedTex.larchFrost = t
       flushPool('larchFrost', (m) => { m.map = t; m.alphaTest = 0.45 })
     })
+    const peakUrls = [
+      AOTAI_ASSETS.peakRing0,
+      AOTAI_ASSETS.peakRing1,
+      AOTAI_ASSETS.peakRing2,
+      AOTAI_ASSETS.peakRing3,
+    ]
+    peakUrls.forEach((url, idx) => {
+      loadTex(url, true, false, (t) => {
+        t.wrapS = THREE.ClampToEdgeWrapping
+        t.wrapT = THREE.ClampToEdgeWrapping
+        t.needsUpdate = true
+        peakUniformsList[idx].uPeakMap.value = t
+      })
+    })
 
     const gltfLoader = new THREE.GLTFLoader()
     const dummy = new THREE.Object3D()
@@ -1969,13 +2108,18 @@ export function createAotaiThree(
       sunLight.position.set(pal.sunDir.x * 160, pal.sunDir.y * 160, pal.sunDir.z * 160 - 200)
       hemiLight.intensity = pal.ambPower * 1.18
 
-      // Sync distant Qinling mountain skyline rings
-      for (const rl of [rangeNear, rangeFar]) {
-        rl.uniforms.uSunColor.value.copy(sunLight.color)
-        rl.uniforms.uFogColor.value.copy(fog.color)
-        rl.uniforms.uGolden.value = pal.goldenAmt
-        rl.uniforms.uDayFactor.value = pal.dayFactor
-        rl.uniforms.uStormMix.value = pal.stormAmt
+      // Sync midground ridge ring & 4-slice 360° snow-peak horizon ring
+      rangeNear.uniforms.uSunColor.value.copy(sunLight.color)
+      rangeNear.uniforms.uFogColor.value.copy(fog.color)
+      rangeNear.uniforms.uGolden.value = pal.goldenAmt
+      rangeNear.uniforms.uDayFactor.value = pal.dayFactor
+      rangeNear.uniforms.uStormMix.value = pal.stormAmt
+      for (const pu of peakUniformsList) {
+        pu.uSunColor.value.copy(sunLight.color)
+        pu.uFogColor.value.copy(fog.color)
+        pu.uGolden.value = pal.goldenAmt
+        pu.uDayFactor.value = pal.dayFactor
+        pu.uStormMix.value = pal.stormAmt
       }
       hemiLight.color.setRGB(
         lerpNum(0.28, 0.78, pal.dayFactor),
@@ -2171,7 +2315,7 @@ export function createAotaiThree(
       // Keep sky dome & distant Qinling mountain skyline locked horizontally to viewer
       skyDome.position.set(camera.position.x, camera.position.y - 4.5, camera.position.z)
       rangeNear.mesh.position.set(camera.position.x, camera.position.y - 8, camera.position.z)
-      rangeFar.mesh.position.set(camera.position.x, camera.position.y - 10, camera.position.z)
+      peakRingGroup.position.set(camera.position.x, camera.position.y * 0.25 - 12, camera.position.z)
       terrainUniforms.uCamPos.value.copy(camera.position)
 
       // Update wind-driven slanted snow/sleet particles (clear mornings stay crisp with zero stray dashes)

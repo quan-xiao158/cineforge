@@ -50,6 +50,10 @@ export const AOTAI_ASSETS = {
   panoCh4StoneSea: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/f0cdc91a87fb.jpg',
   panoCh5Dayehai: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/1927c4be12e4.jpg',
   panoCh6Baxian: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/d533f703d941.jpg',
+  peakRing0: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/954cd5e7a9c7.png',
+  peakRing1: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/f21246be797e.png',
+  peakRing2: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/9961dbe87579.png',
+  peakRing3: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/1f8d4a490ffd.png',
 } as const
 
 export type AotaiAssetKey = keyof typeof AOTAI_ASSETS
