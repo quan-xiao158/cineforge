@@ -39,6 +39,17 @@ export const AOTAI_ASSETS = {
   texWeatheredWoodDiff: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/64c020444d29.jpg',
   texWeatheredWoodNorm: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/23dc4aea8b97.jpg',
   texSignBan: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/8de748151475.jpg',
+  panoCh1Tangkou: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/0ff7706ac035.jpg',
+  panoCh1Stream: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/a801fcdb9319.jpg',
+  panoCh1BanSign: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/6a87636383e6.jpg',
+  panoCh1Huoshaopo: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/bded68bee2e3.jpg',
+  panoCh1Camp2900: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/d35b8d1aab23.jpg',
+  panoCh1Bonsai: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/f537bb15d8ee.jpg',
+  panoCh2Nav: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/1c510a0e3856.jpg',
+  panoCh3Camp2800: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/f96b6391d159.jpg',
+  panoCh4StoneSea: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/f0cdc91a87fb.jpg',
+  panoCh5Dayehai: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/1927c4be12e4.jpg',
+  panoCh6Baxian: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/d533f703d941.jpg',
 } as const
 
 export type AotaiAssetKey = keyof typeof AOTAI_ASSETS

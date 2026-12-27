@@ -80,7 +80,9 @@ const JOY_KNOB_SIZE = 46
 const JOY_RADIUS = 38
 const JOY_DEADZONE = 5
 const LOOK_SENSITIVITY = 0.0052
-const PITCH_LIMIT_RAD = 0.85
+const YAW_LIMIT_RAD = 0.90
+const PITCH_MIN_RAD = -0.24
+const PITCH_MAX_RAD = 0.26
 
 const CORE_TEMP_MIN = 34.4
 const CORE_TEMP_MAX = 37.2
@@ -788,11 +790,15 @@ export default function Index() {
         const dx = coords.x - prev.x
         const dy = coords.y - prev.y
         lookLastPosRef.current = coords
-        simRef.current.yaw -= dx * LOOK_SENSITIVITY
+        simRef.current.yaw = clamp(
+          simRef.current.yaw - dx * LOOK_SENSITIVITY,
+          -YAW_LIMIT_RAD,
+          YAW_LIMIT_RAD,
+        )
         simRef.current.pitch = clamp(
           simRef.current.pitch - dy * LOOK_SENSITIVITY,
-          -PITCH_LIMIT_RAD,
-          PITCH_LIMIT_RAD,
+          PITCH_MIN_RAD,
+          PITCH_MAX_RAD,
         )
       }
     }
