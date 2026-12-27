@@ -9,6 +9,7 @@ import {
   AOTAI_CAMPS,
   AOTAI_MAP_BOUNDS,
   BAIYUN_EXIT_POS,
+  BAIYUN_SIGN_POS,
   BAN_SIGN_POS,
   BAXIAN_TEMPLE_POS,
   CAMP_2900_POS,
@@ -18,10 +19,14 @@ import {
   DEAD_END_MIST_POS,
   ELEVATION_BASE_M,
   ELEVATION_SCALE,
+  FEIJILIANG_POS,
   MAIJIE_GATE_POS,
+  MIST_FORK_POS,
   NAV_TOWER_POS,
   SHUOWOZI_CAMP_POS,
+  SHUOWOZI_SPRING_POS,
   START_POS,
+  STONE_SEA_CAMP_POS,
   STREAM_POS,
   STREAM_Z,
   YAOWANG_POS,
@@ -135,7 +140,7 @@ const SLEET_FLAKE_COUNT = 230
 const MAX_STREAK_INSTANCES = 230 // 570 + 230 = 800 strict ceiling across 2 Draw Calls
 const BLIZZARD_DRIFT_COUNT = 120
 const STEAM_POOL_SIZE = 24
-const MAX_CONTACT_SHADOWS = 1024
+const MAX_CONTACT_SHADOWS = 1152
 const EYE_HEIGHT_M = 1.65
 
 function signedPow(x: number, p: number): number {
@@ -623,6 +628,9 @@ function isNearExcludedArea(x: number, z: number, minPad = 0): boolean {
   if (Math.hypot(x - BAXIAN_TEMPLE_POS.x, z - BAXIAN_TEMPLE_POS.z) < 7.2 + minPad) return true
   if (Math.hypot(x - DAYEHAI_SPEC.center.x, z - DAYEHAI_SPEC.center.z) < DAYEHAI_SPEC.radius + 2.2 + minPad) return true
   if (Math.hypot(x - BAIYUN_EXIT_POS.x, z - BAIYUN_EXIT_POS.z) < 4.5 + minPad) return true
+  if (Math.hypot(x - SHUOWOZI_SPRING_POS.x, z - SHUOWOZI_SPRING_POS.z) < 4.2 + minPad) return true
+  if (Math.hypot(x - BAIYUN_SIGN_POS.x, z - BAIYUN_SIGN_POS.z) < 3.2 + minPad) return true
+  if (Math.hypot(x - STONE_SEA_CAMP_POS.x, z - STONE_SEA_CAMP_POS.z) < 3.8 + minPad) return true
   for (const camp of AOTAI_CAMPS) {
     if (Math.hypot(x - camp.pos.x, z - camp.pos.z) < 5.0 + minPad) return true
   }
@@ -1446,6 +1454,22 @@ export function createAotaiThree(
     scene.add(streamMesh)
     geos.push(streamGeo)
     mats.push(streamMat)
+
+    // Reuse streamMat for Shuowozi flowing mountain spring (west bank clear of tent & fire ring)
+    const shuowoziStreamGeo = new THREE.PlaneGeometry(5.8, 2.3, 1, 1)
+    shuowoziStreamGeo.rotateX(-Math.PI / 2)
+    const shuowoziStreamMesh = new THREE.Mesh(shuowoziStreamGeo, streamMat)
+    const swzStreamX = SHUOWOZI_SPRING_POS.x - 3.5
+    const swzStreamZ = -401.8
+    shuowoziStreamMesh.position.set(
+      swzStreamX,
+      sampleTerrainHeight(swzStreamX, swzStreamZ) + 0.07,
+      swzStreamZ,
+    )
+    shuowoziStreamMesh.rotation.y = 0.14
+    shuowoziStreamMesh.rotation.z = 0.022
+    scene.add(shuowoziStreamMesh)
+    geos.push(shuowoziStreamGeo)
 
     // ---------------------------------------------------------------------
     // 5. Feathered 4-state altitude/temperature precipitation (2 Draw Calls, <= 800 instances)
@@ -2355,9 +2379,17 @@ export function createAotaiThree(
           if (pd < 2.2 || isNearExcludedArea(x, z)) continue
           const y = sampleTerrainHeight(x, z)
           const s = lerpNum(scaleMin, scaleMax, rng())
+          const footR = s * 0.85
+          const minFootY = Math.min(
+            y,
+            sampleTerrainHeight(x - footR, z),
+            sampleTerrainHeight(x + footR, z),
+            sampleTerrainHeight(x, z - footR),
+            sampleTerrainHeight(x, z + footR),
+          )
           target.push({
             x,
-            y: y - s * sink,
+            y: Math.min(y - s * sink, minFootY - s * 0.14),
             z,
             sx: s * lerpNum(0.85, 1.25, rng()),
             sy: s * lerpNum(0.75, 1.2, rng()),
@@ -2495,8 +2527,14 @@ export function createAotaiThree(
       const camp2900Prims = collectNamedPrimitives(root, 'Landmark_Camp2900_Sign')
       const windFlagPrims = collectNamedPrimitives(root, 'Prop_WindFlag_Post')
       const maijieGatePrims = collectNamedPrimitives(root, 'Landmark_Maijie_CairnGate')
+      const baiyunSignPrims = collectNamedPrimitives(root, 'Landmark_Baiyun_Signpost')
+      const fireRingPrims = collectNamedPrimitives(root, 'Prop_Camp_FireRing')
+      const baiyunStationPrims = collectNamedPrimitives(root, 'Landmark_Baiyun_StationMark')
+      const feijiliangPrims = collectNamedPrimitives(root, 'Landmark_Feijiliang_Cairn')
+      const shelterRingPrims = collectNamedPrimitives(root, 'Landmark_StoneSea_ShelterRing')
+      const iceSlabPrims = collectNamedPrimitives(root, 'Prop_IceSlab_Hazard')
 
-      for (const list of [navPrims, yaowangPrims, baxianPrims, tentPrims, banSignPrims, tangkouGatePrims, streamBridgePrims, camp2900Prims, windFlagPrims, maijieGatePrims]) {
+      for (const list of [navPrims, yaowangPrims, baxianPrims, tentPrims, banSignPrims, tangkouGatePrims, streamBridgePrims, camp2900Prims, windFlagPrims, maijieGatePrims, baiyunSignPrims, fireRingPrims, baiyunStationPrims, feijiliangPrims, shelterRingPrims]) {
         for (const p of list) {
           applyTexturesToMaterial(p.material as unknown as MatSlot)
         }
@@ -2590,6 +2628,85 @@ export function createAotaiThree(
         addContactShadow(gx - cosG * 3.2, gz + sinG * 3.2, 2.2, 2.2, gyaw)
         addContactShadow(gx + cosG * 3.2, gz - sinG * 3.2, 2.2, 2.2, gyaw)
       }
+      if (baiyunSignPrims.length) {
+        const g = cloneLandmarkGroup(THREE, baiyunSignPrims)
+        g.position.set(BAIYUN_SIGN_POS.x, sampleTerrainHeight(BAIYUN_SIGN_POS.x, BAIYUN_SIGN_POS.z) - 0.08, BAIYUN_SIGN_POS.z)
+        g.rotation.y = -Math.PI / 2
+        scene.add(g)
+        addContactShadow(BAIYUN_SIGN_POS.x, BAIYUN_SIGN_POS.z, 2.0, 1.3, -Math.PI / 2)
+      }
+      if (fireRingPrims.length) {
+        const g = cloneLandmarkGroup(THREE, fireRingPrims)
+        const fx = SHUOWOZI_CAMP_POS.x - 1.0
+        const fz = SHUOWOZI_CAMP_POS.z + 0.9
+        g.position.set(fx, sampleTerrainHeight(fx, fz) - 0.05, fz)
+        g.rotation.y = 0.4
+        scene.add(g)
+        addContactShadow(fx, fz, 2.1, 2.1, 0.4)
+      }
+      if (baiyunStationPrims.length) {
+        const g = cloneLandmarkGroup(THREE, baiyunStationPrims)
+        g.position.set(BAIYUN_EXIT_POS.x, sampleTerrainHeight(BAIYUN_EXIT_POS.x, BAIYUN_EXIT_POS.z) - 0.08, BAIYUN_EXIT_POS.z)
+        g.rotation.y = -Math.PI / 2
+        scene.add(g)
+        addContactShadow(BAIYUN_EXIT_POS.x, BAIYUN_EXIT_POS.z, 2.4, 1.6, -Math.PI / 2)
+      }
+      if (feijiliangPrims.length) {
+        const g = cloneLandmarkGroup(THREE, feijiliangPrims)
+        const fx = FEIJILIANG_POS.x + 2.8
+        const fz = FEIJILIANG_POS.z
+        g.position.set(fx, sampleTerrainHeight(fx, fz) - 0.14, fz)
+        g.rotation.y = 0.35
+        scene.add(g)
+        addContactShadow(fx, fz, 3.2, 3.2, 0.35)
+      }
+      if (shelterRingPrims.length) {
+        const g = cloneLandmarkGroup(THREE, shelterRingPrims)
+        const sx = STONE_SEA_CAMP_POS.x
+        const sz = STONE_SEA_CAMP_POS.z
+        g.position.set(sx, sampleTerrainHeight(sx, sz) - 0.12, sz)
+        g.rotation.y = -0.7
+        scene.add(g)
+        // 4 ring-distributed contact shadows so the C-ring interior stays bright for the player tent
+        for (let k = 0; k < 4; k++) {
+          const ang = (k * Math.PI) / 2 + 0.35
+          addContactShadow(sx + Math.cos(ang) * 2.55, sz + Math.sin(ang) * 2.55, 2.8, 2.8, ang)
+        }
+      }
+      if (iceSlabPrims.length) {
+        const iceCoords: Array<{ x: number; z: number; ry: number }> = [
+          { x: sampleRidgeCenterX(-442) + 1.2, z: -442, ry: 0.45 },
+          { x: sampleRidgeCenterX(-460) - 1.4, z: -460, ry: -0.62 },
+          { x: sampleRidgeCenterX(-468) + 1.6, z: -468, ry: 1.15 },
+          { x: sampleRidgeCenterX(-474) - 3.6, z: -474, ry: 2.35 },
+          { x: sampleRidgeCenterX(-479) + 1.1, z: -479, ry: -1.05 },
+          { x: sampleRidgeCenterX(-492) - 1.5, z: -492, ry: 0.82 },
+          { x: sampleRidgeCenterX(-498) + 0.9, z: -498, ry: -0.28 },
+          {
+            x: lerpNum(MIST_FORK_POS.x, DEAD_END_MIST_POS.x, 0.38),
+            z: lerpNum(MIST_FORK_POS.z, DEAD_END_MIST_POS.z, 0.38),
+            ry: 1.92,
+          },
+        ]
+        const icePlacements = iceCoords.map((ic) => {
+          const n = sampleTerrainNormal(ic.x, ic.z)
+          return {
+            x: ic.x,
+            y: sampleTerrainHeight(ic.x, ic.z) - 0.08,
+            z: ic.z,
+            sx: 1.0,
+            sy: 1.0,
+            sz: 1.0,
+            ry: ic.ry,
+            rx: Math.atan2(n.z, n.y) * 0.65,
+            rz: -Math.atan2(n.x, n.y) * 0.65,
+          }
+        })
+        scatterInstanced(iceSlabPrims, icePlacements)
+        for (const ic of iceCoords) {
+          addContactShadow(ic.x, ic.z, 2.3, 1.9, ic.ry)
+        }
+      }
       if (windFlagPrims.length) {
         const flagZs = [-180, -204, -226, -252, -274, -304, -326, -346, -366, -384]
         const flagPlacements: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; ry: number }> = []
@@ -2613,7 +2730,7 @@ export function createAotaiThree(
         scatterInstanced(windFlagPrims, flagPlacements)
       }
       flushContactShadows()
-      for (const list of [navPrims, yaowangPrims, baxianPrims, banSignPrims, tangkouGatePrims, streamBridgePrims, camp2900Prims, maijieGatePrims]) {
+      for (const list of [navPrims, yaowangPrims, baxianPrims, banSignPrims, tangkouGatePrims, streamBridgePrims, camp2900Prims, maijieGatePrims, baiyunSignPrims, fireRingPrims, baiyunStationPrims, feijiliangPrims, shelterRingPrims]) {
         for (const p of list) {
           geos.push(p.geometry)
           mats.push(p.material)
@@ -2645,7 +2762,9 @@ export function createAotaiThree(
       const pal = evaluateSkyPalette(state.hourOfDay, state.weather, state.fogDensity)
 
       // Update atmosphere & layered alpine fog (The Long Dark crisp silhouette separation)
-      const fogDensityWorld = lerpNum(0.0046, 0.025, clampNum(pal.stormAmt * 0.86 + state.fogDensity * 0.34, 0, 1))
+      const fogDensityWorld =
+        lerpNum(0.0046, 0.025, clampNum(pal.stormAmt * 0.86 + state.fogDensity * 0.34, 0, 1)) +
+        (state.zoneId === 'stone_sea' ? 0.0014 : 0)
       fog.color.setRGB(pal.fogColor[0], pal.fogColor[1], pal.fogColor[2], THREE.SRGBColorSpace)
       fog.density = fogDensityWorld
       if (scene.background && 'copy' in scene.background) {

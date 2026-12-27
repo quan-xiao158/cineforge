@@ -32,7 +32,7 @@ export const AOTAI_ASSETS = {
   eqFilter: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/d0321875c2d8.png',
   glbRocks: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/7064697b6615.glb',
   glbFoliage: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/082954b4faa6.glb',
-  glbLandmarks: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/a5fa544ba65e.glb',
+  glbLandmarks: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/4562aae4fd19.glb',
   sceneCh1Tangkou: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/8623c3ec99cf.jpg',
   texMudForestDiff: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/7a1b6d1418c2.jpg',
   texMudForestNorm: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/b972bb3aa687.jpg',

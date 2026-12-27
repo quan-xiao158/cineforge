@@ -229,6 +229,7 @@ interface HudSnapshot {
   elevationM: number
   progressPct: number
   distanceM: number
+  zoneId: TrekState['zoneId']
   zoneName: string
   chapterIndex: 1 | 2 | 3 | 4 | 5 | 6
   paused: boolean
@@ -262,6 +263,9 @@ interface HudSnapshot {
   gustPhase: 'calm' | 'windup' | 'gust'
   gustDir: -1 | 1
   inDeadEnd: boolean
+  inColdPool: boolean
+  nearMistForkWarn: boolean
+  iceHazardActive: boolean
   nearBaiyunExit: boolean
   nearCampId: string | null
   nearSummit: boolean
@@ -294,6 +298,7 @@ function snapshotFromState(s: TrekState): HudSnapshot {
     elevationM: Math.round(s.elevationM),
     progressPct: s.progressPct,
     distanceM: Math.round(s.totalDistanceM),
+    zoneId: s.zoneId,
     zoneName: s.zoneName,
     chapterIndex: s.chapterIndex,
     paused: s.paused,
@@ -327,6 +332,9 @@ function snapshotFromState(s: TrekState): HudSnapshot {
     gustPhase: s.gustPhase,
     gustDir: s.gustDir,
     inDeadEnd: s.inDeadEnd,
+    inColdPool: s.inColdPool,
+    nearMistForkWarn: s.nearMistForkWarn,
+    iceHazardActive: s.iceHazardActive,
     nearBaiyunExit: s.nearBaiyunExit,
     nearCampId: s.nearCampId,
     nearSummit: s.nearSummit,
@@ -364,9 +372,21 @@ const REQUIRED_SHORT_NAMES: Record<GearId, string> = {
   filter: '滤芯',
 }
 
+const CHAPTER_OPTIONS: {
+  id: 1 | 2 | 3 | 4
+  chipLabel: string
+  headerSub: string
+  readySpot: string
+}[] = [
+  { id: 1, chipLabel: '第1章·塘口 1800m', headerSub: '塘口村 1800m · 入山前', readySpot: '塘口村' },
+  { id: 2, chipLabel: '第2章·麦秸岭 3250m', headerSub: '盆景园 3250m · 导航架与麦秸岭', readySpot: '盆景园' },
+  { id: 3, chipLabel: '第3章·水窝子 3100m', headerSub: '水窝子 3100m · 营地与白云峡下撤口', readySpot: '水窝子' },
+  { id: 4, chipLabel: '第4章·石海 3260m', headerSub: '九重石海 · 3262m 起攀', readySpot: '九重石海前缘' },
+]
+
 export default function Index() {
   const [phase, setPhase] = useState<PagePhase>('prep')
-  const [chapterSelect, setChapterSelect] = useState<1 | 2>(1)
+  const [chapterSelect, setChapterSelect] = useState<1 | 2 | 3 | 4>(1)
   const [activeCat, setActiveCat] = useState<GearCategory>('warmth')
   const [showNotice, setShowNotice] = useState(false)
   const [showMoistureTip, setShowMoistureTip] = useState(false)
@@ -393,6 +413,7 @@ export default function Index() {
 
   const [hud, setHud] = useState<HudSnapshot>(() => snapshotFromState(DEFAULT_FALLBACK_SESSION))
   const prevNearCampIdRef = useRef<string | null>(hud.nearCampId)
+  const voiceClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [summaryData, setSummaryData] = useState<{
     outcome: TrekOutcomeId
     maxElevationM: number
@@ -501,11 +522,19 @@ export default function Index() {
   useEffect(() => {
     clearInputs()
     if (phase !== 'trekking') {
+      if (voiceClearTimerRef.current !== null) {
+        clearTimeout(voiceClearTimerRef.current)
+        voiceClearTimerRef.current = null
+      }
       setRenderedVoice(null)
     }
   }, [phase, clearInputs])
 
   useEffect(() => {
+    if (voiceClearTimerRef.current !== null) {
+      clearTimeout(voiceClearTimerRef.current)
+      voiceClearTimerRef.current = null
+    }
     if (hud.activeVoiceLine) {
       setRenderedVoice((prev) =>
         prev?.id === hud.activeVoiceLine?.id &&
@@ -513,8 +542,20 @@ export default function Index() {
           ? prev
           : hud.activeVoiceLine,
       )
+      return
     }
+    voiceClearTimerRef.current = setTimeout(() => {
+      voiceClearTimerRef.current = null
+      setRenderedVoice(null)
+    }, 450)
   }, [hud.activeVoiceLine])
+
+  useEffect(() => () => {
+    if (voiceClearTimerRef.current !== null) {
+      clearTimeout(voiceClearTimerRef.current)
+      voiceClearTimerRef.current = null
+    }
+  }, [])
 
   useEffect(() => {
     if (prevNearCampIdRef.current !== hud.nearCampId) {
@@ -935,6 +976,7 @@ export default function Index() {
       ? DAYLIGHT_LABELS[hud.daylightPeriod]
       : WEATHER_LABELS[hud.weather]
   const canHighlightRetreat = hud.nearBaiyunExit || hud.nearCampId === 'shuowozi_camp'
+  const activeChapterMeta = CHAPTER_OPTIONS.find((c) => c.id === chapterSelect) ?? CHAPTER_OPTIONS[0]
 
   return (
     <View className="relative flex h-screen w-full flex-col overflow-hidden bg-[#0b1014] text-[#f4f7fa]">
@@ -1064,7 +1106,7 @@ export default function Index() {
                 <View className="flex flex-row items-center gap-1.5">
                   <View className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#f97316]" />
                   <Text className="block truncate text-xs text-slate-200/85">
-                    {chapterSelect === 2 ? '盆景园 3250m · 导航架与麦秸岭' : '塘口村 1800m · 入山前'}
+                    {activeChapterMeta.headerSub}
                   </Text>
                 </View>
                 <Text className="block truncate text-2xl font-bold leading-8 text-[#f4f7fa]">
@@ -1081,44 +1123,32 @@ export default function Index() {
               </View>
             </View>
 
-            {/* Chapter quick-jump selector (Chapter 1 / Chapter 2) */}
-            <View className="mb-2 flex flex-row gap-1.5">
-              <View
-                className={
-                  chapterSelect === 1
-                    ? 'flex-1 rounded-lg border border-[#f97316] bg-[#361d0c]/88 px-2 py-1.5'
-                    : 'flex-1 rounded-lg border border-slate-200/15 bg-[#0e151a]/78 px-2 py-1.5'
-                }
-                onClick={() => setChapterSelect(1)}
-              >
-                <Text
-                  className={
-                    chapterSelect === 1
-                      ? 'block text-center text-xs font-bold text-[#fb923c]'
-                      : 'block text-center text-xs text-slate-200/75'
-                  }
-                >
-                  第1章 · 塘口密林 1800m
-                </Text>
-              </View>
-              <View
-                className={
-                  chapterSelect === 2
-                    ? 'flex-1 rounded-lg border border-[#f97316] bg-[#361d0c]/88 px-2 py-1.5'
-                    : 'flex-1 rounded-lg border border-slate-200/15 bg-[#0e151a]/78 px-2 py-1.5'
-                }
-                onClick={() => setChapterSelect(2)}
-              >
-                <Text
-                  className={
-                    chapterSelect === 2
-                      ? 'block text-center text-xs font-bold text-[#fb923c]'
-                      : 'block text-center text-xs text-slate-200/75'
-                  }
-                >
-                  第2章 · 导航架与麦秸岭 3250m
-                </Text>
-              </View>
+            {/* Chapter quick-jump selector (2x2 compact grid: Chapters 1-4) */}
+            <View className="mb-2 grid grid-cols-2 gap-1.5">
+              {CHAPTER_OPTIONS.map((ch) => {
+                const selected = chapterSelect === ch.id
+                return (
+                  <View
+                    key={ch.id}
+                    className={
+                      selected
+                        ? 'rounded-lg border border-[#f97316] bg-[#361d0c]/88 px-2 py-1.5'
+                        : 'rounded-lg border border-slate-200/15 bg-[#0e151a]/78 px-2 py-1.5'
+                    }
+                    onClick={() => setChapterSelect(ch.id)}
+                  >
+                    <Text
+                      className={
+                        selected
+                          ? 'block truncate whitespace-nowrap text-center text-xs font-bold text-[#fb923c]'
+                          : 'block truncate whitespace-nowrap text-center text-xs text-slate-200/75'
+                      }
+                    >
+                      {ch.chipLabel}
+                    </Text>
+                  </View>
+                )
+              })}
             </View>
 
             {/* Always-visible slim reserve compliance banner */}
@@ -1363,7 +1393,7 @@ export default function Index() {
               ) : (
                 <View className="rounded-md border border-[#f97316]/35 bg-[#f97316]/12 px-2.5 py-1.5">
                   <Text className="block text-xs text-[#fb923c]">
-                    就绪 · 塘口村出发 · 左摇杆移动 · 右划屏环顾
+                    {`就绪 · ${activeChapterMeta.readySpot}出发 · 左摇杆移动 · 右划屏环顾`}
                   </Text>
                 </View>
               )}
@@ -1564,6 +1594,23 @@ export default function Index() {
                     {syn.label}
                   </Text>
                 ))}
+                {hud.zoneId === 'stone_sea' ? (
+                  (hud.inventory.crampons || 0) > 0 ? (
+                    <Text className="block rounded border border-emerald-400/65 bg-[#0a2b20]/88 px-1.5 py-0.5 text-xs font-bold text-emerald-200">
+                      冰爪免疫
+                    </Text>
+                  ) : (
+                    <Text
+                      className={
+                        hud.iceHazardActive
+                          ? 'aotai-pulse block rounded border border-[#f5b942]/80 bg-[#33240d]/92 px-1.5 py-0.5 text-xs font-bold text-[#f5b942]'
+                          : 'block rounded border border-[#f5b942]/65 bg-[#33240d]/85 px-1.5 py-0.5 text-xs font-bold text-[#f5b942]'
+                      }
+                    >
+                      无冰爪·易滑
+                    </Text>
+                  )
+                ) : null}
                 {hud.gpsGuide && (hud.weather === 'fog' || hud.weather === 'blizzard' || hud.gpsGuide !== '主脊正中') ? (
                   <Text className="block rounded border border-emerald-400/50 bg-emerald-500/18 px-1.5 py-0.5 text-xs font-bold text-emerald-200">
                     {hud.gpsGuide}
@@ -1696,6 +1743,22 @@ export default function Index() {
                   </View>
                 ) : null}
 
+                {hud.inColdPool && !hud.isCamping && !hud.tentPitched ? (
+                  <View className="rounded-md border border-[#38bdf8]/80 bg-[#0b2536]/90 px-2.5 py-1.5">
+                    <Text className="block text-xs font-bold leading-4 text-[#bae6fd]">
+                      谷底冷湖降温 -3.4℃ · 速扎营排湿
+                    </Text>
+                  </View>
+                ) : null}
+
+                {hud.nearMistForkWarn && hud.hasGps ? (
+                  <View className="rounded-md border border-[#f5b942]/85 bg-[#2e200a]/92 px-2.5 py-1.5">
+                    <Text className="block text-xs font-bold leading-4 text-amber-100">
+                      前方左岔为死胡同 · 右转沿主脊
+                    </Text>
+                  </View>
+                ) : null}
+
                 {hud.inDeadEnd ? (
                   <View className="rounded-md border border-[#f97316]/80 bg-[#361a0a]/88 px-2.5 py-1.5">
                     <Text className="block text-xs font-bold leading-4 text-orange-100">
@@ -1824,27 +1887,42 @@ export default function Index() {
                 nav_tower_plaque: '检视 · 3476m 鳌山导航架',
                 yaowang_wall_shrine: '检视 · 药王庙古石墙',
                 maijie_warning_post: '检视 · 刀劈梁风口警示',
+                shuowozi_spring: '检视 · 水窝子活水山涧',
+                baiyun_exit_sign: '检视 · 白云峡下撤口路牌',
+                feijiliang_memorial: '检视 · 3481m 飞机梁石台',
+                stone_sea_ring: '检视 · 石海避风石阵环',
               }
-              const btnLabel = hud.nearbyInteractableId ? labelMap[hud.nearbyInteractableId] : ''
+              const id = hud.nearbyInteractableId
+              const btnLabel = id ? labelMap[id] : ''
               if (!btnLabel || hasModalOpen) return null
-              const isDanger = hud.nearbyInteractableId === 'ban_sign_2560' || hud.nearbyInteractableId === 'maijie_warning_post'
+              const isDanger = id === 'ban_sign_2560' || id === 'maijie_warning_post'
+              const isSpring = id === 'shuowozi_spring'
+              const isExit = id === 'baiyun_exit_sign'
+              const boxClass = isDanger
+                ? 'rounded-lg border border-[#ef4444]/85 bg-[#2b1012]/92 px-3.5 py-2'
+                : isSpring
+                  ? 'rounded-lg border border-[#38bdf8]/85 bg-[#0b2636]/92 px-3.5 py-2'
+                  : isExit
+                    ? 'rounded-lg border border-[#34d399]/85 bg-[#0a2b20]/92 px-3.5 py-2'
+                    : 'rounded-lg border border-[#f5b942]/85 bg-[#281e0e]/92 px-3.5 py-2'
+              const textClass = isDanger
+                ? 'block whitespace-nowrap text-xs font-bold text-red-100'
+                : isSpring
+                  ? 'block whitespace-nowrap text-xs font-bold text-sky-100'
+                  : isExit
+                    ? 'block whitespace-nowrap text-xs font-bold text-emerald-100'
+                    : 'block whitespace-nowrap text-xs font-bold text-amber-100'
               return (
                 <View className="mb-2 flex flex-row justify-center">
                   <View
-                    className={
-                      isDanger
-                        ? 'rounded-lg border border-[#ef4444]/85 bg-[#2b1012]/92 px-3.5 py-2'
-                        : 'rounded-lg border border-[#f5b942]/85 bg-[#281e0e]/92 px-3.5 py-2'
-                    }
+                    className={boxClass}
                     style={{ pointerEvents: 'auto' }}
                     onTouchStart={stopTouch}
                     onTouchMove={stopTouch}
                     onTouchEnd={stopTouch}
                     onClick={handleInspectInteractable}
                   >
-                    <Text className={isDanger ? 'block whitespace-nowrap text-xs font-bold text-red-100' : 'block whitespace-nowrap text-xs font-bold text-amber-100'}>
-                      {btnLabel}
-                    </Text>
+                    <Text className={textClass}>{btnLabel}</Text>
                   </View>
                 </View>
               )

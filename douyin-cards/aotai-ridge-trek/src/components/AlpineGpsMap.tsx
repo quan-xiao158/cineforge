@@ -174,7 +174,12 @@ function MapSurface({
 
   // Side branches projected lines
   const exitStart = projector.project(sampleRidgeCenterX(BAIYUN_START_Z), BAIYUN_START_Z)
-  const exitEnd = projector.project(BAIYUN_EXIT_POS.x, BAIYUN_EXIT_POS.z)
+  const rawExitEnd = projector.project(BAIYUN_EXIT_POS.x, BAIYUN_EXIT_POS.z)
+  // Separate Baiyun exit badge slightly east so it stays crisp next to Shuowozi camp badge.
+  const exitEnd = {
+    x: Math.min(width - (expanded ? 14 : 7), rawExitEnd.x + (expanded ? 12 : 4)),
+    y: rawExitEnd.y,
+  }
   const exitDx = exitEnd.x - exitStart.x
   const exitDy = exitEnd.y - exitStart.y
   const exitLen = Math.max(2, Math.hypot(exitDx, exitDy))
@@ -186,6 +191,22 @@ function MapSurface({
   const mistDy = mistEnd.y - mistStart.y
   const mistLen = Math.max(2, Math.hypot(mistDx, mistDy))
   const mistDeg = (Math.atan2(mistDy, mistDx) * 180) / Math.PI
+  const mistExplored = useMemo(() => {
+    for (let i = 0; i < exploredKeys.length; i++) {
+      const parts = exploredKeys[i].split(',')
+      if (parts.length !== 2) continue
+      const ix = Number(parts[0])
+      const iz = Number(parts[1])
+      if (!Number.isFinite(ix) || !Number.isFinite(iz)) continue
+      const wx = (ix + 0.5) * FOG_CELL_SIZE_M
+      const wz = (iz + 0.5) * FOG_CELL_SIZE_M
+      if (Math.hypot(wx - DEAD_END_MIST_POS.x, wz - DEAD_END_MIST_POS.z) <= FOG_CELL_SIZE_M * 1.45) {
+        return true
+      }
+    }
+    return false
+  }, [exploredKeys])
+  const showMistDeadEnd = hasGps || mistExplored
 
   const startPt = projector.project(START_POS.x, START_POS.z)
   const banSignPt = projector.project(BAN_SIGN_POS.x, BAN_SIGN_POS.z)
@@ -265,22 +286,22 @@ function MapSurface({
           left: `${(exitStart.x + exitEnd.x) / 2 - exitLen / 2}px`,
           top: `${(exitStart.y + exitEnd.y) / 2 - 1}px`,
           width: `${exitLen}px`,
-          height: expanded ? '2px' : '1.5px',
-          backgroundColor: 'rgba(52, 211, 153, 0.65)',
+          height: '0px',
+          borderTop: `${expanded ? '2px' : '1.5px'} dashed rgba(52, 211, 153, 0.85)`,
           transform: `rotate(${exitDeg}deg)`,
         }}
       />
 
-      {/* Mist dead-end warning branch (expanded view) */}
-      {expanded ? (
+      {/* Mist dead-end warning branch (visible when hasGps or explored) */}
+      {showMistDeadEnd ? (
         <View
           className="absolute"
           style={{
             left: `${(mistStart.x + mistEnd.x) / 2 - mistLen / 2}px`,
             top: `${(mistStart.y + mistEnd.y) / 2 - 0.75}px`,
             width: `${mistLen}px`,
-            height: '1.5px',
-            backgroundColor: 'rgba(248, 113, 113, 0.42)',
+            height: '0px',
+            borderTop: `${expanded ? '1.5px' : '1px'} dashed rgba(248, 113, 113, 0.7)`,
             transform: `rotate(${mistDeg}deg)`,
           }}
         />
@@ -358,6 +379,7 @@ function MapSurface({
           top: `${exitEnd.y - badgeSize / 2}px`,
           width: `${badgeSize}px`,
           height: `${badgeSize}px`,
+          boxShadow: '0 0 6px rgba(52, 211, 153, 0.58)',
         }}
       >
         {expanded ? (
@@ -370,24 +392,39 @@ function MapSurface({
         ) : null}
       </View>
 
-      {/* Mist dead-end warning dot */}
-      {expanded ? (
-        <View
-          className="absolute flex items-center justify-center rounded-full border border-dashed border-[#F87171] bg-[#450A0A]/80"
-          style={{
-            left: `${mistEnd.x - 7}px`,
-            top: `${mistEnd.y - 7}px`,
-            width: '14px',
-            height: '14px',
-          }}
-        >
-          <Text
-            className="block font-bold text-[#FCA5A5]"
-            style={{ fontSize: '8px', lineHeight: 1 }}
+      {/* Mist dead-end red X marker + label (when hasGps or explored) */}
+      {showMistDeadEnd ? (
+        <>
+          <View
+            className="absolute flex items-center justify-center rounded-full border border-[#F87171] bg-[#450A0A]/90"
+            style={{
+              left: `${mistEnd.x - (expanded ? 7 : 4.5)}px`,
+              top: `${mistEnd.y - (expanded ? 7 : 4.5)}px`,
+              width: `${expanded ? 14 : 9}px`,
+              height: `${expanded ? 14 : 9}px`,
+            }}
           >
-            迷
-          </Text>
-        </View>
+            <Text
+              className="block font-extrabold text-[#FCA5A5]"
+              style={{ fontSize: expanded ? '10px' : '7px', lineHeight: 1 }}
+            >
+              ×
+            </Text>
+          </View>
+          {expanded ? (
+            <Text
+              className="block absolute whitespace-nowrap font-semibold text-[#FCA5A5]"
+              style={{
+                left: `${Math.max(2, Math.min(width - 34, mistEnd.x - 14))}px`,
+                top: `${Math.min(height - 12, mistEnd.y + 8)}px`,
+                fontSize: '8px',
+                lineHeight: 1.1,
+              }}
+            >
+              死胡同
+            </Text>
+          ) : null}
+        </>
       ) : null}
 
       {/* 2560m ban sign warning pin */}

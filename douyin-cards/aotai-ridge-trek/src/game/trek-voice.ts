@@ -93,6 +93,10 @@ export const VOICE_LINES: Record<string, VoiceLine[]> = {
     { id: 'cold_wc_2', text: '冷风直往袖口钻，得把防风做好。', category: 'cold', priority: 1 },
     { id: 'cold_wc_3', text: '风寒太狠了，脸被吹得有点发木。', category: 'cold', priority: 1 },
   ],
+  cold_pool: [
+    { id: 'cold_pool_1', text: '谷底没风却更冷了，冷空气往下沉呢。', category: 'cold', priority: 2 },
+    { id: 'cold_pool_2', text: '这就是冷湖效应，赶紧搭帐排湿保暖。', category: 'cold', priority: 2 },
+  ],
   cold_crit: [
     { id: 'cold_crit_1', text: '好冷啊……牙关打颤，快找地方避风保暖！', category: 'cold', priority: 3, durationMs: 3200 },
     { id: 'cold_crit_2', text: '手指几乎握不住杖了，必须立刻复温！', category: 'cold', priority: 3, durationMs: 3200 },
@@ -261,6 +265,22 @@ export const VOICE_LINES: Record<string, VoiceLine[]> = {
     { id: 'lm_dyh_1', text: '下面那汪深蓝，就是冰斗湖大爷海。', category: 'landmark', priority: 2 },
     { id: 'lm_dyh_2', text: '雪岩抱着一潭碧水，真是绝美的冰川湖。', category: 'landmark', priority: 2 },
   ],
+  landmark_shuowozi_spring: [
+    { id: 'lm_swzsp_1', text: '有活水山涧了，正好拿滤芯补点水。', category: 'landmark', priority: 2 },
+    { id: 'lm_swzsp_2', text: '溪水清透见底，烧壶热姜茶一定舒坦。', category: 'landmark', priority: 2 },
+  ],
+  landmark_baiyun_exit_sign: [
+    { id: 'lm_bysgn_1', text: '白云峡下撤路牌就在右前，留好退路。', category: 'landmark', priority: 2 },
+    { id: 'lm_bysgn_2', text: '平安归家才是完整旅程，随时可下撤。', category: 'landmark', priority: 2 },
+  ],
+  landmark_feijiliang_memorial: [
+    { id: 'lm_fjmem_1', text: '3481米石台到了，前面全是冰川石海。', category: 'landmark', priority: 2 },
+    { id: 'lm_fjmem_2', text: '风口开阔极了，紧盯玛尼堆和轨迹线。', category: 'landmark', priority: 2 },
+  ],
+  landmark_stone_sea_ring: [
+    { id: 'lm_ssring_1', text: '这干砌石环真扎实，刚好能在里面扎帐。', category: 'landmark', priority: 2 },
+    { id: 'lm_ssring_2', text: '冲顶前最后一处避风石圈，好好休整。', category: 'landmark', priority: 2 },
+  ],
   camp_pitch_tent: [
     { id: 'camp_pitch_1', text: '呼，终于把狂风挡在外帐外面了。', category: 'camp', priority: 2 },
     { id: 'camp_pitch_2', text: '四季帐撑稳了，里面暖和安心多了。', category: 'camp', priority: 2 },
@@ -375,10 +395,17 @@ export function triggerVoiceByKey(
 
 export function emitColdVoice(
   host: VoiceHost,
-  tier: 'mild' | 'critical' | 'windchill',
+  tier: 'mild' | 'critical' | 'windchill' | 'pool',
   nowMs = Date.now(),
 ): boolean {
-  const key = tier === 'critical' ? 'cold_crit' : tier === 'windchill' ? 'cold_windchill' : 'cold_mild'
+  const key =
+    tier === 'critical'
+      ? 'cold_crit'
+      : tier === 'windchill'
+        ? 'cold_windchill'
+        : tier === 'pool'
+          ? 'cold_pool'
+          : 'cold_mild'
   return triggerVoiceByKey(host, key, nowMs)
 }
 

@@ -116,6 +116,7 @@ export const AOTAI_MAP_BOUNDS = {
 export const STREAM_Z = -26
 export const STREAM_HALF_LEN_Z = 2.6
 export const STREAM_HALF_WIDTH_X = 8.5
+export const SHUOWOZI_SPRING_Z = -400
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v))
@@ -677,8 +678,11 @@ export const YAOWANG_POS: Vec3 = makePos(sampleRidgeCenterX(-144 + CH1_OFFSET_Z)
 export const MAIJIE_GATE_POS: Vec3 = makePos(sampleRidgeCenterX(-170 + CH1_OFFSET_Z), -170 + CH1_OFFSET_Z)
 export const MAIJIE_PEAK_POS: Vec3 = makePos(sampleRidgeCenterX(-200 + CH1_OFFSET_Z), -200 + CH1_OFFSET_Z)
 export const SHUOWOZI_CAMP_POS: Vec3 = makePos(sampleRidgeCenterX(-252 + CH1_OFFSET_Z), -252 + CH1_OFFSET_Z)
+export const SHUOWOZI_SPRING_POS: Vec3 = makePos(sampleRidgeCenterX(SHUOWOZI_SPRING_Z) - 4.2, SHUOWOZI_SPRING_Z)
+export const BAIYUN_SIGN_POS: Vec3 = makePos(BAIYUN_START_X + 4.2, BAIYUN_START_Z)
 export const BAIYUN_EXIT_POS: Vec3 = makePos(BAIYUN_END_X, BAIYUN_END_Z)
 export const FEIJILIANG_POS: Vec3 = makePos(sampleRidgeCenterX(-305 + CH1_OFFSET_Z), -305 + CH1_OFFSET_Z)
+export const MIST_FORK_POS: Vec3 = makePos(MIST_START_X, MIST_START_Z)
 export const DEAD_END_MIST_POS: Vec3 = makePos(MIST_END_X, MIST_END_Z)
 export const STONE_SEA_CAMP_POS: Vec3 = makePos(sampleRidgeCenterX(-338 + CH1_OFFSET_Z) + 4.5, -338 + CH1_OFFSET_Z)
 export const BAXIAN_TEMPLE_POS: Vec3 = makePos(sampleRidgeCenterX(-396 + CH1_OFFSET_Z), -396 + CH1_OFFSET_Z)
@@ -997,8 +1001,9 @@ export function resolveTrekCollision(_prev: Vec3, next: Vec3): TrekCollisionResu
       : ridgeEdgeMargin <= 0.55 && zone.crosswindFactor >= 0.55)
 
   const inStreamZone =
-    Math.abs(bestZ - STREAM_Z) <= STREAM_HALF_LEN_Z &&
-    Math.abs(bestX - sampleRidgeCenterX(STREAM_Z)) <= STREAM_HALF_WIDTH_X
+    (Math.abs(bestZ - STREAM_Z) <= STREAM_HALF_LEN_Z &&
+      Math.abs(bestX - sampleRidgeCenterX(STREAM_Z)) <= STREAM_HALF_WIDTH_X) ||
+    Math.hypot(bestX - SHUOWOZI_SPRING_POS.x, bestZ - SHUOWOZI_SPRING_POS.z) <= 5.2
   const nearbyInteractableId =
     Math.hypot(bestX - BAN_SIGN_POS.x, bestZ - BAN_SIGN_POS.z) <= 5.8
       ? 'ban_sign_2560'
@@ -1008,7 +1013,15 @@ export function resolveTrekCollision(_prev: Vec3, next: Vec3): TrekCollisionResu
           ? 'yaowang_wall_shrine'
           : Math.hypot(bestX - MAIJIE_GATE_POS.x, bestZ - MAIJIE_GATE_POS.z) <= 7.0
             ? 'maijie_warning_post'
-            : null
+            : Math.hypot(bestX - SHUOWOZI_SPRING_POS.x, bestZ - SHUOWOZI_SPRING_POS.z) <= 6.5
+              ? 'shuowozi_spring'
+              : Math.hypot(bestX - BAIYUN_SIGN_POS.x, bestZ - BAIYUN_SIGN_POS.z) <= 5.8
+                ? 'baiyun_exit_sign'
+                : Math.hypot(bestX - FEIJILIANG_POS.x, bestZ - FEIJILIANG_POS.z) <= 6.5
+                  ? 'feijiliang_memorial'
+                  : Math.hypot(bestX - STONE_SEA_CAMP_POS.x, bestZ - STONE_SEA_CAMP_POS.z) <= 7.2
+                    ? 'stone_sea_ring'
+                    : null
 
   const nearBaiyunExit =
     Math.hypot(bestX - BAIYUN_EXIT_POS.x, bestZ - BAIYUN_EXIT_POS.z) <= 6.2

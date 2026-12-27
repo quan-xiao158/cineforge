@@ -6,6 +6,7 @@ import {
   CH1_OFFSET_Z,
   DAYEHAI_LAKE_CENTER,
   DAYEHAI_RADIUS,
+  MIST_FORK_POS,
   START_POS,
   resolveTrekCollision,
   sampleExploredKeys,
@@ -151,6 +152,9 @@ export interface TrekState {
   nearCliffEdge: boolean
   inDeadEnd: boolean
   inStreamZone: boolean
+  inColdPool: boolean
+  nearMistForkWarn: boolean
+  iceHazardActive: boolean
   nearbyInteractableId: string | null
   nearBaiyunExit: boolean
   nearCampId: AotaiCampDef['id'] | null
@@ -374,10 +378,15 @@ function calcWindChill(tempC: number, windMs: number): number {
   return Number(Math.min(tempC, wc).toFixed(1))
 }
 
+function isInValleyColdPool(zoneId: AotaiZoneDef['id'], hourOfDay: number): boolean {
+  return zoneId === 'shuowozi_camp' && (hourOfDay >= 17.5 || hourOfDay < 6.5)
+}
+
 function computeAmbientTempC(
   elevationM: number,
   hourOfDay: number,
   weather: WeatherKind,
+  inColdPool = false,
 ): number {
   const elevOffset = -((elevationM - 3100) / 100) * 0.85
   const diurnal = Math.sin(((hourOfDay - 8) / 24) * Math.PI * 2) * 5.8 - 3.6
@@ -389,7 +398,8 @@ function computeAmbientTempC(
         : weather === 'night'
           ? -4.8
           : 2.2
-  return Number((elevOffset + diurnal + weatherMod).toFixed(1))
+  const coldPoolDrop = inColdPool ? (weather === 'blizzard' ? 1.6 : 3.4) : 0
+  return Number((elevOffset + diurnal + weatherMod - coldPoolDrop).toFixed(1))
 }
 
 function computeWindSpeedMs(
@@ -419,66 +429,114 @@ function computePredictedNightLowC(elevationM: number, weather: WeatherKind): nu
 export function createTrekSession(
   loadout: GearLoadout,
   starterBonus?: 'gps' | 'foil' | 'stove' | null,
-  startChapter: 1 | 2 = 1,
+  startChapter: 1 | 2 | 3 | 4 = 1,
 ): TrekState {
   const metrics = calcLoadoutMetrics(loadout)
-  const isCh2 = startChapter === 2
-  const spawnZ = isCh2 ? -152 : START_POS.z
-  const spawnX = isCh2 ? sampleRidgeCenterX(spawnZ) : START_POS.x
+  const spawnZ =
+    startChapter === 4 ? -426 : startChapter === 3 ? -384 : startChapter === 2 ? -152 : START_POS.z
+  const spawnX = startChapter === 1 ? START_POS.x : sampleRidgeCenterX(spawnZ)
   const spawnPos: Vec3 = {
     x: Number(spawnX.toFixed(2)),
     y: Number(sampleTerrainHeight(spawnX, spawnZ).toFixed(3)),
     z: spawnZ,
   }
   const startZone = sampleZoneAt(spawnPos.x, spawnPos.z)
-  const startElev = isCh2 ? 3250 : 1800
-  const startDay = isCh2 ? 2 : 1
-  const startHour = isCh2 ? 7.5 : 8.6
-  const startWeather: WeatherKind = 'clear'
-  const startTemp = computeAmbientTempC(startElev, startHour, startWeather)
+  const startElev =
+    startChapter === 4 ? 3262 : startChapter === 3 ? 3288 : startChapter === 2 ? 3250 : 1800
+  const startDay = startChapter
+  const startHour =
+    startChapter === 4 ? 8.25 : startChapter === 3 ? 15.6 : startChapter === 2 ? 7.5 : 8.6
+  const startWeather: WeatherKind = startChapter === 4 ? 'fog' : 'clear'
+  const startInColdPool = isInValleyColdPool(startZone.id, startHour)
+  const startTemp = computeAmbientTempC(startElev, startHour, startWeather, startInColdPool)
   const startWind = computeWindSpeedMs(startZone, startWeather, 0)
+  const lookTargetZ =
+    startChapter === 4 ? -455 : startChapter === 3 ? -402 : spawnZ - 12
+  const startYaw = Number(
+    Math.atan2(-(sampleRidgeCenterX(lookTargetZ) - spawnPos.x), Math.max(1, spawnZ - lookTargetZ)).toFixed(4),
+  )
+  const startPitch =
+    startChapter === 4 ? 0.12 : startChapter === 3 ? -0.06 : startChapter === 2 ? 0.08 : 0.14
+  const startProgress =
+    startChapter === 1 ? 0 : Number(((-spawnZ) / Math.abs(BAXIAN_TEMPLE_POS.z) * 100).toFixed(1))
   const bonusDef = starterBonus ? STARTER_BONUSES[starterBonus] : null
-  const startLog = isCh2
-    ? 'D2 07:30 离开盆景园林线！迎着清晨日照金山向 3476m 鳌山导航架进发。'
-    : bonusDef
-      ? `已激活「${bonusDef.name}」：自塘口村 1800m 入山，留意山涧涉水与火烧坡内层湿度。`
-      : '塘口村 1800m 湿泥密林起攀！切记控速排汗，过 2560m 禁穿牌与火烧坡前往盆景园。'
+  const startLog =
+    startChapter === 4
+      ? 'D4 08:15 告别水窝子林线，踏入零植被的飞机梁与九重石海！白毛风薄雾已起，盯紧冰爪与离线轨迹。'
+      : startChapter === 3
+        ? 'D3 15:36 陡降进入水窝子落叶松谷底！西侧有活水山涧，右侧直通白云峡安全下撤口。'
+        : startChapter === 2
+          ? 'D2 07:30 离开盆景园林线！迎着清晨日照金山向 3476m 鳌山导航架进发。'
+          : bonusDef
+            ? `已激活「${bonusDef.name}」：自塘口村 1800m 入山，留意山涧涉水与火烧坡内层湿度。`
+            : '塘口村 1800m 湿泥密林起攀！切记控速排汗，过 2560m 禁穿牌与火烧坡前往盆景园。'
+  const preTriggered =
+    startChapter === 4
+      ? [
+          'ch1_swollen_stream',
+          'ch1_huoshaopo_sweat',
+          'ch1_bonsai_overlook',
+          'ch2_timberline_wind',
+          'ch2_xipaoma_mist',
+          'ch2_maijie_complete',
+          'ch3_valley_cold_pool',
+          'ch3_baiyun_farewell',
+          'ch3_shuowozi_depart',
+          'shuowozi_retreat',
+        ]
+      : startChapter === 3
+        ? [
+            'ch1_swollen_stream',
+            'ch1_huoshaopo_sweat',
+            'ch1_bonsai_overlook',
+            'ch2_timberline_wind',
+            'ch2_xipaoma_mist',
+            'ch2_maijie_complete',
+          ]
+        : startChapter === 2
+          ? ['ch1_swollen_stream', 'ch1_huoshaopo_sweat', 'ch1_bonsai_overlook']
+          : []
+  const preCompleted =
+    startChapter === 4 ? [1, 2, 3] : startChapter === 3 ? [1, 2] : startChapter === 2 ? [1] : []
 
   return {
     phase: 'trekking',
     paused: false,
     pos: { ...spawnPos },
-    yaw: Number(Math.atan2(-(sampleRidgeCenterX(spawnZ - 12) - spawnPos.x), 12).toFixed(4)),
-    pitch: isCh2 ? 0.08 : 0.14,
+    yaw: startYaw,
+    pitch: startPitch,
     vel: { x: 0, y: 0, z: 0 },
     isMoving: false,
     paceMode: 1,
     elevationM: startElev,
     maxElevationM: startElev,
-    progressPct: isCh2 ? Number(((-spawnZ) / Math.abs(BAXIAN_TEMPLE_POS.z) * 100).toFixed(1)) : 0,
-    maxProgressPct: isCh2 ? Number(((-spawnZ) / Math.abs(BAXIAN_TEMPLE_POS.z) * 100).toFixed(1)) : 0,
+    progressPct: startProgress,
+    maxProgressPct: startProgress,
     totalDistanceM: 0,
     zoneId: startZone.id,
     zoneName: startZone.name,
     chapterIndex: startZone.chapterIndex,
-    slopeDeg: isCh2 ? 6 : 11,
+    slopeDeg: startChapter === 4 ? 10 : startChapter === 3 ? 11 : startChapter === 2 ? 6 : 11,
     nearCliffEdge: false,
     inDeadEnd: false,
     inStreamZone: false,
+    inColdPool: startInColdPool,
+    nearMistForkWarn: false,
+    iceHazardActive: startChapter === 4 && startZone.snowBase >= 0.3,
     nearbyInteractableId: null,
     nearBaiyunExit: false,
     nearCampId: null,
     nearSummit: false,
     collidedBoundary: false,
-    coreTempC: isCh2 ? 36.8 : 37.0,
-    minCoreTempC: isCh2 ? 36.8 : 37.0,
+    coreTempC: startChapter === 4 ? 36.5 : startChapter === 3 ? 36.4 : startChapter === 2 ? 36.8 : 37.0,
+    minCoreTempC: startChapter === 4 ? 36.5 : startChapter === 3 ? 36.4 : startChapter === 2 ? 36.8 : 37.0,
     tempRatePerSec: 0,
-    innerMoisturePct: isCh2 ? 18 : 10,
-    maxInnerMoisturePct: isCh2 ? 18 : 10,
+    innerMoisturePct: startChapter === 4 ? 24 : startChapter === 3 ? 32 : startChapter === 2 ? 18 : 10,
+    maxInnerMoisturePct: startChapter === 4 ? 24 : startChapter === 3 ? 32 : startChapter === 2 ? 18 : 10,
     moistureRatePerSec: 0,
-    stamina: isCh2 ? 92 : 100,
-    hydration: isCh2 ? 88 : 96,
-    visibility: 96,
+    stamina: startChapter === 4 ? 84 : startChapter === 3 ? 78 : startChapter === 2 ? 92 : 100,
+    hydration: startChapter === 4 ? 76 : startChapter === 3 ? 64 : startChapter === 2 ? 88 : 96,
+    visibility: startChapter === 4 ? 72 : startChapter === 3 ? 92 : 96,
     day: startDay,
     hourOfDay: startHour,
     daylightPeriod: getDaylightPeriod(startHour),
@@ -491,7 +549,7 @@ export function createTrekSession(
     windSpeedMs: startWind,
     windChillTempC: calcWindChill(startTemp, startWind),
     snowCover: startZone.snowBase,
-    fogDensity: 0.12,
+    fogDensity: startWeather === 'fog' ? 0.72 : 0.12,
     windBoostSec: 0,
     gustPhase: 'calm',
     gustDir: 1,
@@ -519,10 +577,10 @@ export function createTrekSession(
     exploredKeys: sampleExploredKeys(spawnPos, EXPLORE_RADIUS_M),
     trailPoints: [{ x: spawnPos.x, z: spawnPos.z, elevationM: startElev, day: startDay }],
     activeEvent: null,
-    triggeredEventIds: isCh2 ? ['ch1_swollen_stream', 'ch1_huoshaopo_sweat', 'ch1_bonsai_overlook'] : [],
+    triggeredEventIds: preTriggered,
     inspectedInteractables: [],
     unlockedAlbumIds: [],
-    completedChapters: isCh2 ? [1] : [],
+    completedChapters: preCompleted,
     eventCooldownSec: 12,
     elapsedSec: 0,
     lastLogTickSec: 0,
@@ -592,6 +650,9 @@ export function getActiveGearSynergies(state: TrekState): { id: string; label: s
 
 export function getGpsGuidance(state: TrekState): string {
   if ((state.inventory.gps || 0) <= 0) return ''
+  if (state.nearMistForkWarn && !state.inDeadEnd) {
+    return '前方左侧为闭塞支岔，主脊偏右沿玛尼堆直行'
+  }
   const cx = sampleRidgeCenterX(state.pos.z)
   const dx = cx - state.pos.x
   if (Math.abs(dx) < 1.8) return '主脊正中'
@@ -772,7 +833,8 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
     state.boiledAtCamp = false
     state.headlampOn = false
     const zone = sampleZoneAt(state.pos.x, state.pos.z)
-    state.ambientTempC = computeAmbientTempC(state.elevationM, state.hourOfDay, 'clear')
+    state.inColdPool = isInValleyColdPool(zone.id, state.hourOfDay)
+    state.ambientTempC = computeAmbientTempC(state.elevationM, state.hourOfDay, 'clear', state.inColdPool)
     state.windSpeedMs = computeWindSpeedMs(zone, 'clear', 0)
     state.windChillTempC = calcWindChill(state.ambientTempC, state.windSpeedMs)
     state.visibility = clamp(state.visibility + 28, 70, 100)
@@ -1301,6 +1363,8 @@ export function stepTrek3D(
   // Sub-stepped collision so 3x sprint never tunnels across narrow knife-edge or skips camps
   const prevInDeadEnd = state.inDeadEnd
   const prevInStreamZone = state.inStreamZone
+  const prevInColdPool = state.inColdPool
+  const prevInteractableId = state.nearbyInteractableId
   const prevNearExit = state.nearBaiyunExit
   const prevNearCamp = state.nearCampId
   const prevPos = state.pos
@@ -1336,13 +1400,18 @@ export function stepTrek3D(
   state.nearCliffEdge = col.nearCliffEdge
   state.inDeadEnd = col.inDeadEnd
   state.inStreamZone = col.inStreamZone
+  state.inColdPool = isInValleyColdPool(col.zone.id, state.hourOfDay)
+  state.nearMistForkWarn =
+    Math.hypot(col.pos.x - MIST_FORK_POS.x, col.pos.z - MIST_FORK_POS.z) <= 10 && !col.inDeadEnd
+  state.iceHazardActive =
+    col.zone.id === 'stone_sea' && (state.snowCover >= 0.3 || col.slopeDeg >= 10)
   state.nearbyInteractableId = col.nearbyInteractableId
   state.nearBaiyunExit = col.nearBaiyunExit
   state.nearCampId = col.nearCampId
   state.nearSummit = col.nearSummit
   state.isMoving = hasInput || Math.hypot(state.vel.x, state.vel.z) > 0.25
 
-  // Real crampon slip feedback on snowy / steep slopes when missing crampons
+  // Real crampon slip feedback on snowy / steep slopes & Ch4 ice-glazed stone sea
   if (
     hasCrampons &&
     slipperyTerrain &&
@@ -1354,12 +1423,22 @@ export function stepTrek3D(
     emitItemVoice(state, 'crampons', nowMs)
     majorChange = true
   }
-  if (state.isMoving && slipperyTerrain && !hasCrampons && state.slipCooldownSec <= 0) {
-    if (Math.random() < dt * (state.weather === 'blizzard' ? 0.35 : 0.16)) {
+  const activeSlipZone = slipperyTerrain || state.iceHazardActive
+  if (state.isMoving && activeSlipZone && !hasCrampons && state.slipCooldownSec <= 0) {
+    const baseSlipRate = state.weather === 'blizzard' ? 0.35 : 0.16
+    const slipRate = state.iceHazardActive
+      ? baseSlipRate * 1.6 * (hasPoles ? 0.5 : 1.0)
+      : baseSlipRate
+    if (Math.random() < dt * slipRate) {
       state.slipCooldownSec = 9
-      state.stamina = clamp(state.stamina - 4, 0, 100)
-      state.cameraShake = Math.max(state.cameraShake, 0.36)
-      appendLog(state, '脚下冰雪打滑！未穿十齿冰爪，移速 -28% 且损耗体力 4%。')
+      state.stamina = clamp(state.stamina - (state.iceHazardActive ? 5 : 4), 0, 100)
+      state.cameraShake = Math.max(state.cameraShake, state.iceHazardActive ? 0.42 : 0.36)
+      appendLog(
+        state,
+        state.iceHazardActive
+          ? '冰壳花岗岩打滑！携带十齿冰爪可彻底免疫。'
+          : '脚下冰雪打滑！未穿十齿冰爪，移速 -28% 且损耗体力 4%。',
+      )
       emitSlipVoice(state, nowMs)
       onHaptic?.('light')
       majorChange = true
@@ -1411,6 +1490,23 @@ export function stepTrek3D(
       majorChange = true
     }
   }
+  if (state.inColdPool && !prevInColdPool && !shelteredByTent) {
+    if (emitColdVoice(state, 'pool', nowMs)) {
+      majorChange = true
+    }
+  }
+  if (col.nearbyInteractableId && col.nearbyInteractableId !== prevInteractableId) {
+    if (
+      col.nearbyInteractableId === 'shuowozi_spring' ||
+      col.nearbyInteractableId === 'baiyun_exit_sign' ||
+      col.nearbyInteractableId === 'feijiliang_memorial' ||
+      col.nearbyInteractableId === 'stone_sea_ring'
+    ) {
+      if (emitLandmarkVoice(state, col.nearbyInteractableId, nowMs)) {
+        majorChange = true
+      }
+    }
+  }
   if (col.nearBaiyunExit && !prevNearExit) {
     appendLog(state, '已抵达「白云峡安全下撤口」，点击右下安全下撤可平安收官。')
     onHaptic?.('light')
@@ -1438,7 +1534,7 @@ export function stepTrek3D(
   }
 
   // Microclimate & terrain snow cover smoothing
-  const targetTemp = computeAmbientTempC(state.elevationM, state.hourOfDay, state.weather)
+  const targetTemp = computeAmbientTempC(state.elevationM, state.hourOfDay, state.weather, state.inColdPool)
   const targetWind = computeWindSpeedMs(col.zone, state.weather, state.windBoostSec)
   const climateBlend = 1 - Math.exp(-1.1 * dt)
   state.ambientTempC = Number(lerp(state.ambientTempC, targetTemp, climateBlend).toFixed(1))
@@ -1710,13 +1806,38 @@ export function stepTrek3D(
     col.zone.id === 'bonsai_garden' &&
     state.pos.z <= -144 &&
     !state.triggeredEventIds.includes('ch1_bonsai_overlook')
+  const urgentBaiyunFarewell =
+    col.nearBaiyunExit && !state.triggeredEventIds.includes('ch3_baiyun_farewell')
+  const urgentDeadEndTrap =
+    col.inDeadEnd && !state.triggeredEventIds.includes('ch4_deadend_trap')
+  const urgentCh3Depart =
+    state.pos.z <= -422 && !state.triggeredEventIds.includes('ch3_shuowozi_depart')
+  const urgentCh4Complete =
+    state.pos.z <= -502 && !state.triggeredEventIds.includes('ch4_stone_sea_complete')
+  const urgentColdPool =
+    state.inColdPool &&
+    !shelteredByTent &&
+    !state.triggeredEventIds.includes('ch3_valley_cold_pool')
 
-  if (!shelteredByTent && (state.eventCooldownSec <= 0 || urgentBlizzardTrigger || urgentTempTrigger || urgentMilestoneTrigger)) {
+  if (
+    !shelteredByTent &&
+    (state.eventCooldownSec <= 0 ||
+      urgentBlizzardTrigger ||
+      urgentTempTrigger ||
+      urgentMilestoneTrigger ||
+      urgentBaiyunFarewell ||
+      urgentDeadEndTrap ||
+      urgentCh3Depart ||
+      urgentCh4Complete ||
+      urgentColdPool)
+  ) {
     const candidates = TREK_EVENTS.filter((evt) => {
       if (state.triggeredEventIds.includes(evt.id)) return false
       if (evt.zoneIds && !evt.zoneIds.includes(col.zone.id)) return false
       if (evt.weatherKinds && !evt.weatherKinds.includes(state.weather)) return false
       if (evt.requireNight && state.daylightPeriod !== 'night') return false
+      if (evt.requireNearBaiyunExit && !col.nearBaiyunExit) return false
+      if (evt.requireInDeadEnd && !col.inDeadEnd) return false
       if (evt.maxCoreTempC !== undefined && state.coreTempC > evt.maxCoreTempC) return false
       if (evt.minZ !== undefined && state.pos.z < evt.minZ) return false
       if (evt.maxZ !== undefined && state.pos.z > evt.maxZ) return false
@@ -1724,8 +1845,16 @@ export function stepTrek3D(
       if (evt.minMoisturePct !== undefined && state.innerMoisturePct < evt.minMoisturePct) return false
       if (evt.minProgressPct !== undefined && state.progressPct < evt.minProgressPct) return false
       if (evt.maxProgressPct !== undefined && state.progressPct > evt.maxProgressPct) return false
-      if (evt.minHourOfDay !== undefined && state.hourOfDay < evt.minHourOfDay) return false
-      if (evt.maxHourOfDay !== undefined && state.hourOfDay > evt.maxHourOfDay) return false
+      if (
+        evt.minHourOfDay !== undefined &&
+        evt.maxHourOfDay !== undefined &&
+        evt.minHourOfDay > evt.maxHourOfDay
+      ) {
+        if (state.hourOfDay < evt.minHourOfDay && state.hourOfDay > evt.maxHourOfDay) return false
+      } else {
+        if (evt.minHourOfDay !== undefined && state.hourOfDay < evt.minHourOfDay) return false
+        if (evt.maxHourOfDay !== undefined && state.hourOfDay > evt.maxHourOfDay) return false
+      }
       if (evt.requiresAnyGear && !evt.requiresAnyGear.some((gid) => (state.inventory[gid] || 0) > 0)) {
         return false
       }
