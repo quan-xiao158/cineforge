@@ -1,5 +1,6 @@
 import {
   AOTAI_CAMPS,
+  AOTAI_LANDMARKS,
   BAIYUN_EXIT_POS,
   BAXIAN_TEMPLE_POS,
   CH1_OFFSET_Z,
@@ -15,6 +16,24 @@ import {
   type AotaiZoneDef,
   type Vec3,
 } from './aotai-map'
+import {
+  createVoiceTracker,
+  emitCampVoice,
+  emitColdVoice,
+  emitFatigueVoice,
+  emitItemVoice,
+  emitLandmarkVoice,
+  emitMoistureVoice,
+  emitSlipVoice,
+  emitThirstVoice,
+  emitWeatherVoice,
+  emitWindVoice,
+  expireVoiceLine,
+  type ActiveVoiceLine,
+  type VoiceCategory,
+  type VoiceLine,
+  type VoiceTracker,
+} from './trek-voice'
 import {
   INTERACTABLE_EVENTS,
   GEAR_ITEMS,
@@ -32,7 +51,18 @@ import {
   type WeatherKind,
 } from './aotai-data'
 
-export type { WeatherKind, DaylightPeriod, TrekEvent, TrekEventChoice, TrekOutcomeId, GearId }
+export type {
+  WeatherKind,
+  DaylightPeriod,
+  TrekEvent,
+  TrekEventChoice,
+  TrekOutcomeId,
+  GearId,
+  ActiveVoiceLine,
+  VoiceCategory,
+  VoiceLine,
+  VoiceTracker,
+}
 
 export type CampActionKind = 'pitch_tent' | 'boil_snow' | 'sleep_night' | 'pack_up'
 export type PaceMode = 1 | 2 | 3
@@ -47,6 +77,9 @@ export type EquipAnimKind =
   | 'headlamp'
   | 'ration'
   | 'filter'
+  | 'down_on'
+  | 'down_off'
+  | 'crampons'
 
 export type GearLoadout = Record<GearId, number>
 
@@ -188,6 +221,9 @@ export interface TrekState {
   log: string
   logHistory: string[]
   activeEquipAnim: EquipAnimState | null
+  activeVoiceLine: ActiveVoiceLine | null
+  voiceLastAt: VoiceTracker
+  cramponsAnimShown?: boolean
   cliffHapticCooldownSec: number
   outcome: TrekOutcomeId | null
   retreatReason: string
@@ -303,13 +339,16 @@ function appendLog(state: TrekState, msg: string) {
 const EQUIP_ANIM_MS: Record<EquipAnimKind, number> = {
   poles: 900,
   gps: 1550,
-  foil: 1650,
-  stove: 1950,
-  tent: 2100,
-  thermos: 1450,
+  foil: 1900,
+  stove: 2300,
+  tent: 2400,
+  thermos: 1800,
   headlamp: 700,
-  ration: 1200,
-  filter: 1300,
+  ration: 1500,
+  filter: 1600,
+  down_on: 1200,
+  down_off: 1200,
+  crampons: 1400,
 }
 
 export function triggerEquipAnim(
@@ -490,6 +529,9 @@ export function createTrekSession(
     log: startLog,
     logHistory: [startLog],
     activeEquipAnim: null,
+    activeVoiceLine: null,
+    voiceLastAt: createVoiceTracker(),
+    cramponsAnimShown: false,
     cliffHapticCooldownSec: 0,
     outcome: null,
     retreatReason: '',
@@ -525,6 +567,8 @@ export function toggleDownJacket(state: TrekState): boolean {
     return false
   }
   state.wearingDown = !state.wearingDown
+  triggerEquipAnim(state, state.wearingDown ? 'down_on' : 'down_off')
+  emitItemVoice(state, state.wearingDown ? 'down_on' : 'down_off')
   appendLog(
     state,
     state.wearingDown
@@ -649,6 +693,7 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
     state.isCamping = true
     state.blizzardExposeSec = 0
     triggerEquipAnim(state, 'tent')
+    emitCampVoice(state, 'pitch_tent')
     if (status.camp && !state.campsUsed.includes(status.camp.name)) {
       state.campsUsed.push(status.camp.name)
     }
@@ -679,6 +724,7 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
     }
     state.boiledAtCamp = true
     triggerEquipAnim(state, 'stove')
+    emitCampVoice(state, 'boil_snow')
     if (hasPot) {
       state.hydration = clamp(state.hydration + 50, 0, 100)
       state.coreTempC = Number(clamp(state.coreTempC + 1.35, 34.0, 37.0).toFixed(2))
@@ -735,6 +781,7 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
       state.stamina = 94
       state.coreTempC = Number(Math.min(37.0, Math.max(state.coreTempC, 36.85)).toFixed(2))
       state.hydration = clamp(state.hydration - 8, 25, 100)
+      emitCampVoice(state, 'sleep_night_good')
       const msg = `顶过夜间 ${nightLow}℃ 严寒！D${state.day} 06:45 日照金山放晴，体力恢复至 94%。`
       state.lastCampMsg = msg
       appendLog(state, msg)
@@ -747,6 +794,7 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
     )
     state.minCoreTempC = Math.min(state.minCoreTempC, state.coreTempC)
     state.hydration = clamp(state.hydration - 14, 10, 100)
+    emitCampVoice(state, 'sleep_night_rough')
 
     if (state.coreTempC <= 35.0) {
       state.phase = 'summary'
@@ -770,6 +818,7 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
   state.tentPos = null
   state.boiledAtCamp = false
   state.isCamping = false
+  emitCampVoice(state, 'pack_up')
   const msg = '已收拢四季帐拔营，继续沿主脊前行。'
   state.lastCampMsg = msg
   appendLog(state, msg)
@@ -787,6 +836,9 @@ export function toggleHeadlamp(state: TrekState): boolean {
   }
   state.headlampOn = !state.headlampOn
   triggerEquipAnim(state, 'headlamp')
+  if (state.headlampOn) {
+    emitItemVoice(state, 'headlamp')
+  }
   appendLog(state, state.headlampOn ? '已开启强光头灯，冷白光束划开暮色。' : '已关闭头灯节省电量。')
   return state.headlampOn
 }
@@ -801,6 +853,7 @@ export function applyConsumableItem(state: TrekState, id: GearId): boolean {
     state.coreTempC = Number(clamp(state.coreTempC + gain, 34.0, 37.0).toFixed(2))
     state.stamina = clamp(state.stamina + 8, 0, 100)
     triggerEquipAnim(state, 'foil')
+    emitItemVoice(state, 'foil')
     appendLog(
       state,
       state.starterBonusId === 'foil'
@@ -814,6 +867,7 @@ export function applyConsumableItem(state: TrekState, id: GearId): boolean {
     state.stamina = clamp(state.stamina + 40, 0, 100)
     state.coreTempC = Number(clamp(state.coreTempC + 0.5, 34.0, 37.0).toFixed(2))
     triggerEquipAnim(state, 'ration')
+    emitItemVoice(state, 'ration')
     appendLog(state, '补充高能冻干路餐：体力 +40%、体温 +0.5℃。')
     return true
   }
@@ -823,6 +877,7 @@ export function applyConsumableItem(state: TrekState, id: GearId): boolean {
     state.coreTempC = Number(clamp(state.coreTempC + 1.0, 34.0, 37.0).toFixed(2))
     state.stamina = clamp(state.stamina + 16, 0, 100)
     triggerEquipAnim(state, 'thermos')
+    emitItemVoice(state, 'thermos')
     appendLog(state, '畅饮热姜水：水分 +34%、核心体温 +1.0℃、体力 +16%。')
     return true
   }
@@ -833,6 +888,7 @@ export function applyConsumableItem(state: TrekState, id: GearId): boolean {
     }
     const hasPot = (state.inventory.pot || 0) > 0
     triggerEquipAnim(state, 'stove')
+    emitItemVoice(state, 'stove')
     if (hasPot) {
       state.hydration = clamp(state.hydration + 42, 0, 100)
       state.coreTempC = Number(clamp(state.coreTempC + 1.25, 34.0, 37.0).toFixed(2))
@@ -854,6 +910,7 @@ export function applyConsumableItem(state: TrekState, id: GearId): boolean {
       state.hydration = clamp(state.hydration + 52, 0, 100)
       state.stamina = clamp(state.stamina + 10, 0, 100)
       triggerEquipAnim(state, 'filter')
+      emitItemVoice(state, 'filter')
       appendLog(
         state,
         nearLake ? '在大爷海冰斗湖边滤芯直饮冰雪融水 +52%！' : '在水窝子滤芯直滤山涧活水 +52%！',
@@ -866,6 +923,7 @@ export function applyConsumableItem(state: TrekState, id: GearId): boolean {
   if (id === 'gps') {
     state.visibility = clamp(state.visibility + 14, 0, 100)
     triggerEquipAnim(state, 'gps')
+    emitItemVoice(state, 'gps')
     appendLog(state, `核对离线轨迹仪：当前${getGpsGuidance(state)}，主脊红线已刷新。`)
     return true
   }
@@ -973,6 +1031,7 @@ export function applyEventChoice(state: TrekState, choice: TrekEventChoice): voi
   }
   if (choice.animKind) {
     triggerEquipAnim(state, choice.animKind)
+    emitItemVoice(state, choice.animKind)
   }
 
   state.activeEvent = null
@@ -1048,9 +1107,10 @@ export function stepTrek3D(
   state.slipCooldownSec = Math.max(0, state.slipCooldownSec - dt)
   state.cameraShake = Math.max(0, state.cameraShake - dt * 1.4)
 
+  const nowMs = Date.now()
   if (
     state.activeEquipAnim &&
-    Date.now() - state.activeEquipAnim.startedAtMs >= state.activeEquipAnim.durationMs
+    nowMs - state.activeEquipAnim.startedAtMs >= state.activeEquipAnim.durationMs
   ) {
     state.activeEquipAnim = null
   }
@@ -1059,6 +1119,9 @@ export function stepTrek3D(
   const prevPeriod = state.daylightPeriod
   advanceClock(state, dt * GAME_HOURS_PER_REAL_SEC)
   let majorChange = prevPeriod !== state.daylightPeriod
+  if (expireVoiceLine(state, nowMs)) {
+    majorChange = true
+  }
 
   // Auto-engage headlamp at dusk if player carries one
   if (
@@ -1115,12 +1178,15 @@ export function stepTrek3D(
       majorChange = true
       if (nextW === 'blizzard') {
         appendLog(state, '初冬暴雪突袭！核心体温开始迅速下降，立刻穿羽绒/扎帐避风或启用急救毯！')
+        emitWeatherVoice(state, 'blizzard', nowMs)
         onHaptic?.('medium')
       } else if (nextW === 'fog') {
         appendLog(state, '白毛风浓雾漫过主脊，湿冷散热加剧，请紧盯轨迹仪红线！')
+        emitWeatherVoice(state, 'fog', nowMs)
         onHaptic?.('light')
       } else if (nextW === 'clear') {
         appendLog(state, '风雪暂歇云海裂开，秦岭晴空重新显现！')
+        emitWeatherVoice(state, 'clear', nowMs)
       }
     }
     state.weatherTimerSec = nextW === 'blizzard' ? 28 + Math.random() * 14 : 26 + Math.random() * 18
@@ -1185,6 +1251,7 @@ export function stepTrek3D(
     Math.hypot(state.pos.x - state.tentPos.x, state.pos.z - state.tentPos.z) <= 5.5
 
   // Periodic 9-level crosswind gust cycle on Maijie knife-edge ridge (maijie_ridge)
+  const prevGustPhase = state.gustPhase
   if (currentZone.id === 'maijie_ridge' && !shelteredByTent) {
     state.gustCycleSec += dt
     if (state.gustCycleSec >= 10.0) {
@@ -1200,6 +1267,11 @@ export function stepTrek3D(
   } else {
     state.gustPhase = 'calm'
     state.gustCycleSec = 0
+  }
+  if (state.gustPhase !== prevGustPhase && (state.gustPhase === 'windup' || state.gustPhase === 'gust')) {
+    if (emitWindVoice(state, state.gustPhase, nowMs)) {
+      majorChange = true
+    }
   }
 
   // Crosswind push reduced by trekking poles & steady 1x pace
@@ -1228,6 +1300,7 @@ export function stepTrek3D(
 
   // Sub-stepped collision so 3x sprint never tunnels across narrow knife-edge or skips camps
   const prevInDeadEnd = state.inDeadEnd
+  const prevInStreamZone = state.inStreamZone
   const prevNearExit = state.nearBaiyunExit
   const prevNearCamp = state.nearCampId
   const prevPos = state.pos
@@ -1270,12 +1343,24 @@ export function stepTrek3D(
   state.isMoving = hasInput || Math.hypot(state.vel.x, state.vel.z) > 0.25
 
   // Real crampon slip feedback on snowy / steep slopes when missing crampons
+  if (
+    hasCrampons &&
+    slipperyTerrain &&
+    !state.cramponsAnimShown &&
+    !state.activeEquipAnim
+  ) {
+    state.cramponsAnimShown = true
+    triggerEquipAnim(state, 'crampons')
+    emitItemVoice(state, 'crampons', nowMs)
+    majorChange = true
+  }
   if (state.isMoving && slipperyTerrain && !hasCrampons && state.slipCooldownSec <= 0) {
     if (Math.random() < dt * (state.weather === 'blizzard' ? 0.35 : 0.16)) {
       state.slipCooldownSec = 9
       state.stamina = clamp(state.stamina - 4, 0, 100)
       state.cameraShake = Math.max(state.cameraShake, 0.36)
       appendLog(state, '脚下冰雪打滑！未穿十齿冰爪，移速 -28% 且损耗体力 4%。')
+      emitSlipVoice(state, nowMs)
       onHaptic?.('light')
       majorChange = true
     }
@@ -1317,8 +1402,14 @@ export function stepTrek3D(
 
   if (col.inDeadEnd && !prevInDeadEnd) {
     appendLog(state, '乱石封堵！这里是石海迷途支岔，请退回右侧主脊玛尼堆。')
+    emitLandmarkVoice(state, 'mist_deadend', nowMs)
     onHaptic?.('medium')
     majorChange = true
+  }
+  if (col.inStreamZone && !prevInStreamZone) {
+    if (emitMoistureVoice(state, 'stream', nowMs)) {
+      majorChange = true
+    }
   }
   if (col.nearBaiyunExit && !prevNearExit) {
     appendLog(state, '已抵达「白云峡安全下撤口」，点击右下安全下撤可平安收官。')
@@ -1330,6 +1421,19 @@ export function stepTrek3D(
     if (camp) {
       appendLog(state, `进入「${camp.name}」范围，点击扎营休整可搭帐烧雪。`)
       majorChange = true
+    }
+  }
+  for (const lm of AOTAI_LANDMARKS) {
+    if (lm.id === 'tangkou_gate' || lm.id === 'swollen_stream' || lm.id === 'mist_deadend') {
+      continue
+    }
+    if (state.voiceLastAt.spokenLandmarks.includes(lm.id)) continue
+    const triggerDist = lm.kind === 'lake' ? DAYEHAI_RADIUS + 11 : lm.kind === 'camp' || lm.kind === 'exit' || lm.kind === 'summit' ? 12 : 10
+    if (Math.hypot(state.pos.x - lm.pos.x, state.pos.z - lm.pos.z) <= triggerDist) {
+      if (emitLandmarkVoice(state, lm.id, nowMs)) {
+        majorChange = true
+      }
+      break
     }
   }
 
@@ -1526,6 +1630,26 @@ export function stepTrek3D(
   state.frostOverlay = Number(
     lerp(state.frostOverlay, frostTarget, 1 - Math.exp(-2.2 * dt)).toFixed(3),
   )
+
+  // First-person physiological voice monologue triggers (cooldown/preemption enforced in trek-voice)
+  if (!shelteredByTent) {
+    if (state.coreTempC < 35.6) {
+      if (emitColdVoice(state, 'critical', nowMs)) majorChange = true
+    } else if (state.coreTempC < 36.3) {
+      if (emitColdVoice(state, 'mild', nowMs)) majorChange = true
+    } else if (state.windChillTempC <= -10) {
+      if (emitColdVoice(state, 'windchill', nowMs)) majorChange = true
+    }
+    if (state.innerMoisturePct >= 50) {
+      if (emitMoistureVoice(state, 'high', nowMs)) majorChange = true
+    }
+  }
+  if (state.hydration <= 30) {
+    if (emitThirstVoice(state, nowMs)) majorChange = true
+  }
+  if (state.stamina <= 25) {
+    if (emitFatigueVoice(state, nowMs)) majorChange = true
+  }
 
   // Summit victory check!
   if (

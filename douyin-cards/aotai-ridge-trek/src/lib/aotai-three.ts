@@ -70,13 +70,47 @@ interface PrimitiveProto {
   material: InstanceType<ThreeNS['Material']>
 }
 
-interface SnowSeed {
+interface FlakeSeed {
+  ox: number
+  oy: number
+  oz: number
+  speed: number
+  swirlFreq: number
+  swirlAmp: number
+  phase: number
+  size: number
+  baseAlpha: number
+  spin: number
+}
+
+interface StreakSeed {
   ox: number
   oy: number
   oz: number
   speed: number
   phase: number
   len: number
+  driftBaseY: number
+}
+
+interface SteamPuff {
+  active: boolean
+  age: number
+  life: number
+  x: number
+  y: number
+  z: number
+  vx: number
+  vy: number
+  vz: number
+  s0: number
+  s1: number
+  alpha: number
+  r: number
+  g: number
+  b: number
+  rot: number
+  vrot: number
 }
 
 const TERRAIN_SEG_X = 112
@@ -94,7 +128,13 @@ const TERRAIN_X_SPAN = CORRIDOR_RENDER_HALF_W * 2 // 170
 const SHADOW_W = 192
 const SHADOW_H = 512
 
-const SNOW_PARTICLE_COUNT = 760
+const NEAR_FLAKE_COUNT = 90
+const MID_FLAKE_COUNT = 480
+const MAX_FLAKE_INSTANCES = NEAR_FLAKE_COUNT + MID_FLAKE_COUNT // 570
+const SLEET_FLAKE_COUNT = 230
+const MAX_STREAK_INSTANCES = 230 // 570 + 230 = 800 strict ceiling across 2 Draw Calls
+const BLIZZARD_DRIFT_COUNT = 120
+const STEAM_POOL_SIZE = 24
 const MAX_CONTACT_SHADOWS = 1024
 const EYE_HEIGHT_M = 1.65
 
@@ -146,6 +186,92 @@ function makeSolidTexture(
   tex.colorSpace = THREE.NoColorSpace
   tex.needsUpdate = true
   return tex
+}
+
+/** Pure-memory 64x64 RGBA radial Gaussian soft core + subtle 3-lobe fluffy snowflake (fades cleanly to alpha 0). */
+function makeSnowflakeTexture(THREE: ThreeNS) {
+  const size = 64
+  const data = new Uint8Array(size * size * 4)
+  for (let iy = 0; iy < size; iy++) {
+    const v = ((iy + 0.5) / size) * 2 - 1
+    for (let ix = 0; ix < size; ix++) {
+      const u = ((ix + 0.5) / size) * 2 - 1
+      const r = Math.hypot(u, v)
+      const edgeFade = 1 - smoothstep(0.58, 0.96, r)
+      let alpha = 0
+      let coreBoost = 0
+      if (edgeFade > 0) {
+        const gaussCore = Math.exp(-r * r * 5.2)
+        const l0 = Math.exp(-(Math.pow(u - 0.24, 2) + v * v) * 9.8)
+        const l1 = Math.exp(-(Math.pow(u + 0.12, 2) + Math.pow(v - 0.2078, 2)) * 9.8)
+        const l2 = Math.exp(-(Math.pow(u + 0.12, 2) + Math.pow(v + 0.2078, 2)) * 9.8)
+        const lobes = (l0 + l1 + l2) * 0.17
+        const shape = clampNum(gaussCore * 0.86 + lobes, 0, 1) * edgeFade
+        alpha = Math.round(shape * 235)
+        coreBoost = gaussCore
+      }
+      const idx = (iy * size + ix) * 4
+      data[idx] = Math.round(lerpNum(236, 250, coreBoost))
+      data[idx + 1] = Math.round(lerpNum(244, 252, coreBoost))
+      data[idx + 2] = 255
+      data[idx + 3] = alpha
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
+  tex.wrapS = THREE.ClampToEdgeWrapping
+  tex.wrapT = THREE.ClampToEdgeWrapping
+  tex.magFilter = THREE.LinearFilter
+  tex.minFilter = THREE.LinearFilter
+  tex.generateMipmaps = false
+  tex.colorSpace = THREE.NoColorSpace
+  tex.needsUpdate = true
+  return tex
+}
+
+/** Pure-memory 16x64 RGBA tapered bright-center rain streak fading cleanly to alpha 0 at all edges. */
+function makeRainStreakTexture(THREE: ThreeNS) {
+  const w = 16
+  const h = 64
+  const data = new Uint8Array(w * h * 4)
+  for (let iy = 0; iy < h; iy++) {
+    const v = (iy + 0.5) / h // 0=bottom falling head, 1=top trailing tail
+    const headIn = smoothstep(0.02, 0.15, v)
+    const tailOut = Math.pow(1 - smoothstep(0.18, 0.96, v), 1.45)
+    const vEnv = headIn * tailOut
+    const sigma = lerpNum(0.24, 0.10, smoothstep(0.12, 0.92, v))
+    for (let ix = 0; ix < w; ix++) {
+      const u = ((ix + 0.5) / w) * 2 - 1
+      const absU = Math.abs(u)
+      const hEdge = 1 - smoothstep(0.56, 0.94, absU)
+      const hCore = Math.exp(-(u * u) / (2 * sigma * sigma))
+      const a = iy === 0 || iy === h - 1 ? 0 : Math.round(clampNum(hCore * hEdge * vEnv, 0, 1) * 238)
+      const bright = hCore * (1 - v * 0.35)
+      const idx = (iy * w + ix) * 4
+      data[idx] = Math.round(lerpNum(208, 240, bright))
+      data[idx + 1] = Math.round(lerpNum(226, 247, bright))
+      data[idx + 2] = 255
+      data[idx + 3] = a
+    }
+  }
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat)
+  tex.wrapS = THREE.ClampToEdgeWrapping
+  tex.wrapT = THREE.ClampToEdgeWrapping
+  tex.magFilter = THREE.LinearFilter
+  tex.minFilter = THREE.LinearFilter
+  tex.generateMipmaps = false
+  tex.colorSpace = THREE.NoColorSpace
+  tex.needsUpdate = true
+  return tex
+}
+
+function posMod(v: number, span: number): number {
+  return ((v % span) + span) % span
+}
+
+function backOutEase(t: number): number {
+  const s = 1.70158
+  const u = t - 1
+  return 1 + u * u * ((s + 1) * u + s)
 }
 
 function disposeObjectTree(root: { traverse: (cb: (obj: unknown) => void) => void }) {
@@ -1322,35 +1448,247 @@ export function createAotaiThree(
     mats.push(streamMat)
 
     // ---------------------------------------------------------------------
-    // 5. Wind-driven slanted snow / sleet particle system (1 Draw Call)
+    // 5. Feathered 4-state altitude/temperature precipitation (2 Draw Calls, <= 800 instances)
+    //    Reuses pure-memory DataTextures (zero DOM canvas, zero network fetches).
     // ---------------------------------------------------------------------
-    const snowGeo = new THREE.PlaneGeometry(0.055, 0.42)
-    const snowMat = new THREE.MeshBasicMaterial({
-      color: 0xeef5fc,
+    const snowTex = makeSnowflakeTexture(THREE)
+    const rainTex = makeRainStreakTexture(THREE)
+    texs.push(snowTex, rainTex)
+
+    const flakeGeo = new THREE.PlaneGeometry(1, 1)
+    const flakeAlphas = new Float32Array(MAX_FLAKE_INSTANCES)
+    const flakeAlphaAttr = new THREE.InstancedBufferAttribute(flakeAlphas, 1)
+    flakeGeo.setAttribute('aAlpha', flakeAlphaAttr)
+    const flakeUniforms = {
+      uMap: { value: snowTex },
+      uColor: { value: new THREE.Color(0xf0f6fc) },
+      uOpacity: { value: 1.0 },
+    }
+    const flakeMat = new THREE.ShaderMaterial({
+      uniforms: flakeUniforms,
       transparent: true,
-      opacity: 0.0,
-      side: THREE.DoubleSide,
       depthWrite: false,
+      side: THREE.DoubleSide,
       fog: false,
+      vertexShader: `
+        attribute float aAlpha;
+        varying vec2 vUv;
+        varying float vAlpha;
+        void main() {
+          vUv = uv;
+          vAlpha = aAlpha;
+          vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying float vAlpha;
+        void main() {
+          vec4 tex = texture2D(uMap, vUv);
+          float a = tex.a * vAlpha * uOpacity;
+          if (a < 0.008) discard;
+          gl_FragColor = vec4(tex.rgb * uColor, a);
+        }
+      `,
     })
-    const snowInst = new THREE.InstancedMesh(snowGeo, snowMat, SNOW_PARTICLE_COUNT)
-    snowInst.frustumCulled = false
-    scene.add(snowInst)
-    geos.push(snowGeo)
-    mats.push(snowMat)
-    insts.push(snowInst)
+    const flakeInst = new THREE.InstancedMesh(flakeGeo, flakeMat, MAX_FLAKE_INSTANCES)
+    flakeInst.frustumCulled = false
+    flakeInst.visible = false
+    flakeInst.count = 0
+    scene.add(flakeInst)
+    geos.push(flakeGeo)
+    mats.push(flakeMat)
+    insts.push(flakeInst)
+
+    const streakGeo = new THREE.PlaneGeometry(0.018, 0.55)
+    const streakAlphas = new Float32Array(MAX_STREAK_INSTANCES)
+    const streakAlphaAttr = new THREE.InstancedBufferAttribute(streakAlphas, 1)
+    streakGeo.setAttribute('aAlpha', streakAlphaAttr)
+    const streakUniforms = {
+      uMap: { value: rainTex },
+      uColor: { value: new THREE.Color(0xe6f1fb) },
+      uOpacity: { value: 1.0 },
+    }
+    const streakMat = new THREE.ShaderMaterial({
+      uniforms: streakUniforms,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+      vertexShader: `
+        attribute float aAlpha;
+        varying vec2 vUv;
+        varying float vAlpha;
+        void main() {
+          vUv = uv;
+          vAlpha = aAlpha;
+          vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying float vAlpha;
+        void main() {
+          vec4 tex = texture2D(uMap, vUv);
+          float a = tex.a * vAlpha * uOpacity;
+          if (a < 0.008) discard;
+          gl_FragColor = vec4(tex.rgb * uColor, a);
+        }
+      `,
+    })
+    const streakInst = new THREE.InstancedMesh(streakGeo, streakMat, MAX_STREAK_INSTANCES)
+    streakInst.frustumCulled = false
+    streakInst.visible = false
+    streakInst.count = 0
+    scene.add(streakInst)
+    geos.push(streakGeo)
+    mats.push(streakMat)
+    insts.push(streakInst)
 
     const snowRng = makeRng(202612)
-    const snowSeeds: SnowSeed[] = []
-    for (let i = 0; i < SNOW_PARTICLE_COUNT; i++) {
-      snowSeeds.push({
-        ox: (snowRng() - 0.5) * 32,
-        oy: (snowRng() - 0.5) * 18,
-        oz: (snowRng() - 0.5) * 32,
-        speed: 4.5 + snowRng() * 5.2,
+    const flakeSeeds: FlakeSeed[] = []
+    for (let i = 0; i < MAX_FLAKE_INSTANCES; i++) {
+      const isNear = i < NEAR_FLAKE_COUNT
+      const spreadXZ = isNear ? 10.5 : 28.0
+      const spreadY = isNear ? 7.5 : 15.0
+      flakeSeeds.push({
+        ox: (snowRng() - 0.5) * spreadXZ,
+        oy: (snowRng() - 0.5) * spreadY,
+        oz: (snowRng() - 0.5) * spreadXZ,
+        speed: isNear ? 0.95 + snowRng() * 0.85 : 0.72 + snowRng() * 1.15,
+        swirlFreq: isNear ? 0.55 + snowRng() * 0.65 : 0.75 + snowRng() * 1.15,
+        swirlAmp: isNear ? 0.45 + snowRng() * 0.55 : 0.65 + snowRng() * 1.25,
         phase: snowRng() * Math.PI * 2,
-        len: 0.55 + snowRng() * 1.15,
+        size: isNear ? 0.12 + snowRng() * 0.07 : 0.045 + snowRng() * 0.035,
+        baseAlpha: isNear ? 0.38 : 0.66 + snowRng() * 0.22,
+        spin: (snowRng() - 0.5) * 1.6,
       })
+    }
+    const streakSeeds: StreakSeed[] = []
+    for (let i = 0; i < MAX_STREAK_INSTANCES; i++) {
+      streakSeeds.push({
+        ox: (snowRng() - 0.5) * 24,
+        oy: (snowRng() - 0.5) * 15,
+        oz: (snowRng() - 0.5) * 24,
+        speed: 8.5 + snowRng() * 5.2,
+        phase: snowRng() * Math.PI * 2,
+        len: 0.82 + snowRng() * 0.55,
+        driftBaseY: 0.12 + snowRng() * 1.24,
+      })
+    }
+
+    // 5b. Shared-texture 24-instance steam/spark/dust/droplet pool (0 extra texture slots!)
+    const steamGeo = new THREE.PlaneGeometry(1, 1)
+    const steamAlphas = new Float32Array(STEAM_POOL_SIZE)
+    const steamColors = new Float32Array(STEAM_POOL_SIZE * 3)
+    const steamAlphaAttr = new THREE.InstancedBufferAttribute(steamAlphas, 1)
+    const steamColorAttr = new THREE.InstancedBufferAttribute(steamColors, 3)
+    steamGeo.setAttribute('aAlpha', steamAlphaAttr)
+    steamGeo.setAttribute('aColor', steamColorAttr)
+    const steamMat = new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: snowTex } },
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+      vertexShader: `
+        attribute float aAlpha;
+        attribute vec3 aColor;
+        varying vec2 vUv;
+        varying float vAlpha;
+        varying vec3 vColor;
+        void main() {
+          vUv = uv;
+          vAlpha = aAlpha;
+          vColor = aColor;
+          vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        varying vec2 vUv;
+        varying float vAlpha;
+        varying vec3 vColor;
+        void main() {
+          vec4 tex = texture2D(uMap, vUv);
+          float a = tex.a * vAlpha;
+          if (a < 0.006) discard;
+          gl_FragColor = vec4(tex.rgb * vColor, a);
+        }
+      `,
+    })
+    const steamInst = new THREE.InstancedMesh(steamGeo, steamMat, STEAM_POOL_SIZE)
+    steamInst.frustumCulled = false
+    steamInst.visible = false
+    steamInst.count = 0
+    scene.add(steamInst)
+    geos.push(steamGeo)
+    mats.push(steamMat)
+    insts.push(steamInst)
+
+    const steamPool: SteamPuff[] = Array.from({ length: STEAM_POOL_SIZE }, () => ({
+      active: false,
+      age: 0,
+      life: 1,
+      x: 0,
+      y: 0,
+      z: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      s0: 0.04,
+      s1: 0.22,
+      alpha: 0.4,
+      r: 0.96,
+      g: 0.98,
+      b: 1,
+      rot: 0,
+      vrot: 0,
+    }))
+    let steamCursor = 0
+    const spawnSteamPuff = (
+      x: number,
+      y: number,
+      z: number,
+      vx: number,
+      vy: number,
+      vz: number,
+      life: number,
+      s0: number,
+      s1: number,
+      alpha: number,
+      r = 0.96,
+      g = 0.98,
+      b = 1.0,
+    ) => {
+      const p = steamPool[steamCursor]
+      steamCursor = (steamCursor + 1) % STEAM_POOL_SIZE
+      p.active = true
+      p.age = 0
+      p.life = Math.max(0.15, life)
+      p.x = x
+      p.y = y
+      p.z = z
+      p.vx = vx
+      p.vy = vy
+      p.vz = vz
+      p.s0 = s0
+      p.s1 = s1
+      p.alpha = alpha
+      p.r = r
+      p.g = g
+      p.b = b
+      p.rot = snowRng() * Math.PI * 2
+      p.vrot = (snowRng() - 0.5) * 1.4
     }
 
     // ---------------------------------------------------------------------
@@ -1411,66 +1749,168 @@ export function createAotaiThree(
     addPart(gpsGroup, new THREE.CylinderGeometry(0.01, 0.012, 0.08, 6), new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.6 }), -0.03, 0.13, 0)
     equipRig.add(gpsGroup)
 
-    // Silver emergency thermal foil blanket
+    // Dual-wing crinkled reflective emergency thermal foil blanket
     const foilGroup = new THREE.Group()
     const foilMat = new THREE.MeshStandardMaterial({
-      color: 0xdce6f0,
-      metalness: 0.95,
-      roughness: 0.18,
-      emissive: 0x3a4858,
-      emissiveIntensity: 0.2,
+      color: 0xe2eaf2,
+      metalness: 0.94,
+      roughness: 0.16,
+      emissive: 0x526478,
+      emissiveIntensity: 0.22,
       side: THREE.DoubleSide,
     })
-    addPart(foilGroup, new THREE.PlaneGeometry(0.95, 0.55, 6, 3), foilMat, 0, -0.24, -0.45, -0.35, 0, 0)
+    const makeCrinkledWing = (seed: number, pivotSign: -1 | 1) => {
+      const g = new THREE.PlaneGeometry(0.56, 0.60, 5, 4)
+      const posAttr = g.attributes.position as { array: Float32Array; count: number; needsUpdate: boolean }
+      const rng = makeRng(seed)
+      for (let i = 0; i < posAttr.count; i++) {
+        posAttr.array[i * 3 + 2] = (rng() - 0.5) * 0.042
+      }
+      posAttr.needsUpdate = true
+      g.translate(pivotSign * 0.28, 0, 0)
+      g.computeVertexNormals()
+      return g
+    }
+    const foilLeftWing = addPart(foilGroup, makeCrinkledWing(901, 1), foilMat, -0.58, -0.22, -0.44, -0.24, 0.72, 0)
+    const foilRightWing = addPart(foilGroup, makeCrinkledWing(902, -1), foilMat, 0.58, -0.22, -0.44, -0.24, -0.72, 0)
     equipRig.add(foilGroup)
 
-    // Alpine titanium canister stove + pulsing blue flame
+    // Twin dark-grey curved down jacket sleeve sweeps (down_on / down_off)
+    const downSleevesGroup = new THREE.Group()
+    const downOuterMat = new THREE.MeshStandardMaterial({ color: 0x313944, roughness: 0.76, metalness: 0.06 })
+    const downSeamMat = new THREE.MeshStandardMaterial({ color: 0x1e242c, roughness: 0.85, metalness: 0.04 })
+    const buildDownSleeve = (side: -1 | 1) => {
+      const sg = new THREE.Group()
+      addPart(sg, new THREE.CylinderGeometry(0.082, 0.112, 0.42, 10), downOuterMat, 0, 0, 0, 0.26, 0, side * 0.42)
+      addPart(sg, new THREE.CylinderGeometry(0.085, 0.088, 0.022, 10), downSeamMat, -side * 0.032, 0.075, 0.02, 0.26, 0, side * 0.42)
+      addPart(sg, new THREE.CylinderGeometry(0.097, 0.100, 0.022, 10), downSeamMat, side * 0.015, -0.045, -0.01, 0.26, 0, side * 0.42)
+      addPart(sg, new THREE.CylinderGeometry(0.070, 0.076, 0.055, 10), downSeamMat, -side * 0.078, 0.185, 0.048, 0.26, 0, side * 0.42)
+      return sg
+    }
+    const downSleeveL = buildDownSleeve(-1)
+    const downSleeveR = buildDownSleeve(1)
+    downSleevesGroup.add(downSleeveL, downSleeveR)
+    equipRig.add(downSleevesGroup)
+
+    // Alpine titanium canister stove + ignition spark flash + pulsing blue flame + steam anchor
     const stoveGroup = new THREE.Group()
     addPart(stoveGroup, new THREE.CylinderGeometry(0.068, 0.068, 0.095, 10), new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.6, roughness: 0.4 }), 0, -0.11, 0)
     addPart(stoveGroup, new THREE.CylinderGeometry(0.045, 0.025, 0.05, 8), new THREE.MeshStandardMaterial({ color: 0xb2bcc6, metalness: 0.85, roughness: 0.3 }), 0, -0.04, 0)
-    const flameMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.88 })
-    const flameMesh = addPart(stoveGroup, new THREE.ConeGeometry(0.038, 0.09, 8), flameMat, 0, 0.025, 0)
+    const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.95 })
+    const sparkMesh = addPart(stoveGroup, new THREE.OctahedronGeometry(0.034, 0), sparkMat, 0.015, 0.015, 0.02)
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.90 })
+    const flameMesh = addPart(stoveGroup, new THREE.ConeGeometry(0.040, 0.095, 8), flameMat, 0, 0.028, 0)
     addPart(stoveGroup, new THREE.CylinderGeometry(0.072, 0.066, 0.075, 10), new THREE.MeshStandardMaterial({ color: 0x5c646d, metalness: 0.78, roughness: 0.35 }), 0, 0.085, 0)
+    const stovePotTopAnchor = new THREE.Object3D()
+    stovePotTopAnchor.position.set(0, 0.132, 0)
+    stoveGroup.add(stovePotTopAnchor)
     equipRig.add(stoveGroup)
 
-    // Tent pitch flash rig
+    // Tent pitch unfurl rig (curved orange fly + twin crossed black poles)
     const tentRigGroup = new THREE.Group()
-    addPart(tentRigGroup, new THREE.PlaneGeometry(0.92, 0.44), new THREE.MeshStandardMaterial({ color: 0xf06e14, roughness: 0.48, side: THREE.DoubleSide }), 0, -0.18, -0.52, -0.4, 0, 0)
-    addPart(tentRigGroup, new THREE.CylinderGeometry(0.012, 0.012, 0.96, 6), new THREE.MeshStandardMaterial({ color: 0x1b2026, metalness: 0.85, roughness: 0.32 }), 0, -0.12, -0.49, 0, 0, 1.32)
+    const flyGeo = new THREE.PlaneGeometry(0.96, 0.48, 6, 2)
+    const flyPos = flyGeo.attributes.position as { array: Float32Array; count: number; needsUpdate: boolean }
+    for (let i = 0; i < flyPos.count; i++) {
+      const fx = flyPos.array[i * 3]
+      flyPos.array[i * 3 + 2] -= fx * fx * 0.32
+    }
+    flyPos.needsUpdate = true
+    flyGeo.computeVertexNormals()
+    const tentFlyMesh = addPart(tentRigGroup, flyGeo, new THREE.MeshStandardMaterial({ color: 0xf06e14, roughness: 0.48, side: THREE.DoubleSide }), 0, -0.18, -0.52, -0.38, 0, 0)
+    const poleBlackMat = new THREE.MeshStandardMaterial({ color: 0x1b2026, metalness: 0.85, roughness: 0.32 })
+    const tentPoleA = addPart(tentRigGroup, new THREE.CylinderGeometry(0.011, 0.011, 0.96, 6), poleBlackMat, 0, -0.12, -0.49, 0, 0, 1.25)
+    const tentPoleB = addPart(tentRigGroup, new THREE.CylinderGeometry(0.011, 0.011, 0.96, 6), poleBlackMat, 0, -0.12, -0.49, 0, 0, -1.25)
     equipRig.add(tentRigGroup)
 
-    // Stainless thermos flask
+    // Stainless thermos flask with twistable cap & mouth steam anchor
     const thermosGroup = new THREE.Group()
     addPart(thermosGroup, new THREE.CylinderGeometry(0.048, 0.046, 0.24, 10), new THREE.MeshStandardMaterial({ color: 0xbcc5cf, metalness: 0.86, roughness: 0.26 }))
-    addPart(thermosGroup, new THREE.CylinderGeometry(0.050, 0.050, 0.055, 10), new THREE.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.65 }), 0, 0.135, 0)
+    addPart(thermosGroup, new THREE.CylinderGeometry(0.036, 0.042, 0.034, 10), new THREE.MeshStandardMaterial({ color: 0x3f4750, metalness: 0.72, roughness: 0.34 }), 0, 0.132, 0)
+    const thermosCapGroup = new THREE.Group()
+    thermosCapGroup.position.set(0, 0.135, 0)
+    addPart(thermosCapGroup, new THREE.CylinderGeometry(0.050, 0.050, 0.055, 10), new THREE.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.65 }))
+    addPart(thermosCapGroup, new THREE.BoxGeometry(0.016, 0.058, 0.058), new THREE.MeshStandardMaterial({ color: 0x363e47, roughness: 0.58 }))
+    thermosGroup.add(thermosCapGroup)
+    const thermosMouthAnchor = new THREE.Object3D()
+    thermosMouthAnchor.position.set(0, 0.155, 0)
+    thermosGroup.add(thermosMouthAnchor)
     equipRig.add(thermosGroup)
 
-    // High-energy freeze-dried ration pack
+    // High-energy freeze-dried ration pack with peelable top strip
     const rationGroup = new THREE.Group()
     addPart(rationGroup, new THREE.BoxGeometry(0.14, 0.19, 0.04), new THREE.MeshStandardMaterial({ color: 0x927c44, roughness: 0.62 }))
-    addPart(rationGroup, new THREE.BoxGeometry(0.142, 0.055, 0.042), new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.52 }), 0, 0.05, 0)
+    const rationTopStrip = new THREE.Group()
+    rationTopStrip.position.set(0, 0.068, -0.02)
+    addPart(rationTopStrip, new THREE.BoxGeometry(0.144, 0.052, 0.044), new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.52 }), 0, 0.015, 0.02)
+    rationGroup.add(rationTopStrip)
     equipRig.add(rationGroup)
 
-    // Portable water filter cylinder
+    // Portable water filter cylinder with dip tube & droplet anchor
     const filterGroup = new THREE.Group()
     addPart(filterGroup, new THREE.CylinderGeometry(0.026, 0.026, 0.18, 8), new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.45 }))
     addPart(filterGroup, new THREE.CylinderGeometry(0.012, 0.012, 0.06, 6), new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.5 }), 0, 0.12, 0)
+    addPart(filterGroup, new THREE.CylinderGeometry(0.006, 0.006, 0.12, 6), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.35 }), 0, -0.14, 0)
+    const filterTipAnchor = new THREE.Object3D()
+    filterTipAnchor.position.set(0, -0.195, 0)
+    filterGroup.add(filterTipAnchor)
     equipRig.add(filterGroup)
+
+    // Ten-point crampon claw snap cue rig (shown low during deep look-down)
+    const cramponsGroup = new THREE.Group()
+    const crSteelMat = new THREE.MeshStandardMaterial({ color: 0x8a95a3, metalness: 0.88, roughness: 0.28 })
+    const crStrapMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.65 })
+    const buildCramponFoot = (side: -1 | 1) => {
+      const fg = new THREE.Group()
+      fg.position.set(side * 0.11, -0.34, -0.44)
+      addPart(fg, new THREE.BoxGeometry(0.092, 0.018, 0.20), crSteelMat, 0, 0, 0)
+      addPart(fg, new THREE.BoxGeometry(0.098, 0.014, 0.04), crStrapMat, 0, 0.014, 0.02)
+      for (const tx of [-0.032, 0.032]) {
+        addPart(fg, new THREE.ConeGeometry(0.012, 0.048, 4), crSteelMat, tx, -0.005, -0.115, -Math.PI * 0.45, 0, 0)
+        addPart(fg, new THREE.ConeGeometry(0.011, 0.042, 4), crSteelMat, tx, -0.026, -0.045, Math.PI, 0, 0)
+      }
+      return fg
+    }
+    const cramponL = buildCramponFoot(-1)
+    const cramponR = buildCramponFoot(1)
+    const cramponSnapAnchor = new THREE.Object3D()
+    cramponSnapAnchor.position.set(0, -0.28, -0.44)
+    cramponsGroup.add(cramponL, cramponR, cramponSnapAnchor)
+    equipRig.add(cramponsGroup)
 
     const hideTempProps = () => {
       gpsGroup.visible = false
       foilGroup.visible = false
+      downSleevesGroup.visible = false
       stoveGroup.visible = false
       tentRigGroup.visible = false
       thermosGroup.visible = false
       rationGroup.visible = false
       filterGroup.visible = false
+      cramponsGroup.visible = false
     }
     hideTempProps()
 
     // Dynamic player-pitched temporary storm tent slot (populated once GLB loads)
     let playerTentGroup: GroupLike | null = null
     let lastTentKey = ''
+    let tentWasVisible = false
+    let tentPopupStartMs = -1
+    let lastTentAnimStartMs = -1
+    let tentRingBurstDone = false
+    let lastActiveAnimKey = ''
+    let stoveSparkBurstDone = false
+    let cramponSnapBurstDone = false
+    let lastSteamSpawnSec = -10
+    let lastDropSpawnSec = -10
+
+    const tmpWorldPos = new THREE.Vector3()
+    const tmpCamEuler = new THREE.Euler(0, 0, 0, 'YXZ')
+    const tmpQBillboard = new THREE.Quaternion()
+    const tmpQSpin = new THREE.Quaternion()
+    const tmpQYaw = new THREE.Quaternion()
+    const tmpQSlant = new THREE.Quaternion()
+    const upAxis = new THREE.Vector3(0, 1, 0)
+    const zAxis = new THREE.Vector3(0, 0, 1)
 
     // ---------------------------------------------------------------------
     // 7. Async CORS-safe asset loading (data: URI textures + Uncompressed GLBs)
@@ -2297,7 +2737,9 @@ export function createAotaiThree(
       lakeUniforms.uSnowCover.value = clampNum(state.snowCover, 0, 1)
       lakeUniforms.uDayFactor.value = pal.dayFactor
 
-      // Sync player temporary camp tent
+      // Sync player temporary camp tent with spring backOut pop-up & ground dust/snow puff ring
+      const nowWallMs = Date.now()
+      const eq = state.activeEquipAnim
       if (playerTentGroup) {
         if (state.tentPitched && state.tentPos) {
           const k = `${state.tentPos.x.toFixed(2)},${state.tentPos.z.toFixed(2)},${state.tentYaw.toFixed(2)}`
@@ -2310,9 +2752,57 @@ export function createAotaiThree(
             )
             playerTentGroup.rotation.y = state.tentYaw
           }
+          const freshTentAnim = Boolean(eq && eq.kind === 'tent' && eq.startedAtMs !== lastTentAnimStartMs)
+          if (!tentWasVisible || freshTentAnim) {
+            tentPopupStartMs = eq && eq.kind === 'tent' ? eq.startedAtMs : nowWallMs
+            if (eq && eq.kind === 'tent') lastTentAnimStartMs = eq.startedAtMs
+            tentRingBurstDone = false
+          }
+          tentWasVisible = true
           playerTentGroup.visible = true
+          const popT = tentPopupStartMs >= 0 ? clampNum((nowWallMs - tentPopupStartMs) / 1000, 0, 1) : 1
+          if (popT < 1) {
+            const ease = backOutEase(popT)
+            playerTentGroup.scale.set(
+              Math.max(0.05, lerpNum(0.15, 1.0, ease)),
+              Math.max(0.05, lerpNum(0.08, 1.0, ease)),
+              Math.max(0.05, lerpNum(0.15, 1.0, ease)),
+            )
+            if (phase === 'trekking' && popT >= 0.08 && !tentRingBurstDone) {
+              tentRingBurstDone = true
+              const ringCount = 12
+              for (let r = 0; r < ringCount; r++) {
+                const ang = (r / ringCount) * Math.PI * 2 + snowRng() * 0.28
+                const rad = 1.25 + snowRng() * 0.35
+                const rx = playerTentGroup.position.x + Math.cos(ang) * rad
+                const rz = playerTentGroup.position.z + Math.sin(ang) * rad
+                const ry = sampleTerrainHeight(rx, rz) + 0.14
+                spawnSteamPuff(
+                  rx,
+                  ry,
+                  rz,
+                  Math.cos(ang) * (0.95 + snowRng() * 0.45),
+                  0.38 + snowRng() * 0.42,
+                  Math.sin(ang) * (0.95 + snowRng() * 0.45),
+                  0.85 + snowRng() * 0.35,
+                  0.22,
+                  0.78,
+                  state.snowCover > 0.35 ? 0.56 : 0.44,
+                  state.snowCover > 0.35 ? 0.94 : 0.80,
+                  state.snowCover > 0.35 ? 0.97 : 0.78,
+                  state.snowCover > 0.35 ? 1.0 : 0.72,
+                )
+              }
+            }
+          } else {
+            playerTentGroup.scale.set(1, 1, 1)
+          }
         } else {
           playerTentGroup.visible = false
+          playerTentGroup.scale.set(1, 1, 1)
+          tentWasVisible = false
+          tentPopupStartMs = -1
+          tentRingBurstDone = false
           lastTentKey = ''
         }
       }
@@ -2346,6 +2836,62 @@ export function createAotaiThree(
           camera.updateProjectionMatrix()
         }
 
+        // Pre-compute active equip animation phase for coupled camera pitch/roll/bob
+        const eqMs = eq && eq.kind !== 'poles' ? nowWallMs - eq.startedAtMs : -1
+        const eqActive = Boolean(eq && eq.kind !== 'poles' && eqMs >= 0 && eqMs <= eq.durationMs)
+        const eqP = eqActive && eq ? clampNum(eqMs / Math.max(1, eq.durationMs), 0, 1) : 0
+        const eqKey = eqActive && eq ? `${eq.kind}:${eq.startedAtMs}` : ''
+        if (eqKey && eqKey !== lastActiveAnimKey) {
+          lastActiveAnimKey = eqKey
+          stoveSparkBurstDone = false
+          cramponSnapBurstDone = false
+        } else if (!eqKey) {
+          lastActiveAnimKey = ''
+        }
+
+        let camPitchOffset = 0
+        let camRollOffset = 0
+        let camBobYOffset = 0
+        if (eqActive && eq) {
+          const swing = Math.sin(eqP * Math.PI)
+          if (eq.kind === 'thermos') {
+            camPitchOffset = swing * 0.22 + (eqP > 0.28 && eqP < 0.74 ? Math.sin(eqP * Math.PI * 4) * 0.014 : 0)
+            camRollOffset = swing * 0.028
+          } else if (eq.kind === 'tent') {
+            const crouch = Math.sin(Math.min(1, eqP * 1.28) * Math.PI)
+            const admire = eqP > 0.72 ? smoothstep(0.72, 0.90, eqP) * (1 - smoothstep(0.90, 1.0, eqP)) : 0
+            camPitchOffset = -0.16 * crouch + 0.045 * admire
+            camBobYOffset = -0.14 * crouch
+          } else if (eq.kind === 'stove') {
+            const env = smoothstep(0.0, 0.16, eqP) * (1 - smoothstep(0.84, 1.0, eqP))
+            camPitchOffset = -0.18 * env
+            camBobYOffset = -0.14 * env
+          } else if (eq.kind === 'down_on') {
+            camBobYOffset = 0.032 * swing
+            camRollOffset = Math.sin(eqP * Math.PI * 2) * 0.032
+            camPitchOffset = 0.03 * swing
+          } else if (eq.kind === 'down_off') {
+            camBobYOffset = -0.024 * swing
+            camRollOffset = -Math.sin(eqP * Math.PI * 2) * 0.028
+            camPitchOffset = -0.02 * swing
+          } else if (eq.kind === 'foil') {
+            camBobYOffset = Math.sin(eqP * Math.PI * 2) * 0.015
+            camPitchOffset = -0.04 * swing
+          } else if (eq.kind === 'ration') {
+            const chewEnv = smoothstep(0.28, 0.42, eqP) * (1 - smoothstep(0.82, 0.96, eqP))
+            camPitchOffset = -0.045 * Math.sin(clampNum((eqP - 0.30) / 0.56, 0, 1) * Math.PI * 2) * chewEnv
+          } else if (eq.kind === 'filter') {
+            const dip = eqP < 0.48 ? Math.sin((eqP / 0.48) * Math.PI) : 0
+            const sip = eqP >= 0.46 ? Math.sin(((eqP - 0.46) / 0.54) * Math.PI) : 0
+            camPitchOffset = -0.15 * dip + 0.14 * sip
+            camBobYOffset = -0.08 * dip
+          } else if (eq.kind === 'crampons') {
+            const hold = smoothstep(0.0, 0.22, eqP) * (1 - smoothstep(0.70, 1.0, eqP))
+            camPitchOffset = -0.35 * hold
+            camRollOffset = Math.abs(eqP - 0.48) < 0.14 ? Math.sin(eqP * Math.PI * 10) * 0.022 : 0
+          }
+        }
+
         // Walking head bob scaled by pace mode + cold shiver + gale shake
         const paceBob = state.paceMode === 3 ? 1.48 : state.paceMode === 2 ? 1.24 : 1.0
         const bobAmp = state.isMoving ? 0.052 * (state.paceMode === 3 ? 1.22 : 1.0) : 0.011
@@ -2366,17 +2912,19 @@ export function createAotaiThree(
           shakeY += Math.cos(elapsedSec * 71.0) * shiv
         }
 
-        const eyeY = state.pos.y + EYE_HEIGHT_M + bobY + shakeY
+        const viewPitch = clampNum(state.pitch + camPitchOffset, -1.25, 1.25)
+        const baseRoll = state.isMoving ? Math.sin(elapsedSec * 3.9) * 0.011 : 0
+        const eyeY = state.pos.y + EYE_HEIGHT_M + bobY + shakeY + camBobYOffset
         camera.position.set(state.pos.x + bobX + shakeX, eyeY, state.pos.z)
         camera.rotation.order = 'YXZ'
-        camera.rotation.set(state.pitch, state.yaw, state.isMoving ? Math.sin(elapsedSec * 3.9) * 0.011 : 0)
+        camera.rotation.set(viewPitch, state.yaw, baseRoll + camRollOffset)
 
-        // First-person headlamp (auto-on at dusk/night or manual toggle)
+        // First-person headlamp (tracks coupled gaze pitch!)
         const hlPower = state.headlampOn && state.headlampBattery > 0 ? clampNum(0.4 + pal.nightFactor * 0.95 + pal.stormAmt * 0.45, 0.35, 1.35) : 0
         headlamp.intensity = hlPower * 18.0
-        const fwdX = -Math.sin(state.yaw) * Math.cos(state.pitch)
-        const fwdY = Math.sin(state.pitch)
-        const fwdZ = -Math.cos(state.yaw) * Math.cos(state.pitch)
+        const fwdX = -Math.sin(state.yaw) * Math.cos(viewPitch)
+        const fwdY = Math.sin(viewPitch)
+        const fwdZ = -Math.cos(state.yaw) * Math.cos(viewPitch)
         terrainUniforms.uHeadlampPos.value.copy(camera.position)
         terrainUniforms.uHeadlampDir.value.set(fwdX, fwdY, fwdZ)
         terrainUniforms.uHeadlampPower.value = hlPower
@@ -2385,47 +2933,196 @@ export function createAotaiThree(
         equipRig.visible = true
         hideTempProps()
         const hasPolesCarried = (state.inventory.poles || 0) > 0
-        const eq = state.activeEquipAnim
         let showPoles = hasPolesCarried
-        if (eq && eq.kind !== 'poles') {
-          const eMs = Date.now() - eq.startedAtMs
-          const p = clampNum(eMs / Math.max(1, eq.durationMs), 0, 1)
-          const active = eMs >= 0 && eMs <= eq.durationMs
-          if (active) {
-            showPoles = false
-            const swing = Math.sin(p * Math.PI)
-            if (eq.kind === 'gps') {
-              gpsGroup.visible = true
-              gpsGroup.position.set(0.08, -0.26 + swing * 0.14, -0.34)
-              gpsGroup.rotation.set(-0.35 + swing * 0.12, -0.18, 0.08)
-            } else if (eq.kind === 'foil') {
-              foilGroup.visible = true
-              foilGroup.position.set(0, -0.05 + swing * 0.12, 0.04)
-              foilGroup.rotation.set(0, 0, Math.sin(p * Math.PI * 3) * 0.04)
-            } else if (eq.kind === 'stove') {
-              stoveGroup.visible = true
-              stoveGroup.position.set(0, -0.29 + swing * 0.10, -0.44)
-              const fScale = 0.8 + Math.sin(elapsedSec * 28.0) * 0.25
-              flameMesh.scale.set(1, fScale, 1)
-            } else if (eq.kind === 'tent') {
-              tentRigGroup.visible = true
-              tentRigGroup.position.set(0, -0.10 + swing * 0.18, -0.05)
-              tentRigGroup.rotation.z = Math.sin(p * Math.PI * 2) * 0.08
-            } else if (eq.kind === 'thermos') {
-              thermosGroup.visible = true
-              thermosGroup.position.set(0.14, -0.28 + swing * 0.18, -0.32)
-              thermosGroup.rotation.set(0.45 * swing, -0.15, 0.28 * swing)
-            } else if (eq.kind === 'ration') {
-              rationGroup.visible = true
-              rationGroup.position.set(0.06, -0.24 + swing * 0.12, -0.32)
-              rationGroup.rotation.set(-0.2, 0.15, Math.sin(p * Math.PI * 2) * 0.06)
-            } else if (eq.kind === 'filter') {
-              filterGroup.visible = true
-              filterGroup.position.set(0.10, -0.25 + swing * 0.13, -0.32)
-              filterGroup.rotation.set(-0.18, 0, 0.2)
-            } else if (eq.kind === 'headlamp') {
-              showPoles = true
+        if (eqActive && eq) {
+          showPoles = false
+          const swing = Math.sin(eqP * Math.PI)
+          if (eq.kind === 'gps') {
+            gpsGroup.visible = true
+            gpsGroup.position.set(0.08, -0.26 + swing * 0.14, -0.34)
+            gpsGroup.rotation.set(-0.35 + swing * 0.12, -0.18, 0.08)
+          } else if (eq.kind === 'foil') {
+            foilGroup.visible = true
+            const wrap = smoothstep(0.0, 0.28, eqP) * (1 - smoothstep(0.76, 1.0, eqP))
+            const flutter = Math.sin(eqP * Math.PI * 3) * 0.032
+            foilLeftWing.position.set(lerpNum(-0.58, -0.28, wrap), -0.22 + wrap * 0.08, -0.44)
+            foilLeftWing.rotation.set(-0.22 + flutter, lerpNum(0.75, 0.18, wrap), flutter * 0.6)
+            foilRightWing.position.set(lerpNum(0.58, 0.28, wrap), -0.22 + wrap * 0.08, -0.44)
+            foilRightWing.rotation.set(-0.22 - flutter, lerpNum(-0.75, -0.18, wrap), -flutter * 0.6)
+            foilMat.emissiveIntensity = 0.22 + 0.18 * (0.5 + 0.5 * Math.sin(elapsedSec * 9.5))
+          } else if (eq.kind === 'down_on' || eq.kind === 'down_off') {
+            downSleevesGroup.visible = true
+            const closeT =
+              eq.kind === 'down_on'
+                ? smoothstep(0.0, 0.55, eqP) * (1 - smoothstep(0.76, 1.0, eqP))
+                : (1 - smoothstep(0.0, 0.72, eqP)) * smoothstep(0.0, 0.12, eqP)
+            const sx = lerpNum(0.54, 0.15, closeT)
+            const sy = lerpNum(-0.46, -0.16, closeT)
+            downSleeveL.position.set(-sx, sy, -0.40)
+            downSleeveL.rotation.set(0.18, 0.24 * closeT, -0.35 + closeT * 0.42)
+            downSleeveR.position.set(sx, sy, -0.40)
+            downSleeveR.rotation.set(0.18, -0.24 * closeT, 0.35 - closeT * 0.42)
+          } else if (eq.kind === 'stove') {
+            stoveGroup.visible = true
+            const env = smoothstep(0.0, 0.16, eqP) * (1 - smoothstep(0.84, 1.0, eqP))
+            stoveGroup.position.set(0, -0.34 + env * 0.11, -0.44)
+            const isSpark = eqMs < 200
+            sparkMesh.visible = isSpark
+            if (isSpark) {
+              const sT = eqMs / 200
+              sparkMesh.scale.setScalar(1.0 + Math.sin(sT * Math.PI) * 1.4)
+              sparkMesh.rotation.set(elapsedSec * 22, elapsedSec * 17, 0)
             }
+            const fPulse = eqMs < 75 ? 0.22 : 0.85 + Math.sin(elapsedSec * 34.0) * 0.26 + Math.sin(elapsedSec * 57.0) * 0.10
+            flameMesh.scale.set(0.95 + Math.sin(elapsedSec * 29.0) * 0.10, fPulse, 0.95)
+            flameMat.color.setHex(Math.sin(elapsedSec * 40.0) > 0 ? 0x38bdf8 : 0x7dd3fc)
+            camera.updateMatrixWorld()
+            equipRig.updateMatrixWorld(true)
+            stovePotTopAnchor.getWorldPosition(tmpWorldPos)
+            if (!stoveSparkBurstDone) {
+              stoveSparkBurstDone = true
+              for (let s = 0; s < 4; s++) {
+                spawnSteamPuff(
+                  tmpWorldPos.x + (snowRng() - 0.5) * 0.06,
+                  tmpWorldPos.y - 0.08,
+                  tmpWorldPos.z + (snowRng() - 0.5) * 0.06,
+                  (snowRng() - 0.5) * 0.65,
+                  0.45 + snowRng() * 0.45,
+                  (snowRng() - 0.5) * 0.65,
+                  0.24 + snowRng() * 0.12,
+                  0.04,
+                  0.10,
+                  0.92,
+                  1.0,
+                  0.76,
+                  0.28,
+                )
+              }
+            }
+            if (!paused && eqP > 0.18 && eqP < 0.96 && elapsedSec - lastSteamSpawnSec >= 0.14) {
+              lastSteamSpawnSec = elapsedSec
+              spawnSteamPuff(
+                tmpWorldPos.x + (snowRng() - 0.5) * 0.05,
+                tmpWorldPos.y,
+                tmpWorldPos.z + (snowRng() - 0.5) * 0.05,
+                lerpNum(0.06, 0.45, clampNum(state.windSpeedMs / 24, 0, 1)) + (snowRng() - 0.5) * 0.08,
+                0.36 + snowRng() * 0.18,
+                (snowRng() - 0.5) * 0.08,
+                1.05 + snowRng() * 0.35,
+                0.08,
+                0.34,
+                0.42,
+              )
+            }
+          } else if (eq.kind === 'tent') {
+            tentRigGroup.visible = true
+            const unfurl = smoothstep(0.0, 0.48, eqP)
+            const tuck = eqP > 0.52 ? smoothstep(0.52, 0.96, eqP) : 0
+            tentRigGroup.position.set(0, -0.14 + unfurl * 0.14 - tuck * 0.32, -0.05 - unfurl * 0.08)
+            tentRigGroup.rotation.z = Math.sin(eqP * Math.PI * 2) * 0.06
+            const flutter = Math.sin(elapsedSec * 16.0) * 0.045 * (1 - tuck)
+            tentFlyMesh.scale.set(lerpNum(0.28, 1.04, unfurl), lerpNum(0.20, 1.0, unfurl), 1)
+            tentFlyMesh.rotation.x = -0.38 + flutter
+            tentPoleA.rotation.z = lerpNum(0.16, 1.24, unfurl)
+            tentPoleB.rotation.z = lerpNum(-0.16, -1.24, unfurl)
+          } else if (eq.kind === 'thermos') {
+            thermosGroup.visible = true
+            const openT = eqP < 0.25 ? eqP / 0.25 : eqP > 0.78 ? (1 - eqP) / 0.22 : 1
+            const drinkT = eqP >= 0.22 && eqP <= 0.80 ? Math.sin(((eqP - 0.22) / 0.58) * Math.PI) : 0
+            thermosCapGroup.position.set(-0.07 * openT, 0.135 + 0.055 * openT, -0.02 * openT)
+            thermosCapGroup.rotation.set(0.25 * openT, openT * Math.PI * 3.0, 0.42 * openT)
+            thermosGroup.position.set(
+              lerpNum(0.15, 0.055, drinkT),
+              -0.29 + smoothstep(0.0, 0.22, eqP) * 0.09 + drinkT * 0.14,
+              -0.33 + drinkT * 0.04,
+            )
+            thermosGroup.rotation.set(0.58 * drinkT, -0.18, 0.34 * drinkT)
+            if (!paused && eqP > 0.20 && eqP < 0.82 && elapsedSec - lastSteamSpawnSec >= 0.16) {
+              lastSteamSpawnSec = elapsedSec
+              camera.updateMatrixWorld()
+              equipRig.updateMatrixWorld(true)
+              thermosMouthAnchor.getWorldPosition(tmpWorldPos)
+              spawnSteamPuff(
+                tmpWorldPos.x + (snowRng() - 0.5) * 0.025,
+                tmpWorldPos.y,
+                tmpWorldPos.z + (snowRng() - 0.5) * 0.025,
+                lerpNum(0.04, 0.35, clampNum(state.windSpeedMs / 24, 0, 1)) + (snowRng() - 0.5) * 0.06,
+                0.28 + snowRng() * 0.14,
+                (snowRng() - 0.5) * 0.06,
+                0.95 + snowRng() * 0.30,
+                0.055,
+                0.24,
+                0.38,
+              )
+            }
+          } else if (eq.kind === 'ration') {
+            rationGroup.visible = true
+            const peelT = eqP < 0.32 ? smoothstep(0.0, 0.32, eqP) : 1
+            const biteWave = eqP > 0.32 && eqP < 0.82 ? Math.abs(Math.sin(((eqP - 0.32) / 0.50) * Math.PI * 2)) : 0
+            rationTopStrip.rotation.set(-0.98 * peelT, 0, 0.30 * peelT)
+            rationTopStrip.position.set(0.02 * peelT, 0.068 + 0.012 * peelT, -0.02)
+            rationGroup.position.set(0.06, -0.25 + swing * 0.11 + biteWave * 0.032, -0.32)
+            rationGroup.rotation.set(-0.22 - biteWave * 0.12, 0.15, Math.sin(eqP * Math.PI * 2) * 0.05)
+          } else if (eq.kind === 'filter') {
+            filterGroup.visible = true
+            const dipT = eqP < 0.48 ? Math.sin((eqP / 0.48) * Math.PI) : 0
+            const sipT = eqP >= 0.46 ? Math.sin(((eqP - 0.46) / 0.54) * Math.PI) : 0
+            filterGroup.position.set(0.09, -0.24 - dipT * 0.15 + sipT * 0.14, -0.32)
+            filterGroup.rotation.set(-0.48 * dipT + 0.36 * sipT, 0, 0.16)
+            if (!paused && eqP > 0.32 && eqP < 0.72 && elapsedSec - lastDropSpawnSec >= 0.15) {
+              lastDropSpawnSec = elapsedSec
+              camera.updateMatrixWorld()
+              equipRig.updateMatrixWorld(true)
+              filterTipAnchor.getWorldPosition(tmpWorldPos)
+              spawnSteamPuff(
+                tmpWorldPos.x + (snowRng() - 0.5) * 0.02,
+                tmpWorldPos.y,
+                tmpWorldPos.z + (snowRng() - 0.5) * 0.02,
+                (snowRng() - 0.5) * 0.10,
+                -0.45 - snowRng() * 0.25,
+                (snowRng() - 0.5) * 0.10,
+                0.45 + snowRng() * 0.18,
+                0.028,
+                0.052,
+                0.55,
+                0.62,
+                0.86,
+                1.0,
+              )
+            }
+          } else if (eq.kind === 'crampons') {
+            cramponsGroup.visible = true
+            const snapT = eqP < 0.5 ? smoothstep(0.0, 0.5, eqP) : 1 - smoothstep(0.55, 1.0, eqP)
+            const pinch = eqP > 0.42 && eqP < 0.56 ? Math.sin(((eqP - 0.42) / 0.14) * Math.PI) : 0
+            cramponL.position.set(-0.11 + pinch * 0.018, -0.34 + snapT * 0.08, -0.44)
+            cramponR.position.set(0.11 - pinch * 0.018, -0.34 + snapT * 0.08, -0.44)
+            cramponL.rotation.set(0.32 * snapT, 0.08, 0)
+            cramponR.rotation.set(0.32 * snapT, -0.08, 0)
+            if (!cramponSnapBurstDone && eqP >= 0.46) {
+              cramponSnapBurstDone = true
+              camera.updateMatrixWorld()
+              equipRig.updateMatrixWorld(true)
+              cramponSnapAnchor.getWorldPosition(tmpWorldPos)
+              for (let k = 0; k < 3; k++) {
+                spawnSteamPuff(
+                  tmpWorldPos.x + (k - 1) * 0.08,
+                  tmpWorldPos.y,
+                  tmpWorldPos.z,
+                  (k - 1) * 0.26,
+                  0.16 + snowRng() * 0.15,
+                  (snowRng() - 0.5) * 0.14,
+                  0.36 + snowRng() * 0.12,
+                  0.04,
+                  0.14,
+                  0.62,
+                  0.86,
+                  0.94,
+                  1.0,
+                )
+              }
+            }
+          } else if (eq.kind === 'headlamp') {
+            showPoles = true
           }
         }
         polesGroup.visible = showPoles && hasPolesCarried
@@ -2446,30 +3143,180 @@ export function createAotaiThree(
       peakRingGroup.position.set(camera.position.x, camera.position.y * 0.25 - 12, camera.position.z)
       terrainUniforms.uCamPos.value.copy(camera.position)
 
-      // Update wind-driven slanted snow/sleet particles (clear mornings stay crisp with zero stray dashes)
-      const snowVis =
-        state.weather === 'blizzard'
-          ? 0.86
-          : state.weather === 'fog'
-            ? 0.30
-            : state.snowCover > 0.62
-              ? clampNum((state.snowCover - 0.62) * 0.45, 0, 0.22)
-              : 0.0
-      snowInst.visible = snowVis > 0.01
-      snowMat.opacity = phase === 'prep' ? snowVis * 0.6 : snowVis
-      const windX = lerpNum(1.2, 11.5, clampNum(state.windSpeedMs / 24, 0, 1))
-      for (let i = 0; i < SNOW_PARTICLE_COUNT; i++) {
-        const sp = snowSeeds[i]
-        const px = ((sp.ox + elapsedSec * windX * 0.6 + 16) % 32) - 16
-        const py = 9 - (((elapsedSec * sp.speed + sp.phase * 4) % 18 + 18) % 18)
-        const pz = ((sp.oz + elapsedSec * windX * 0.18 + 16) % 32) - 16
-        dummy.position.set(camera.position.x + px, camera.position.y + py, camera.position.z + pz)
-        dummy.rotation.set(0.18, state.yaw, -0.58 * clampNum(state.windSpeedMs / 18, 0.15, 1.0))
-        dummy.scale.set(state.weather === 'blizzard' ? 1.35 : 0.85, sp.len * (state.weather === 'blizzard' ? 1.45 : 0.72), 1)
-        dummy.updateMatrix()
-        snowInst.setMatrixAt(i, dummy.matrix)
+      // Update 4-state feathered precipitation (2 Draw Calls, <= 800 instances total)
+      const hidePrecip = state.weather === 'clear' && state.snowCover < 0.62
+      const isBlizzard = !hidePrecip && state.weather === 'blizzard'
+      const isRain = !hidePrecip && !isBlizzard && state.ambientTempC > 2 && (state.elevationM < 2600 || state.weather !== 'clear')
+      const isSleet = !hidePrecip && !isBlizzard && !isRain && state.ambientTempC >= 0 && state.ambientTempC <= 2
+      const isHighSnow = !hidePrecip && !isBlizzard && !isRain && !isSleet
+
+      const windNorm = clampNum(state.windSpeedMs / 22, 0.08, 1.0)
+      const windSlantRad = lerpNum(0.21, 0.49, windNorm) // 12-28 deg slant by wind
+      const windDriftX = lerpNum(0.9, 10.5, windNorm)
+      const prepDim = phase === 'prep' ? 0.62 : 1.0
+      const dayTint = lerpNum(0.32, 1.0, pal.dayFactor)
+
+      tmpCamEuler.setFromQuaternion(camera.quaternion, 'YXZ')
+      tmpQYaw.setFromAxisAngle(upAxis, tmpCamEuler.y)
+
+      // Flake layer (snow: 90 near + 480 mid/far; sleet: 230 wet flakes; rain: 0)
+      let activeFlakes = 0
+      if (isBlizzard || isHighSnow) activeFlakes = MAX_FLAKE_INSTANCES
+      else if (isSleet) activeFlakes = SLEET_FLAKE_COUNT
+
+      flakeInst.visible = activeFlakes > 0
+      flakeInst.count = activeFlakes
+      if (activeFlakes > 0) {
+        flakeUniforms.uColor.value.setRGB(0.93 * dayTint, 0.96 * dayTint, 1.0 * dayTint)
+        const snowDensityFade =
+          state.weather === 'clear'
+            ? clampNum((state.snowCover - 0.62) * 1.4, 0.16, 0.48)
+            : isBlizzard
+              ? 1.0
+              : isSleet
+                ? 0.85
+                : state.weather === 'fog'
+                  ? 0.72
+                  : 0.90
+        flakeUniforms.uOpacity.value = snowDensityFade * prepDim
+        for (let i = 0; i < activeFlakes; i++) {
+          const sp = flakeSeeds[i]
+          const isNear = !isSleet && i < NEAR_FLAKE_COUNT
+          const spanXZ = isNear ? 10.5 : 28.0
+          const halfXZ = spanXZ * 0.5
+          const spanY = isNear ? 7.5 : 15.0
+          const halfY = spanY * 0.5
+
+          const fallMult = isBlizzard ? 2.45 : isSleet ? 1.55 : isNear ? 1.15 : 1.0
+          const swirlX = Math.sin(elapsedSec * sp.swirlFreq + sp.phase) * sp.swirlAmp * (isBlizzard ? 1.3 : 1.0)
+          const swirlZ = Math.cos(elapsedSec * sp.swirlFreq * 0.83 + sp.phase * 1.3) * sp.swirlAmp * 0.72
+          const px = posMod(sp.ox + elapsedSec * windDriftX * (isBlizzard ? 0.88 : 0.34) + swirlX + halfXZ, spanXZ) - halfXZ
+          const py = halfY - posMod(elapsedSec * sp.speed * fallMult + sp.phase * 2.5, spanY)
+          const pz = posMod(sp.oz + elapsedSec * windDriftX * (isBlizzard ? 0.24 : 0.11) + swirlZ + halfXZ, spanXZ) - halfXZ
+
+          const hFrac = (py + halfY) / spanY
+          const hFade = smoothstep(0.0, 0.14, hFrac) * smoothstep(1.0, 0.86, hFrac)
+          const camDist = Math.hypot(px, py, pz)
+          const nearClipFade = smoothstep(0.55, 1.35, camDist)
+          const sizeScale = isSleet
+            ? lerpNum(0.075, 0.135, (i % 10) / 9)
+            : isBlizzard && isNear
+              ? sp.size * 1.12
+              : sp.size
+
+          dummy.position.set(camera.position.x + px, camera.position.y + py, camera.position.z + pz)
+          tmpQSpin.setFromAxisAngle(zAxis, sp.phase + elapsedSec * sp.spin)
+          tmpQBillboard.copy(camera.quaternion).multiply(tmpQSpin)
+          dummy.quaternion.copy(tmpQBillboard)
+          dummy.scale.set(sizeScale, sizeScale, 1)
+          dummy.updateMatrix()
+          flakeInst.setMatrixAt(i, dummy.matrix)
+          flakeAlphas[i] = (isSleet ? 0.54 : sp.baseAlpha) * hFade * nearClipFade
+        }
+        flakeInst.instanceMatrix.needsUpdate = true
+        flakeAlphaAttr.needsUpdate = true
       }
-      snowInst.instanceMatrix.needsUpdate = true
+
+      // Streak layer (rain: 230 fine slanted; sleet: 230 rain streaks; blizzard: 120 low ground-drift)
+      let activeStreaks = 0
+      if (isRain || isSleet) activeStreaks = MAX_STREAK_INSTANCES
+      else if (isBlizzard) activeStreaks = BLIZZARD_DRIFT_COUNT
+
+      streakInst.visible = activeStreaks > 0
+      streakInst.count = activeStreaks
+      if (activeStreaks > 0) {
+        if (isBlizzard) {
+          streakUniforms.uColor.value.setRGB(0.95 * dayTint, 0.97 * dayTint, 1.0 * dayTint)
+          streakUniforms.uOpacity.value = 0.58 * prepDim
+          const driftSpan = 22.0
+          const halfDrift = driftSpan * 0.5
+          tmpQSlant.setFromAxisAngle(zAxis, -1.42) // ~81 deg horizontal ridge-skimming drift
+          for (let i = 0; i < activeStreaks; i++) {
+            const sp = streakSeeds[i]
+            const px = posMod(sp.ox + elapsedSec * windDriftX * 1.42 + halfDrift, driftSpan) - halfDrift
+            const pz = posMod(sp.oz + elapsedSec * windDriftX * 0.28 + halfDrift, driftSpan) - halfDrift
+            const wx = camera.position.x + px
+            const wz = camera.position.z + pz
+            const groundY = sampleTerrainHeight(wx, wz)
+            const py = groundY + sp.driftBaseY + Math.sin(elapsedSec * 2.4 + sp.phase) * 0.08
+            const camDist = Math.hypot(px, py - camera.position.y, pz)
+            const edgeFade = smoothstep(0.6, 1.8, camDist) * (1 - smoothstep(8.0, 12.0, Math.abs(px)))
+            dummy.position.set(wx, py, wz)
+            dummy.quaternion.copy(tmpQYaw).multiply(tmpQSlant)
+            dummy.scale.set(5.2 + (i % 4) * 0.85, 3.1 * sp.len, 1)
+            dummy.updateMatrix()
+            streakInst.setMatrixAt(i, dummy.matrix)
+            streakAlphas[i] = lerpNum(0.32, 0.56, (i % 5) / 4) * edgeFade
+          }
+        } else {
+          const rainOp = lerpNum(0.35, 0.50, windNorm)
+          streakUniforms.uColor.value.setRGB(0.88 * dayTint, 0.93 * dayTint, 0.99 * dayTint)
+          streakUniforms.uOpacity.value = (isSleet ? rainOp * 0.88 : rainOp) * prepDim
+          const spanXZ = 22.0
+          const halfXZ = spanXZ * 0.5
+          const spanY = 14.0
+          const halfY = spanY * 0.5
+          tmpQSlant.setFromAxisAngle(zAxis, -windSlantRad)
+          const fallSpeedMult = isSleet ? 0.72 : 1.0
+          for (let i = 0; i < activeStreaks; i++) {
+            const sp = streakSeeds[i]
+            const px = posMod(sp.ox + elapsedSec * windDriftX * 0.55 + halfXZ, spanXZ) - halfXZ
+            const py = halfY - posMod(elapsedSec * sp.speed * fallSpeedMult + sp.phase * 3.0, spanY)
+            const pz = posMod(sp.oz + elapsedSec * windDriftX * 0.16 + halfXZ, spanXZ) - halfXZ
+            const hFrac = (py + halfY) / spanY
+            const hFade = smoothstep(0.0, 0.10, hFrac) * smoothstep(1.0, 0.90, hFrac)
+            const camDist = Math.hypot(px, py, pz)
+            dummy.position.set(camera.position.x + px, camera.position.y + py, camera.position.z + pz)
+            dummy.quaternion.copy(tmpQYaw).multiply(tmpQSlant)
+            dummy.scale.set(1.0, sp.len, 1)
+            dummy.updateMatrix()
+            streakInst.setMatrixAt(i, dummy.matrix)
+            streakAlphas[i] = hFade * smoothstep(0.55, 1.35, camDist)
+          }
+        }
+        streakInst.instanceMatrix.needsUpdate = true
+        streakAlphaAttr.needsUpdate = true
+      }
+
+      // Update shared-texture 24-instance steam/spark/dust/droplet pool
+      let activeSteam = 0
+      for (let i = 0; i < STEAM_POOL_SIZE; i++) {
+        const p = steamPool[i]
+        if (!p.active) continue
+        if (!paused) {
+          p.age += dtSec
+          if (p.age >= p.life) {
+            p.active = false
+            continue
+          }
+          p.x += p.vx * dtSec
+          p.y += p.vy * dtSec
+          p.z += p.vz * dtSec
+          p.rot += p.vrot * dtSec
+        }
+        const t = clampNum(p.age / p.life, 0, 1)
+        const scale = lerpNum(p.s0, p.s1, smoothstep(0, 1, t))
+        const alpha = p.alpha * smoothstep(0.0, 0.18, t) * (1 - smoothstep(0.32, 1.0, t))
+        dummy.position.set(p.x, p.y, p.z)
+        tmpQSpin.setFromAxisAngle(zAxis, p.rot)
+        tmpQBillboard.copy(camera.quaternion).multiply(tmpQSpin)
+        dummy.quaternion.copy(tmpQBillboard)
+        dummy.scale.set(scale, scale, 1)
+        dummy.updateMatrix()
+        steamInst.setMatrixAt(activeSteam, dummy.matrix)
+        steamAlphas[activeSteam] = alpha
+        steamColors[activeSteam * 3] = p.r
+        steamColors[activeSteam * 3 + 1] = p.g
+        steamColors[activeSteam * 3 + 2] = p.b
+        activeSteam++
+      }
+      steamInst.visible = activeSteam > 0
+      steamInst.count = activeSteam
+      if (activeSteam > 0) {
+        steamInst.instanceMatrix.needsUpdate = true
+        steamAlphaAttr.needsUpdate = true
+        steamColorAttr.needsUpdate = true
+      }
 
       renderer.render(scene, camera)
     })

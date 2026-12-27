@@ -45,7 +45,9 @@ import {
   toggleDownJacket,
   toggleHeadlamp,
   triggerRetreat,
+  type ActiveVoiceLine,
   type CampActionKind,
+  type EquipAnimState,
   type GearLoadout,
   type PaceMode,
   type TrekMoveInput,
@@ -270,6 +272,8 @@ interface HudSnapshot {
   inventory: GearLoadout
   hasGps: boolean
   activeEvent: TrekEvent | null
+  activeVoiceLine: ActiveVoiceLine | null
+  activeEquipAnim: EquipAnimState | null
   log: string
 }
 
@@ -333,6 +337,8 @@ function snapshotFromState(s: TrekState): HudSnapshot {
     inventory: { ...s.inventory },
     hasGps: (s.inventory.gps || 0) > 0,
     activeEvent: s.activeEvent,
+    activeVoiceLine: s.activeVoiceLine ? { ...s.activeVoiceLine } : null,
+    activeEquipAnim: s.activeEquipAnim ? { ...s.activeEquipAnim } : null,
     log: s.log,
   }
 }
@@ -368,6 +374,8 @@ export default function Index() {
   const [loadout, setLoadout] = useState<GearLoadout>(() => createDefaultLoadout('gps'))
   const [showBag, setShowBag] = useState(false)
   const [showCamp, setShowCamp] = useState(false)
+  const [campQuickPill, setCampQuickPill] = useState<string | null>(null)
+  const [renderedVoice, setRenderedVoice] = useState<ActiveVoiceLine | null>(null)
   const [mapExpanded, setMapExpanded] = useState(false)
   const [record, setRecord] = useState<SavedRecord>(() => loadRecord())
   const windowDimsRef = useRef<WindowDims>(readWindowDims())
@@ -384,6 +392,7 @@ export default function Index() {
   const lookLastPosRef = useRef<{ x: number; y: number } | null>(null)
 
   const [hud, setHud] = useState<HudSnapshot>(() => snapshotFromState(DEFAULT_FALLBACK_SESSION))
+  const prevNearCampIdRef = useRef<string | null>(hud.nearCampId)
   const [summaryData, setSummaryData] = useState<{
     outcome: TrekOutcomeId
     maxElevationM: number
@@ -446,6 +455,7 @@ export default function Index() {
     clearInputs()
     setShowBag(false)
     setShowCamp(false)
+    setCampQuickPill(null)
     setMapExpanded(false)
     const ending = TREK_ENDINGS[s.outcome]
     const maxElev = Number(s.maxElevationM.toFixed(1))
@@ -490,7 +500,28 @@ export default function Index() {
 
   useEffect(() => {
     clearInputs()
+    if (phase !== 'trekking') {
+      setRenderedVoice(null)
+    }
   }, [phase, clearInputs])
+
+  useEffect(() => {
+    if (hud.activeVoiceLine) {
+      setRenderedVoice((prev) =>
+        prev?.id === hud.activeVoiceLine?.id &&
+        prev?.startedAtMs === hud.activeVoiceLine?.startedAtMs
+          ? prev
+          : hud.activeVoiceLine,
+      )
+    }
+  }, [hud.activeVoiceLine])
+
+  useEffect(() => {
+    if (prevNearCampIdRef.current !== hud.nearCampId) {
+      prevNearCampIdRef.current = hud.nearCampId
+      setCampQuickPill(null)
+    }
+  }, [hud.nearCampId])
 
   useDidHide(() => {
     clearInputs()
@@ -557,6 +588,7 @@ export default function Index() {
     setHud(snapshotFromState(session))
     setShowBag(false)
     setShowCamp(false)
+    setCampQuickPill(null)
     setMapExpanded(false)
     setPhase('trekking')
   }, [chapterSelect, clearInputs, loadout, metrics, preselectId])
@@ -564,6 +596,7 @@ export default function Index() {
   const handleOpenCamp = useCallback(() => {
     clearInputs()
     setShowBag(false)
+    setCampQuickPill(null)
     setMapExpanded(false)
     simRef.current.isCamping = true
     setShowCamp(true)
@@ -586,15 +619,31 @@ export default function Index() {
         Taro.showToast({ title: res.message, icon: 'none', duration: 1800 })
       }
       if (s.phase === 'summary') {
+        setCampQuickPill(null)
         finishTrekIfNeeded()
         return
       }
+      if ((action === 'pitch_tent' || action === 'boil_snow') && res.ok) {
+        // Clear camping modal lock so 3D tent pop-up / stove flame + steam play unobstructed.
+        s.isCamping = false
+        clearInputs()
+        setShowCamp(false)
+        setCampQuickPill(
+          action === 'pitch_tent'
+            ? '帐篷已扎稳 · 点此回营地面板'
+            : '热饮就绪 · 点此回营地面板',
+        )
+        setHud(snapshotFromState(s))
+        return
+      }
       if (action === 'pack_up') {
+        s.isCamping = false
+        setCampQuickPill(null)
         setShowCamp(false)
       }
       setHud(snapshotFromState(s))
     },
-    [finishTrekIfNeeded, handleHaptic],
+    [clearInputs, finishTrekIfNeeded, handleHaptic],
   )
 
   const handleToggleHeadlamp = useCallback(() => {
@@ -656,6 +705,7 @@ export default function Index() {
   const handleToggleBag = useCallback(() => {
     clearInputs()
     setShowCamp(false)
+    setCampQuickPill(null)
     simRef.current.isCamping = false
     setShowBag((prev) => !prev)
     setHud(snapshotFromState(simRef.current))
@@ -714,6 +764,7 @@ export default function Index() {
     clearInputs()
     setShowBag(false)
     setShowCamp(false)
+    setCampQuickPill(null)
     setMapExpanded(false)
     const bonus =
       preselectId === 'gps' || preselectId === 'foil' || preselectId === 'stove' ? preselectId : null
@@ -856,6 +907,29 @@ export default function Index() {
   const showFrostMask =
     phase === 'trekking' &&
     (hud.ambientTempC < 0 || hud.coreTempC < 35.8 || hud.weather === 'blizzard')
+  const equipEdgeFx = (() => {
+    if (phase !== 'trekking' || !hud.activeEquipAnim) return null
+    const { kind, startedAtMs, durationMs } = hud.activeEquipAnim
+    if (kind !== 'down_on' && kind !== 'down_off' && kind !== 'foil') return null
+    const p = clamp((Date.now() - startedAtMs) / Math.max(1, durationMs), 0, 1)
+    if (kind === 'foil') {
+      const env = p < 0.2 ? 0.55 + 0.45 * (p / 0.2) : 1 - ((p - 0.2) / 0.8) * 0.67
+      return {
+        opacity: clamp(env, 0, 1),
+        backgroundImage:
+          'linear-gradient(90deg, rgba(251,218,140,0.45) 0%, rgba(226,232,240,0.22) 10%, rgba(226,232,240,0) 17.5%, rgba(226,232,240,0) 82.5%, rgba(226,232,240,0.22) 90%, rgba(251,218,140,0.45) 100%)',
+      }
+    }
+    const env = p < 0.18 ? 0.55 + 0.45 * (p / 0.18) : Math.max(0, 1 - (p - 0.18) / 0.82)
+    return {
+      opacity: clamp(env, 0, 1),
+      backgroundImage:
+        kind === 'down_on'
+          ? 'radial-gradient(ellipse at 50% 50%, rgba(245,158,11,0) 65%, rgba(245,158,11,0.24) 86%, rgba(249,115,22,0.42) 100%)'
+          : 'radial-gradient(ellipse at 50% 50%, rgba(186,230,253,0) 65%, rgba(186,230,253,0.22) 86%, rgba(224,242,254,0.38) 100%)',
+    }
+  })()
+  const showVoiceBar = phase === 'trekking' && !hasModalOpen && Boolean(hud.activeVoiceLine)
   const weatherLabel =
     hud.weather === 'clear' && (hud.daylightPeriod === 'dawn_golden' || hud.daylightPeriod === 'dusk_golden')
       ? DAYLIGHT_LABELS[hud.daylightPeriod]
@@ -920,6 +994,19 @@ export default function Index() {
             />
           ) : null}
         </View>
+      ) : null}
+
+      {/* Brief screen-edge warmth/cool/foil flash vignette (central 65% unobstructed) */}
+      {equipEdgeFx ? (
+        <View
+          className="absolute inset-0 z-[4]"
+          style={{
+            pointerEvents: 'none',
+            opacity: equipEdgeFx.opacity,
+            backgroundImage: equipEdgeFx.backgroundImage,
+            transition: 'opacity 180ms linear',
+          }}
+        />
       ) : null}
 
       {/* Unified dual-touch gesture layer (left joystick + right free look concurrently) */}
@@ -1669,6 +1756,66 @@ export default function Index() {
 
             {/* Open Touch-Look 3D Viewport */}
             <View className="min-h-0 flex-1" />
+
+            {/* Non-blocking cinema-style first-person monologue subtitle bar */}
+            {renderedVoice ? (
+              <View
+                className="mb-2 flex flex-row justify-center px-3"
+                style={{
+                  pointerEvents: 'none',
+                  opacity: showVoiceBar ? 1 : 0,
+                  transform: showVoiceBar ? 'translateY(0)' : 'translateY(6px)',
+                  transition: showVoiceBar
+                    ? 'opacity 220ms ease-out, transform 220ms ease-out'
+                    : 'opacity 400ms ease-out, transform 400ms ease-out',
+                }}
+              >
+                <View
+                  className="px-3 py-1.5"
+                  style={{
+                    maxWidth: '94%',
+                    backgroundImage:
+                      'linear-gradient(90deg, rgba(11,16,20,0.74) 0%, rgba(11,16,20,0.62) 72%, rgba(11,16,20,0.12) 100%)',
+                    borderLeft: `2px solid ${renderedVoice.priority === 3 ? '#F87171' : '#38BDF8'}`,
+                  }}
+                >
+                  <Text
+                    className="block text-sm leading-5 text-[#f4f7fa]"
+                    style={{ textShadow: '0 1px 4px rgba(0, 0, 0, 0.78)' }}
+                  >
+                    {renderedVoice.text}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
+            {/* Non-blocking floating camp reopen pill after modal-unmasked tent/stove animation */}
+            {campQuickPill && !hasModalOpen ? (
+              <View className="mb-2 flex flex-row justify-center">
+                <View
+                  className="flex flex-row items-center gap-2 rounded-full border border-[#f97316]/65 bg-[#121920]/90 py-1.5 pl-3 pr-2"
+                  style={{ pointerEvents: 'auto' }}
+                  onTouchStart={stopTouch}
+                  onTouchMove={stopTouch}
+                  onTouchEnd={stopTouch}
+                  onClick={handleOpenCamp}
+                >
+                  <View className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#f97316]" />
+                  <Text className="block whitespace-nowrap text-xs font-semibold text-[#f4f7fa]">
+                    {campQuickPill}
+                  </Text>
+                  <View
+                    className="flex h-5 w-5 items-center justify-center rounded-full bg-white/10"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setCampQuickPill(null)
+                    }}
+                  >
+                    <Text className="block text-xs leading-none text-slate-200">×</Text>
+                  </View>
+                </View>
+              </View>
+            ) : null}
 
             {/* Non-blocking Landmark Interact Floating Button */}
             {(() => {
