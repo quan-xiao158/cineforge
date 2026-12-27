@@ -190,9 +190,7 @@ export interface TrekState {
   retreatReason: string
 }
 
-const YAW_LIMIT_RAD = 0.90
-const PITCH_MIN_RAD = -0.24
-const PITCH_MAX_RAD = 0.26
+const PITCH_LIMIT_RAD = 0.85
 const EXPLORE_RADIUS_M = 16
 const TRAIL_SAMPLE_DIST_M = 3.0
 const MAX_TRAIL_POINTS = 260
@@ -395,8 +393,8 @@ export function createTrekSession(
     phase: 'trekking',
     paused: false,
     pos: { ...START_POS },
-    yaw: 0,
-    pitch: 0.02,
+    yaw: Number(Math.atan2(-(sampleRidgeCenterX(-10) - START_POS.x), 10).toFixed(4)),
+    pitch: 0.14,
     vel: { x: 0, y: 0, z: 0 },
     isMoving: false,
     paceMode: 1,
@@ -1109,9 +1107,14 @@ export function stepTrek3D(
     majorChange = true
   }
 
-  // Route A: clamp free look onto the razor-sharp curved photographic arc
-  state.yaw = clamp(state.yaw, -YAW_LIMIT_RAD, YAW_LIMIT_RAD)
-  state.pitch = clamp(state.pitch, PITCH_MIN_RAD, PITCH_MAX_RAD)
+  // Smooth kinematics with pace multiplier, slope, weight, poles, crampons, frost & dark modifiers
+  state.pitch = clamp(state.pitch, -PITCH_LIMIT_RAD, PITCH_LIMIT_RAD)
+  const sinY = Math.sin(state.yaw)
+  const cosY = Math.cos(state.yaw)
+  const fwdX = -sinY
+  const fwdZ = -cosY
+  const rightX = cosY
+  const rightZ = -sinY
 
   const rawX = clamp(input.moveX, -1, 1)
   const rawY = clamp(input.moveY, -1, 1)
@@ -1136,13 +1139,11 @@ export function stepTrek3D(
   let targetVx = 0
   let targetVz = 0
   if (hasInput) {
-    // Trail-spine aligned movement: push up walks north (-Z) along the winding ridge even while looking sideways
-    const fwdW = rawY >= 0 ? rawY : rawY * 0.72
-    const nextZ = state.pos.z - fwdW * 2.0
-    const spineTargetX = sampleRidgeCenterX(nextZ)
-    const gentleRecenter = (spineTargetX - state.pos.x) * 0.35 * Math.abs(fwdW)
-    const mx = rawX * 0.85 + gentleRecenter
-    const mz = -fwdW
+    const normX = rawX / rawMag
+    const normY = rawY / rawMag
+    const fwdW = normY >= 0 ? normY : normY * 0.72
+    const mx = rightX * normX + fwdX * fwdW
+    const mz = rightZ * normX + fwdZ * fwdW
     const len = Math.hypot(mx, mz)
     if (len > 1e-4) {
       const magScale = Math.min(1, rawMag) * maxSpeed

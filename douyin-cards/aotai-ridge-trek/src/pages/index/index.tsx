@@ -80,9 +80,7 @@ const JOY_KNOB_SIZE = 46
 const JOY_RADIUS = 38
 const JOY_DEADZONE = 5
 const LOOK_SENSITIVITY = 0.0052
-const YAW_LIMIT_RAD = 0.90
-const PITCH_MIN_RAD = -0.24
-const PITCH_MAX_RAD = 0.26
+const PITCH_LIMIT_RAD = 0.85
 
 const CORE_TEMP_MIN = 34.4
 const CORE_TEMP_MAX = 37.2
@@ -790,15 +788,11 @@ export default function Index() {
         const dx = coords.x - prev.x
         const dy = coords.y - prev.y
         lookLastPosRef.current = coords
-        simRef.current.yaw = clamp(
-          simRef.current.yaw - dx * LOOK_SENSITIVITY,
-          -YAW_LIMIT_RAD,
-          YAW_LIMIT_RAD,
-        )
+        simRef.current.yaw -= dx * LOOK_SENSITIVITY
         simRef.current.pitch = clamp(
           simRef.current.pitch - dy * LOOK_SENSITIVITY,
-          PITCH_MIN_RAD,
-          PITCH_MAX_RAD,
+          -PITCH_LIMIT_RAD,
+          PITCH_LIMIT_RAD,
         )
       }
     }
@@ -2066,16 +2060,28 @@ export default function Index() {
               </Text>
             </View>
             <Text className="block text-lg font-bold text-[#f4f7fa]">{hud.activeEvent.title}</Text>
-            {hud.activeEvent.albumId === 'album_ch1_tangkou' ? (
-              <View className="w-full overflow-hidden rounded-xl border border-slate-200/20 bg-[#0b1014]">
-                <Image
-                  src={AOTAI_ASSETS.sceneCh1Tangkou}
-                  mode="aspectFill"
-                  className="w-full"
-                  style={{ height: '150px' }}
-                />
-              </View>
-            ) : null}
+            {(() => {
+              const eventPhoto =
+                hud.activeEvent.scenePhoto ||
+                (hud.activeEvent.albumId === 'album_ch1_tangkou'
+                  ? AOTAI_ASSETS.panoCh1Tangkou
+                  : '')
+              if (!eventPhoto) return null
+              return (
+                <View className="relative aspect-video w-full overflow-hidden rounded-xl border border-slate-200/20 bg-[#0b1014]">
+                  <Image
+                    src={eventPhoto}
+                    mode="aspectFill"
+                    className="h-full w-full"
+                  />
+                  <View className="absolute right-2 bottom-2 rounded bg-[#0b1014]/78 px-2 py-0.5">
+                    <Text className="block text-xs font-medium text-[#f4f7fa]/92">
+                      {hud.activeEvent.sceneCaption || '秦岭实景档案'}
+                    </Text>
+                  </View>
+                </View>
+              )
+            })()}
             <Text className="block text-xs leading-5 text-slate-200/90">
               {hud.activeEvent.description}
             </Text>

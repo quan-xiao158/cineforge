@@ -336,6 +336,8 @@ export interface TrekEvent {
   requireNight?: boolean
   requiresAnyGear?: GearId[]
   albumId?: string
+  scenePhoto?: string
+  sceneCaption?: string
   choices: TrekEventChoice[]
 }
 
@@ -345,6 +347,8 @@ export const CH1_INTERACTABLE_EVENTS: Record<string, TrekEvent> = {
     title: '2560m 保护区禁穿警示牌',
     triggerTag: '现实敬畏地标 · 可交互',
     albumId: 'album_ch1_tangkou',
+    scenePhoto: AOTAI_ASSETS.panoCh1BanSign,
+    sceneCaption: '2560m 保护区禁穿界碑实景',
     description:
       '风化的红白铁牌立在林道转角：「严禁非法穿越 · 太白山国家级自然保护区核心区 · 塘口线海拔 2560M · 违者依法追责」。山友常以它作为起点坐标，但它真正提醒的是荒野的风险与法律底线。本作品仅作冰川地貌科考与防失温安全演练。',
     choices: [
@@ -381,6 +385,8 @@ export const TREK_EVENTS: TrekEvent[] = [
     zoneIds: ['tangkou_forest'],
     minZ: -32,
     maxZ: -18,
+    scenePhoto: AOTAI_ASSETS.panoCh1Stream,
+    sceneCaption: '秦岭山溪涉水段 · 1980m',
     description: '连日秋雨让塘口山涧水位暴涨，冰冷溪水漫过湿滑卵石与原木独木桥。一旦鞋袜渗水，内层湿度会在爬升中放大风寒抽热！',
     choices: [
       {
@@ -427,6 +433,8 @@ export const TREK_EVENTS: TrekEvent[] = [
     zoneIds: ['tangkou_forest'],
     minZ: -98,
     maxZ: -60,
+    scenePhoto: AOTAI_ASSETS.panoCh1Huoshaopo,
+    sceneCaption: '火烧坡持续陡攀段 · 2750m',
     description: '海拔突破 2600m 后连续泥泞急升让人大汗淋漓。鳌太线最反直觉的危险在于：排汗闷湿内层衣物，一旦翻上风口遭遇横风，失温速度会成倍放大！',
     choices: [
       {
@@ -471,6 +479,8 @@ export const TREK_EVENTS: TrekEvent[] = [
     triggerTag: 'D1 里程碑 · 3250m 林线营地',
     priority: 96,
     albumId: 'album_ch1_tangkou',
+    scenePhoto: AOTAI_ASSETS.panoCh1Bonsai,
+    sceneCaption: '盆景园落叶松营地 · 3250m',
     zoneIds: ['bonsai_garden'],
     maxZ: -144,
     description: '冲出密林垭口的一瞬间，金黄苍劲的太白红杉与万丈秦岭云海铺满视野！你已征服从塘口 1800m 到盆景园 3250m 的连续极限爬升。接下来将正式踏入无树木遮蔽的 3400m 主脊。',
@@ -617,6 +627,8 @@ export const TREK_EVENTS: TrekEvent[] = [
     triggerTag: '当前白毛风浓雾触发',
     priority: 85,
     weatherKinds: ['fog'],
+    scenePhoto: AOTAI_ASSETS.panoCh2Nav,
+    sceneCaption: '鳌山导航架 · 3476m 白毛风',
     description: '冷暖气流对撞掀起浓白水雾，十米外石堆与山脊轮廓瞬间消失，湿冷空气持续带走热量。',
     choices: [
       {
@@ -750,6 +762,8 @@ export const TREK_EVENTS: TrekEvent[] = [
     triggerTag: '到达九重石海主线触发',
     priority: 82,
     zoneIds: ['stone_sea', 'baxian_summit'],
+    scenePhoto: AOTAI_ASSETS.panoCh4StoneSea,
+    sceneCaption: '九重石海冰川碎石坡',
     description: '脚下一块覆满冰壳的花岗岩巨石突然微微翘动，沉闷摩擦声在石缝深处回荡。',
     choices: [
       {
@@ -794,6 +808,8 @@ export const TREK_EVENTS: TrekEvent[] = [
     priority: 80,
     zoneIds: ['stone_sea'],
     weatherKinds: ['fog', 'blizzard'],
+    scenePhoto: AOTAI_ASSETS.panoCh2Nav,
+    sceneCaption: '主脊雾区迷途支岔 · 3476m',
     description: '积雪抹平了碎石踏迹，左侧洼地里隐约有一串模糊脚印偏离了主脊方向。',
     choices: [
       {
@@ -927,6 +943,8 @@ export const TREK_EVENTS: TrekEvent[] = [
     triggerTag: '到达药王庙营地主线触发',
     priority: 84,
     zoneIds: ['yaowang_ridge'],
+    scenePhoto: AOTAI_ASSETS.panoCh3Camp2800,
+    sceneCaption: '药王庙与高寒营地实景',
     description: '山风掠过古老残墙发出低沉呼啸，半围石墙背后是一处难得的无风干燥碎石营台。',
     choices: [
       {
@@ -969,6 +987,8 @@ export const TREK_EVENTS: TrekEvent[] = [
     triggerTag: '到达水窝子主线岔口触发',
     priority: 90,
     zoneIds: ['shuowozi_camp'],
+    scenePhoto: AOTAI_ASSETS.panoCh3Camp2800,
+    sceneCaption: '水窝子营地 · 避风下撤岔口',
     description: '水窝子右侧即是通往「白云峡保护站」的安全林道出口；正前方则是海拔骤升的九重石海与拔仙台。',
     choices: [
       {
@@ -1052,6 +1072,8 @@ export const TREK_EVENTS: TrekEvent[] = [
     priority: 75,
     zoneIds: ['baxian_summit'],
     weatherKinds: ['clear'],
+    scenePhoto: AOTAI_ASSETS.panoCh5Dayehai,
+    sceneCaption: '大爷海冰斗湖 · 3590m',
     description: '金色晨光刺破翻涌的秦岭云海，万仙阵雪坡染成琥珀金，大爷海宛如一颗嵌在冰斗中的蓝宝石。',
     choices: [
       {
