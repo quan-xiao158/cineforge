@@ -4,10 +4,13 @@ import {
   AOTAI_CAMPS,
   AOTAI_MAP_BOUNDS,
   BAIYUN_EXIT_POS,
+  BAIYUN_START_Z,
+  BAN_SIGN_POS,
   BAXIAN_TEMPLE_POS,
   DAYEHAI_SPEC,
   DEAD_END_MIST_POS,
   FOG_CELL_SIZE_M,
+  MIST_START_Z,
   START_POS,
   buildElevationProfileSamples,
   sampleRidgeCenterX,
@@ -105,9 +108,9 @@ function buildSpineSegments(
   return out
 }
 
-const ELEV_PROFILE_SAMPLES = buildElevationProfileSamples(40)
-const ELEV_MIN = 3080
-const ELEV_MAX = 3800
+const ELEV_PROFILE_SAMPLES = buildElevationProfileSamples(48)
+const ELEV_MIN = 1750
+const ELEV_MAX = 3820
 
 function MapSurface({
   width,
@@ -170,14 +173,14 @@ function MapSurface({
   }, [trailPoints, projector, expanded])
 
   // Side branches projected lines
-  const exitStart = projector.project(sampleRidgeCenterX(-254), -254)
+  const exitStart = projector.project(sampleRidgeCenterX(BAIYUN_START_Z), BAIYUN_START_Z)
   const exitEnd = projector.project(BAIYUN_EXIT_POS.x, BAIYUN_EXIT_POS.z)
   const exitDx = exitEnd.x - exitStart.x
   const exitDy = exitEnd.y - exitStart.y
   const exitLen = Math.max(2, Math.hypot(exitDx, exitDy))
   const exitDeg = (Math.atan2(exitDy, exitDx) * 180) / Math.PI
 
-  const mistStart = projector.project(sampleRidgeCenterX(-324), -324)
+  const mistStart = projector.project(sampleRidgeCenterX(MIST_START_Z), MIST_START_Z)
   const mistEnd = projector.project(DEAD_END_MIST_POS.x, DEAD_END_MIST_POS.z)
   const mistDx = mistEnd.x - mistStart.x
   const mistDy = mistEnd.y - mistStart.y
@@ -185,6 +188,7 @@ function MapSurface({
   const mistDeg = (Math.atan2(mistDy, mistDx) * 180) / Math.PI
 
   const startPt = projector.project(START_POS.x, START_POS.z)
+  const banSignPt = projector.project(BAN_SIGN_POS.x, BAN_SIGN_POS.z)
   const summitPt = projector.project(BAXIAN_TEMPLE_POS.x, BAXIAN_TEMPLE_POS.z)
   const lakePt = projector.project(DAYEHAI_SPEC.center.x, DAYEHAI_SPEC.center.z)
   const lakeSize = Math.max(expanded ? 14 : 6, DAYEHAI_SPEC.radius * 1.45 * projector.scale)
@@ -386,6 +390,26 @@ function MapSurface({
         </View>
       ) : null}
 
+      {/* 2560m ban sign warning pin */}
+      {expanded ? (
+        <View
+          className="absolute flex items-center justify-center rounded-sm border border-[#EF4444] bg-[#450A0A]/90"
+          style={{
+            left: `${banSignPt.x - 5}px`,
+            top: `${banSignPt.y - 5}px`,
+            width: '10px',
+            height: '10px',
+          }}
+        >
+          <Text
+            className="block font-bold text-[#FCA5A5]"
+            style={{ fontSize: '7px', lineHeight: 1 }}
+          >
+            禁
+          </Text>
+        </View>
+      ) : null}
+
       {/* Start marker */}
       <View
         className="absolute rounded-full border border-[#F4F7FA]/80 bg-[#334155]"
@@ -556,13 +580,13 @@ function ElevationProfileChart({
           className="block absolute left-1 text-slate-400/75"
           style={{ top: '2px', fontSize: '8px', lineHeight: 1 }}
         >
-          3771m
+          3820m
         </Text>
         <Text
           className="block absolute left-1 text-slate-400/75"
           style={{ bottom: '2px', fontSize: '8px', lineHeight: 1 }}
         >
-          3100m
+          1750m
         </Text>
 
         {/* Subtle filled ridge silhouette bars */}
@@ -637,8 +661,10 @@ function ElevationProfileChart({
       </View>
 
       <View className="flex flex-row items-center justify-between px-0.5">
-        <Text className="block text-xs text-slate-300/75">盆景园</Text>
-        <Text className="block text-xs text-[#34D399]">水窝子可撤</Text>
+        <Text className="block text-xs text-slate-300/75">塘口</Text>
+        <Text className="block text-xs text-[#FCA5A5]">2560牌</Text>
+        <Text className="block text-xs text-[#FDE68A]">2900</Text>
+        <Text className="block text-xs text-[#F5B942]">盆景园</Text>
         <Text className="block text-xs text-[#F97316]">拔仙台</Text>
       </View>
     </View>

@@ -2,6 +2,7 @@ import {
   AOTAI_CAMPS,
   BAIYUN_EXIT_POS,
   BAXIAN_TEMPLE_POS,
+  CH1_OFFSET_Z,
   DAYEHAI_LAKE_CENTER,
   DAYEHAI_RADIUS,
   START_POS,
@@ -15,6 +16,7 @@ import {
   type Vec3,
 } from './aotai-map'
 import {
+  CH1_INTERACTABLE_EVENTS,
   GEAR_ITEMS,
   GEAR_MAP,
   RECOMMENDED_MAX_WEIGHT_KG,
@@ -111,17 +113,23 @@ export interface TrekState {
   totalDistanceM: number
   zoneId: AotaiZoneDef['id']
   zoneName: string
+  chapterIndex: 1 | 2 | 3 | 4 | 5 | 6
   slopeDeg: number
   nearCliffEdge: boolean
   inDeadEnd: boolean
+  inStreamZone: boolean
+  nearbyInteractableId: string | null
   nearBaiyunExit: boolean
   nearCampId: AotaiCampDef['id'] | null
   nearSummit: boolean
   collidedBoundary: boolean
-  /** Four core vital signs + real-time rate feedback */
+  /** Four core vital signs + inner moisture hypothermia dimension */
   coreTempC: number
   minCoreTempC: number
   tempRatePerSec: number
+  innerMoisturePct: number
+  maxInnerMoisturePct: number
+  moistureRatePerSec: number
   stamina: number
   hydration: number
   visibility: number
@@ -168,6 +176,9 @@ export interface TrekState {
   /** Events, animations & logs */
   activeEvent: TrekEvent | null
   triggeredEventIds: string[]
+  inspectedInteractables: string[]
+  unlockedAlbumIds: string[]
+  completedChapters: number[]
   eventCooldownSec: number
   elapsedSec: number
   lastLogTickSec: number
@@ -369,21 +380,21 @@ export function createTrekSession(
 ): TrekState {
   const metrics = calcLoadoutMetrics(loadout)
   const startZone = sampleZoneAt(START_POS.x, START_POS.z)
-  const startElev = 3250
+  const startElev = 1800
   const startWeather: WeatherKind = 'clear'
   const startTemp = computeAmbientTempC(startElev, 8.6, startWeather)
   const startWind = computeWindSpeedMs(startZone, startWeather, 0)
   const bonusDef = starterBonus ? STARTER_BONUSES[starterBonus] : null
   const startLog = bonusDef
-    ? `已激活「${bonusDef.name}」：沿玛尼堆迎着金黄红杉林出发，可切换 1x/2x/3x 步速。`
-    : '盆景园落叶松金黄如火，沿玛尼堆迎着晴空云海出发！可切换 1x/2x/3x 步速。'
+    ? `已激活「${bonusDef.name}」：自塘口村 1800m 入山，留意山涧涉水与火烧坡内层湿度。`
+    : '塘口村 1800m 湿泥密林起攀！切记控速排汗，过 2560m 禁穿牌与火烧坡前往盆景园。'
 
   return {
     phase: 'trekking',
     paused: false,
     pos: { ...START_POS },
-    yaw: 0,
-    pitch: 0.06,
+    yaw: Number(Math.atan2(-(sampleRidgeCenterX(-10) - START_POS.x), 10).toFixed(4)),
+    pitch: 0.14,
     vel: { x: 0, y: 0, z: 0 },
     isMoving: false,
     paceMode: 1,
@@ -394,9 +405,12 @@ export function createTrekSession(
     totalDistanceM: 0,
     zoneId: startZone.id,
     zoneName: startZone.name,
+    chapterIndex: startZone.chapterIndex,
     slopeDeg: 11,
     nearCliffEdge: false,
     inDeadEnd: false,
+    inStreamZone: false,
+    nearbyInteractableId: null,
     nearBaiyunExit: false,
     nearCampId: null,
     nearSummit: false,
@@ -404,6 +418,9 @@ export function createTrekSession(
     coreTempC: 37.0,
     minCoreTempC: 37.0,
     tempRatePerSec: 0,
+    innerMoisturePct: 10,
+    maxInnerMoisturePct: 10,
+    moistureRatePerSec: 0,
     stamina: 100,
     hydration: 96,
     visibility: 96,
@@ -445,7 +462,10 @@ export function createTrekSession(
     trailPoints: [{ x: START_POS.x, z: START_POS.z, elevationM: startElev, day: 1 }],
     activeEvent: null,
     triggeredEventIds: [],
-    eventCooldownSec: 16,
+    inspectedInteractables: [],
+    unlockedAlbumIds: [],
+    completedChapters: [],
+    eventCooldownSec: 12,
     elapsedSec: 0,
     lastLogTickSec: 0,
     log: startLog,
@@ -644,7 +664,8 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
       state.hydration = clamp(state.hydration + 50, 0, 100)
       state.coreTempC = Number(clamp(state.coreTempC + 1.35, 34.0, 37.0).toFixed(2))
       state.stamina = clamp(state.stamina + 24, 0, 100)
-      const msg = '气罐炉 + 钛锅沸雪完成：水分 +50%、体温 +1.35℃、体力 +24%！'
+      state.innerMoisturePct = Number(clamp(state.innerMoisturePct - 45, 0, 100).toFixed(1))
+      const msg = '气罐炉 + 钛锅沸雪烘烤：水分 +50%、体温 +1.35℃、内层湿度 -45%！'
       state.lastCampMsg = msg
       appendLog(state, msg)
       return { ok: true, action, message: msg }
@@ -652,7 +673,8 @@ export function applyCampAction(state: TrekState, action: CampActionKind): CampA
     state.hydration = clamp(state.hydration + 25, 0, 100)
     state.coreTempC = Number(clamp(state.coreTempC + 0.65, 34.0, 37.0).toFixed(2))
     state.stamina = clamp(state.stamina + 10, 0, 100)
-    const msg = '缺少钛合金雪水锅，勉强融化少量雪水：水分 +25%、体温 +0.65℃。'
+    state.innerMoisturePct = Number(clamp(state.innerMoisturePct - 30, 0, 100).toFixed(1))
+    const msg = '炉头融雪并烘烤排湿：水分 +25%、体温 +0.65℃、内层已排湿 -30%。'
     state.lastCampMsg = msg
     appendLog(state, msg)
     return { ok: true, action, message: msg }
@@ -854,12 +876,50 @@ export function triggerRetreat(state: TrekState, reason?: string): void {
   appendLog(state, state.retreatReason)
 }
 
+export function openInteractableEvent(state: TrekState, interactableId: string): boolean {
+  if (state.phase !== 'trekking' || state.activeEvent) return false
+  const evt = CH1_INTERACTABLE_EVENTS[interactableId]
+  if (!evt) return false
+  state.activeEvent = evt
+  if (!state.inspectedInteractables.includes(interactableId)) {
+    state.inspectedInteractables.push(interactableId)
+  }
+  if (evt.albumId && !state.unlockedAlbumIds.includes(evt.albumId)) {
+    state.unlockedAlbumIds.push(evt.albumId)
+  }
+  return true
+}
+
+export function getMoistureHeatMultiplier(innerMoisturePct: number): number {
+  if (innerMoisturePct <= 40) return 1.0
+  return 1.0 + Math.pow((innerMoisturePct - 40) / 60, 1.65) * 1.45
+}
+
 export function applyEventChoice(state: TrekState, choice: TrekEventChoice): void {
   if (choice.consumeGear && (state.inventory[choice.consumeGear] || 0) > 0) {
     state.inventory[choice.consumeGear] -= 1
   }
   if (choice.wearDown && (state.inventory.down || 0) > 0) {
     state.wearingDown = true
+  }
+  if (choice.id === 'huoshaopo_vent') {
+    state.wearingDown = false
+    state.paceMode = 1
+  }
+  if (choice.id === 'huoshaopo_push') {
+    state.paceMode = 3
+  }
+  if (choice.moistureDelta) {
+    state.innerMoisturePct = Number(
+      clamp(state.innerMoisturePct + choice.moistureDelta, 0, 100).toFixed(1),
+    )
+    state.maxInnerMoisturePct = Math.max(state.maxInnerMoisturePct, state.innerMoisturePct)
+  }
+  if (choice.unlockAlbumId && !state.unlockedAlbumIds.includes(choice.unlockAlbumId)) {
+    state.unlockedAlbumIds.push(choice.unlockAlbumId)
+  }
+  if (choice.chapterMilestone && !state.completedChapters.includes(choice.chapterMilestone)) {
+    state.completedChapters.push(choice.chapterMilestone)
   }
   if (choice.coreTempDelta) {
     state.coreTempC = Number(clamp(state.coreTempC + choice.coreTempDelta, 34.0, 37.0).toFixed(2))
@@ -924,9 +984,9 @@ function pickNextWeather(state: TrekState, zone: AotaiZoneDef): WeatherKind {
     if (r < 0.74) return 'fog'
     return 'clear'
   }
-  if (zone.id === 'bonsai_forest' || zone.id === 'shuowozi_camp') {
-    if (r < 0.24) return 'blizzard'
-    if (r < 0.56) return 'fog'
+  if (zone.id === 'tangkou_forest' || zone.id === 'bonsai_garden' || zone.id === 'shuowozi_camp') {
+    if (r < 0.16 && zone.id !== 'tangkou_forest') return 'blizzard'
+    if (r < 0.46) return 'fog'
     return 'clear'
   }
   if (r < 0.34) return 'blizzard'
@@ -1143,10 +1203,13 @@ export function stepTrek3D(
   state.totalDistanceM += stepDist
   state.zoneId = col.zone.id
   state.zoneName = col.zone.name
+  state.chapterIndex = col.zone.chapterIndex
   state.slopeDeg = col.slopeDeg
   state.collidedBoundary = col.collidedBoundary
   state.nearCliffEdge = col.nearCliffEdge
   state.inDeadEnd = col.inDeadEnd
+  state.inStreamZone = col.inStreamZone
+  state.nearbyInteractableId = col.nearbyInteractableId
   state.nearBaiyunExit = col.nearBaiyunExit
   state.nearCampId = col.nearCampId
   state.nearSummit = col.nearSummit
@@ -1255,8 +1318,7 @@ export function stepTrek3D(
   }
 
   // -------------------------------------------------------------------
-  // Strong Weather <-> Core Temperature Survival Coupling!
-  // Blizzard visibly pulls core temp down (-0.09 ~ -0.16 ℃/s bare/shell-only)!
+  // 3D Dynamic Hypothermia: Moisture × Wind × Temperature!
   // -------------------------------------------------------------------
   const isBlizzard = state.weather === 'blizzard'
   const isFog = state.weather === 'fog'
@@ -1265,6 +1327,44 @@ export function stepTrek3D(
     state.blizzardExposeSec += dt
   } else {
     state.blizzardExposeSec = 0
+  }
+
+  let moistureRate = 0
+  if (shelteredByTent) {
+    moistureRate -= 1.4
+  } else {
+    if (col.inStreamZone) {
+      moistureRate += 4.5
+    }
+    if (state.isMoving && state.slopeDeg > 14) {
+      if (state.wearingDown) {
+        moistureRate += 1.8 * PACE_HEAT_MULT[state.paceMode]
+      } else if (state.paceMode === 2) {
+        moistureRate += 0.9
+      } else if (state.paceMode === 3) {
+        moistureRate += 2.1
+      }
+    }
+    if (isFog || isBlizzard) {
+      moistureRate += hasHardshell ? 0.25 : 1.6
+    } else if (!state.wearingDown && state.paceMode === 1 && !col.inStreamZone) {
+      moistureRate -= 0.9
+    }
+  }
+  const prevMoisture = state.innerMoisturePct
+  state.moistureRatePerSec = Number(moistureRate.toFixed(2))
+  state.innerMoisturePct = Number(
+    clamp(state.innerMoisturePct + moistureRate * dt, 0, 100).toFixed(1),
+  )
+  state.maxInnerMoisturePct = Math.max(state.maxInnerMoisturePct, state.innerMoisturePct)
+  const moistureHeatMult = getMoistureHeatMultiplier(state.innerMoisturePct)
+  if (prevMoisture < 60 && state.innerMoisturePct >= 60) {
+    appendLog(
+      state,
+      `内层衣物严重渗湿（失温速率 ${moistureHeatMult.toFixed(2)}×），请脱羽绒降速排湿或进营地烘烤！`,
+    )
+    onHaptic?.('light')
+    majorChange = true
   }
 
   const shelterRed = shelteredByTent ? 0.88 : col.zone.shelterFactor * 0.28
@@ -1284,7 +1384,9 @@ export function stepTrek3D(
           ? 0.056
           : 0.008
   const coldPenaltyNoGloves = !shelteredByTent && !hasGloves && state.ambientTempC < -4 ? 0.024 : 0.0
-  const coolRate = weatherCoolBase * exposure * (0.72 + windChillSeverity * 0.55) + coldPenaltyNoGloves
+  const coolRate =
+    (weatherCoolBase * exposure * (0.72 + windChillSeverity * 0.55) + coldPenaltyNoGloves) *
+    moistureHeatMult
   const metabolicWarmth = state.isMoving ? 0.019 * PACE_HEAT_MULT[state.paceMode] : 0.002
   const tentWarmth = shelteredByTent ? 0.055 : 0.0
   const clearMildRecovery =
@@ -1374,7 +1476,7 @@ export function stepTrek3D(
   // Summit victory check!
   if (
     Math.hypot(state.pos.x - BAXIAN_TEMPLE_POS.x, state.pos.z - BAXIAN_TEMPLE_POS.z) <= 5.2 ||
-    state.pos.z <= -399.5
+    state.pos.z <= -399.5 + CH1_OFFSET_Z
   ) {
     state.phase = 'summary'
     state.outcome = 'summit_master'
@@ -1426,13 +1528,22 @@ export function stepTrek3D(
     !shelteredByTent &&
     !state.triggeredEventIds.includes('hypothermia_onset_crisis')
 
-  if (!shelteredByTent && (state.eventCooldownSec <= 0 || urgentBlizzardTrigger || urgentTempTrigger)) {
+  const urgentMilestoneTrigger =
+    col.zone.id === 'bonsai_garden' &&
+    state.pos.z <= -144 &&
+    !state.triggeredEventIds.includes('ch1_bonsai_overlook')
+
+  if (!shelteredByTent && (state.eventCooldownSec <= 0 || urgentBlizzardTrigger || urgentTempTrigger || urgentMilestoneTrigger)) {
     const candidates = TREK_EVENTS.filter((evt) => {
       if (state.triggeredEventIds.includes(evt.id)) return false
       if (evt.zoneIds && !evt.zoneIds.includes(col.zone.id)) return false
       if (evt.weatherKinds && !evt.weatherKinds.includes(state.weather)) return false
       if (evt.requireNight && state.daylightPeriod !== 'night') return false
       if (evt.maxCoreTempC !== undefined && state.coreTempC > evt.maxCoreTempC) return false
+      if (evt.minZ !== undefined && state.pos.z < evt.minZ) return false
+      if (evt.maxZ !== undefined && state.pos.z > evt.maxZ) return false
+      if (evt.minSlopeDeg !== undefined && state.slopeDeg < evt.minSlopeDeg) return false
+      if (evt.minMoisturePct !== undefined && state.innerMoisturePct < evt.minMoisturePct) return false
       if (evt.minProgressPct !== undefined && state.progressPct < evt.minProgressPct) return false
       if (evt.maxProgressPct !== undefined && state.progressPct > evt.maxProgressPct) return false
       if (evt.minHourOfDay !== undefined && state.hourOfDay < evt.minHourOfDay) return false

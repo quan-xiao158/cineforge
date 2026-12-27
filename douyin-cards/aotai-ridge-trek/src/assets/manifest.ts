@@ -32,7 +32,13 @@ export const AOTAI_ASSETS = {
   eqFilter: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/d0321875c2d8.png',
   glbRocks: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/7064697b6615.glb',
   glbFoliage: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/082954b4faa6.glb',
-  glbLandmarks: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/56308c2c9518.glb',
+  glbLandmarks: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/fbc0c12f4117.glb',
+  sceneCh1Tangkou: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/8623c3ec99cf.jpg',
+  texMudForestDiff: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/7a1b6d1418c2.jpg',
+  texMudForestNorm: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/b972bb3aa687.jpg',
+  texWeatheredWoodDiff: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/64c020444d29.jpg',
+  texWeatheredWoodNorm: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/23dc4aea8b97.jpg',
+  texSignBan: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/imagex-q75/8de748151475.jpg',
 } as const
 
 export type AotaiAssetKey = keyof typeof AOTAI_ASSETS

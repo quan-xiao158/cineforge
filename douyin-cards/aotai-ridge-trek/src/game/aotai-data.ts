@@ -304,6 +304,9 @@ export interface TrekEventChoice {
   staminaDelta?: number
   hydrationDelta?: number
   visibilityDelta?: number
+  moistureDelta?: number
+  unlockAlbumId?: string
+  chapterMilestone?: 1 | 2 | 3 | 4 | 5 | 6
   windBoostSec?: number
   weatherChange?: WeatherKind
   wearDown?: boolean
@@ -323,15 +326,179 @@ export interface TrekEvent {
   weatherKinds?: WeatherKind[]
   minProgressPct?: number
   maxProgressPct?: number
+  minZ?: number
+  maxZ?: number
+  minSlopeDeg?: number
+  minMoisturePct?: number
   maxCoreTempC?: number
   minHourOfDay?: number
   maxHourOfDay?: number
   requireNight?: boolean
   requiresAnyGear?: GearId[]
+  albumId?: string
   choices: TrekEventChoice[]
 }
 
+export const CH1_INTERACTABLE_EVENTS: Record<string, TrekEvent> = {
+  ban_sign_2560: {
+    id: 'interact_ban_sign_2560',
+    title: '2560m 保护区禁穿警示牌',
+    triggerTag: '现实敬畏地标 · 可交互',
+    albumId: 'album_ch1_tangkou',
+    description:
+      '风化的红白铁牌立在林道转角：「严禁非法穿越 · 太白山国家级自然保护区核心区 · 塘口线海拔 2560M · 违者依法追责」。山友常以它作为起点坐标，但它真正提醒的是荒野的风险与法律底线。本作品仅作冰川地貌科考与防失温安全演练。',
+    choices: [
+      {
+        id: 'ban_sign_retreat',
+        label: '敬畏自然，原地折返平安下撤',
+        detail: '严格遵守保护区规定，安全结束本次演练并获 A 级称号',
+        badge: 'A 级安全',
+        effectChips: ['解锁剧照', '平安收官'],
+        outcomeLog: '你在 2560m 禁穿牌前停步折返，将敬畏自然放在第一位。',
+        unlockAlbumId: 'album_ch1_tangkou',
+        triggerRetreat: true,
+      },
+      {
+        id: 'ban_sign_continue',
+        label: '确认仅作虚拟科考演练，继续上攀',
+        detail: '记录警示牌坐标与地形数据，继续火烧坡湿度失温教学段',
+        badge: '继续演练',
+        effectChips: ['解锁剧照', '体力 +5%'],
+        outcomeLog: '已归档 2560m 警示牌影像！前方火烧坡陡峭，请留意内层湿度排汗。',
+        unlockAlbumId: 'album_ch1_tangkou',
+        staminaDelta: 5,
+      },
+    ],
+  },
+}
+
 export const TREK_EVENTS: TrekEvent[] = [
+  {
+    id: 'ch1_swollen_stream',
+    title: '暴涨山涧 · 涉水湿鞋抉择',
+    triggerTag: '第一章 · 2120m 涉水浅滩',
+    priority: 92,
+    zoneIds: ['tangkou_forest'],
+    minZ: -32,
+    maxZ: -18,
+    description: '连日秋雨让塘口山涧水位暴涨，冰冷溪水漫过湿滑卵石与原木独木桥。一旦鞋袜渗水，内层湿度会在爬升中放大风寒抽热！',
+    choices: [
+      {
+        id: 'stream_poles',
+        label: '双杖探水踩稳踏脚石过溪',
+        detail: '三点支撑稳过独木桥，几乎零湿鞋损耗',
+        requiresGear: 'poles',
+        badge: '装备破局',
+        effectChips: ['湿度 +0%', '体力 -5%'],
+        outcomeLog: '碳纤双杖稳稳撑住溪边湿石，你干爽地踏过暴涨山涧！',
+        moistureDelta: 0,
+        staminaDelta: -5,
+        animKind: 'poles',
+      },
+      {
+        id: 'stream_hardshell',
+        label: '拉紧硬壳裤脚低重心涉浅滩',
+        detail: '压胶阻断大片水花，仅鞋口微潮',
+        requiresGear: 'hardshell',
+        badge: '装备联动',
+        effectChips: ['湿度 +6%', '体力 -8%'],
+        outcomeLog: '冰冷溪水漫过鞋面但很快滑落，内层仅有轻微潮气。',
+        moistureDelta: 6,
+        staminaDelta: -8,
+      },
+      {
+        id: 'stream_rush',
+        label: '不降步速直接硬冲趟水',
+        detail: '溅湿裤管与袜筒，湿度飙升并骤降体温',
+        badge: '高湿隐患',
+        effectChips: ['湿度 +20%', '体力 -14%', '体温 -0.35℃'],
+        outcomeLog: '冰水灌进鞋筒湿透内袜！湿冷贴脚让热量散失明显加快。',
+        moistureDelta: 20,
+        staminaDelta: -14,
+        coreTempDelta: -0.35,
+      },
+    ],
+  },
+  {
+    id: 'ch1_huoshaopo_sweat',
+    title: '火烧坡陡升 · 闷汗涨湿预警',
+    triggerTag: '第一章 · 失温机制核心教学',
+    priority: 91,
+    zoneIds: ['tangkou_forest'],
+    minZ: -98,
+    maxZ: -60,
+    description: '海拔突破 2600m 后连续泥泞急升让人大汗淋漓。鳌太线最反直觉的危险在于：排汗闷湿内层衣物，一旦翻上风口遭遇横风，失温速度会成倍放大！',
+    choices: [
+      {
+        id: 'huoshaopo_vent',
+        label: '脱羽绒切 1x 稳步散热爬升',
+        detail: '主动透气排湿，是最专业的山地节律控制',
+        badge: '科考推荐',
+        effectChips: ['湿度 -12%', '切回 1x', '体力 -6%'],
+        outcomeLog: '你拉开散热拉链脱下羽绒、放慢步频，汗气顺着微风迅速排空。',
+        moistureDelta: -12,
+        staminaDelta: -6,
+      },
+      {
+        id: 'huoshaopo_thermos',
+        label: '停步饮热水调整呼吸节律',
+        detail: '补充温水缓解燥热出汗并稳住体能',
+        requiresGear: 'thermos',
+        consumeGear: 'thermos',
+        badge: '补给联动',
+        effectChips: ['热水壶 -1', '水分 +28%', '湿度 -5%', '体温 +0.8℃'],
+        outcomeLog: '几口热姜茶让紊乱的呼吸平稳下来，背心潮意也渐渐散去。',
+        hydrationDelta: 28,
+        coreTempDelta: 0.8,
+        moistureDelta: -5,
+        animKind: 'thermos',
+      },
+      {
+        id: 'huoshaopo_push',
+        label: '闷头 3x 硬冲一口气拿下垭口',
+        detail: '剧烈出汗令内层湿度暴涨，为风口失温埋雷',
+        badge: '湿冷警示',
+        effectChips: ['湿度 +26%', '体力 -18%'],
+        outcomeLog: '冲上陡坡时内衣已经湿透贴背，一旦遭遇林线横风将极易失温！',
+        moistureDelta: 26,
+        staminaDelta: -18,
+      },
+    ],
+  },
+  {
+    id: 'ch1_bonsai_overlook',
+    title: '抵达盆景园 · 第一章完成',
+    triggerTag: 'D1 里程碑 · 3250m 林线营地',
+    priority: 96,
+    albumId: 'album_ch1_tangkou',
+    zoneIds: ['bonsai_garden'],
+    maxZ: -144,
+    description: '冲出密林垭口的一瞬间，金黄苍劲的太白红杉与万丈秦岭云海铺满视野！你已征服从塘口 1800m 到盆景园 3250m 的连续极限爬升。接下来将正式踏入无树木遮蔽的 3400m 主脊。',
+    choices: [
+      {
+        id: 'ch1_rest_camp',
+        label: '原地扎营烘烤排湿并休整',
+        detail: '打开营地面板，搭帐煮水把内层衣物烤干再战第二章',
+        badge: '稳健推荐',
+        effectChips: ['解锁剧照', '打开营地', '第一章达成'],
+        outcomeLog: '你在盆景园草甸选定避风平地，准备扎帐排湿迎接明日主脊考验。',
+        unlockAlbumId: 'album_ch1_tangkou',
+        chapterMilestone: 1,
+        triggerCampModal: true,
+      },
+      {
+        id: 'ch1_push_ch2',
+        label: '趁视野极佳直上鳌山导航架',
+        detail: '不作停留立即踏入第二章开阔高山脊线',
+        badge: '节奏推进',
+        effectChips: ['解锁剧照', '第一章达成', '体力 +6%'],
+        outcomeLog: '已点亮 D1 盆景园里程碑！迎着秦岭云海向海拔 3476m 鳌山导航架进发。',
+        unlockAlbumId: 'album_ch1_tangkou',
+        chapterMilestone: 1,
+        staminaDelta: 6,
+      },
+    ],
+  },
   {
     id: 'blizzard_hypothermia_strike',
     title: '暴雪侵袭 · 体温迅速下滑',
@@ -496,7 +663,7 @@ export const TREK_EVENTS: TrekEvent[] = [
     triggerTag: '雾/雪高湿低温触发',
     priority: 72,
     weatherKinds: ['fog', 'blizzard'],
-    minProgressPct: 12,
+    minProgressPct: 30,
     choices: [
       {
         id: 'seal_hardshell',
@@ -668,7 +835,7 @@ export const TREK_EVENTS: TrekEvent[] = [
     triggerTag: '携炉头且处于低温路段触发',
     priority: 65,
     requiresAnyGear: ['stove'],
-    minProgressPct: 22,
+    minProgressPct: 38,
     weatherKinds: ['fog', 'blizzard', 'night'],
     description: '海拔突破 3300m 加之低温侵袭，气罐出气压力下降，蓝焰微弱跳跃。',
     choices: [
@@ -717,8 +884,8 @@ export const TREK_EVENTS: TrekEvent[] = [
     priority: 76,
     requiresAnyGear: ['radio'],
     weatherKinds: ['clear', 'fog'],
-    minProgressPct: 14,
-    maxProgressPct: 84,
+    minProgressPct: 28,
+    maxProgressPct: 88,
     description: '对讲机公共频道响起气象站急报：强冷锋即将在主脊爆发短时暴雪，请提前穿好保暖层或靠拢营地！',
     choices: [
       {

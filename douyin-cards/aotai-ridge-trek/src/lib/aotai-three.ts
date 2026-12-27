@@ -9,12 +9,20 @@ import {
   AOTAI_CAMPS,
   AOTAI_MAP_BOUNDS,
   BAIYUN_EXIT_POS,
+  BAN_SIGN_POS,
   BAXIAN_TEMPLE_POS,
+  CAMP_2900_POS,
+  CH1_OFFSET_Z,
   CORRIDOR_RENDER_HALF_W,
   DAYEHAI_SPEC,
   DEAD_END_MIST_POS,
+  ELEVATION_BASE_M,
+  ELEVATION_SCALE,
   NAV_TOWER_POS,
   SHUOWOZI_CAMP_POS,
+  START_POS,
+  STREAM_POS,
+  STREAM_Z,
   YAOWANG_POS,
   samplePathDist,
   sampleRidgeCenterX,
@@ -69,17 +77,23 @@ interface SnowSeed {
   len: number
 }
 
-const TERRAIN_SEG_X = 124
-const TERRAIN_SEG_Z = 276
-const TERRAIN_Z_MIN = AOTAI_MAP_BOUNDS.minZ // -440
-const TERRAIN_Z_MAX = AOTAI_MAP_BOUNDS.maxZ // 20
+const TERRAIN_SEG_X = 112
+const TERRAIN_SEG_Z_CHUNK = 210
+const TERRAIN_Z_MIN = AOTAI_MAP_BOUNDS.minZ // -594
+const TERRAIN_Z_MAX = AOTAI_MAP_BOUNDS.maxZ // 24
+const TERRAIN_Z_SPAN = TERRAIN_Z_MAX - TERRAIN_Z_MIN // 618
+const TERRAIN_CHUNK_RANGES: Array<[number, number]> = [
+  [TERRAIN_Z_MAX, -182],
+  [-182, -388],
+  [-388, TERRAIN_Z_MIN],
+]
 const TERRAIN_X_SPAN = CORRIDOR_RENDER_HALF_W * 2 // 170
 
 const SHADOW_W = 192
-const SHADOW_H = 384
+const SHADOW_H = 512
 
 const SNOW_PARTICLE_COUNT = 760
-const GRASS_TUFT_COUNT = 420
+const GRASS_TUFT_COUNT = 460
 const EYE_HEIGHT_M = 1.65
 
 function signedPow(x: number, p: number): number {
@@ -218,10 +232,10 @@ function bakeRidgeShadowMap(THREE: ThreeNS, sunDir: Vec3) {
   return tex
 }
 
-/** Build winding-corridor terrain mesh strictly locked to sampleTerrainHeight(x, z). */
-function buildTerrainGeometry(THREE: ThreeNS) {
+/** Build one seamless Z-axis terrain chunk locked to sampleTerrainHeight(x, z) and global shadow UVs. */
+function buildTerrainChunkGeometry(THREE: ThreeNS, zMax: number, zMin: number) {
   const cols = TERRAIN_SEG_X + 1
-  const rows = TERRAIN_SEG_Z + 1
+  const rows = TERRAIN_SEG_Z_CHUNK + 1
   const count = cols * rows
   const positions = new Float32Array(count * 3)
   const normals = new Float32Array(count * 3)
@@ -230,20 +244,20 @@ function buildTerrainGeometry(THREE: ThreeNS) {
   const terrainData = new Float32Array(count * 4)
 
   let vi = 0
-  for (let iz = 0; iz <= TERRAIN_SEG_Z; iz++) {
-    const v = iz / TERRAIN_SEG_Z
-    const z = lerpNum(TERRAIN_Z_MAX, TERRAIN_Z_MIN, v)
+  for (let iz = 0; iz <= TERRAIN_SEG_Z_CHUNK; iz++) {
+    const localV = iz / TERRAIN_SEG_Z_CHUNK
+    const z = lerpNum(zMax, zMin, localV)
+    const globalV = clampNum((TERRAIN_Z_MAX - z) / TERRAIN_Z_SPAN, 0, 1)
     const cx = sampleRidgeCenterX(z)
     for (let ix = 0; ix <= TERRAIN_SEG_X; ix++) {
       const u = ix / TERRAIN_SEG_X
-      // Concentrate vertex density sharply across the walkable ridge spine (±22m)
       const centered = signedPow(u * 2 - 1, 1.38)
       const x = cx + centered * (TERRAIN_X_SPAN * 0.5)
       const y = sampleTerrainHeight(x, z)
       const n = sampleTerrainNormal(x, z)
       const pathDist = samplePathDist(x, z)
       const zone = sampleZoneAt(x, z)
-      const elevM = 3100 + y * 12
+      const elevM = ELEVATION_BASE_M + y * ELEVATION_SCALE
 
       positions[vi * 3] = x
       positions[vi * 3 + 1] = y
@@ -254,7 +268,7 @@ function buildTerrainGeometry(THREE: ThreeNS) {
       normals[vi * 3 + 2] = n.z
 
       uvs[vi * 2] = u
-      uvs[vi * 2 + 1] = v
+      uvs[vi * 2 + 1] = globalV
 
       terrainData[vi * 4] = pathDist
       terrainData[vi * 4 + 1] = zone.screeFactor
@@ -264,15 +278,14 @@ function buildTerrainGeometry(THREE: ThreeNS) {
     }
   }
 
-  const indices = new Uint16Array(TERRAIN_SEG_X * TERRAIN_SEG_Z * 6)
+  const indices = new Uint16Array(TERRAIN_SEG_X * TERRAIN_SEG_Z_CHUNK * 6)
   let ii = 0
-  for (let iz = 0; iz < TERRAIN_SEG_Z; iz++) {
+  for (let iz = 0; iz < TERRAIN_SEG_Z_CHUNK; iz++) {
     for (let ix = 0; ix < TERRAIN_SEG_X; ix++) {
       const a = iz * cols + ix
       const b = a + 1
       const c = a + cols
       const d = c + 1
-      // Outward CCW winding facing +Y (z descends as iz grows)
       indices[ii++] = a
       indices[ii++] = b
       indices[ii++] = c
@@ -434,6 +447,10 @@ function cloneLandmarkGroup(
 }
 
 function isNearExcludedArea(x: number, z: number, minPad = 0): boolean {
+  if (Math.hypot(x - START_POS.x, z - START_POS.z) < 4.8 + minPad) return true
+  if (Math.hypot(x - BAN_SIGN_POS.x, z - BAN_SIGN_POS.z) < 4.2 + minPad) return true
+  if (Math.hypot(x - CAMP_2900_POS.x, z - CAMP_2900_POS.z) < 5.4 + minPad) return true
+  if (Math.abs(z - STREAM_Z) < 2.8 + minPad && Math.abs(x - sampleRidgeCenterX(STREAM_Z)) < 10.5) return true
   if (Math.hypot(x - NAV_TOWER_POS.x, z - NAV_TOWER_POS.z) < 5.2 + minPad) return true
   if (Math.hypot(x - YAOWANG_POS.x, z - YAOWANG_POS.z) < 6.4 + minPad) return true
   if (Math.hypot(x - BAXIAN_TEMPLE_POS.x, z - BAXIAN_TEMPLE_POS.z) < 7.2 + minPad) return true
@@ -579,6 +596,7 @@ export function createAotaiThree(
     // ---------------------------------------------------------------------
     const fallbackSkyClear = makeSolidTexture(THREE, 128, 158, 192)
     const fallbackSkyStorm = makeSolidTexture(THREE, 92, 102, 114)
+    const fallbackMud = makeSolidTexture(THREE, 86, 68, 48)
     const fallbackMeadow = makeSolidTexture(THREE, 126, 104, 62)
     const fallbackGranite = makeSolidTexture(THREE, 168, 164, 158)
     const fallbackCliff = makeSolidTexture(THREE, 98, 92, 86)
@@ -587,6 +605,7 @@ export function createAotaiThree(
     texs.push(
       fallbackSkyClear,
       fallbackSkyStorm,
+      fallbackMud,
       fallbackMeadow,
       fallbackGranite,
       fallbackCliff,
@@ -754,18 +773,17 @@ export function createAotaiThree(
     const rangeFar = makeRangeLayer(460, -28, 128, 2.9, 0.58)
 
     // ---------------------------------------------------------------------
-    // 2. High-precision Corridor Terrain + 4-Layer PBR Splatting + Shadow/AO
-    // Strictly <= 7 sampler2D uniforms so WebGL1 MAX_TEXTURE_IMAGE_UNITS=8 never overflows!
+    // 2. 3-Chunk Seamless Corridor Terrain + 5-Layer PBR Splatting + Shadow/AO
+    // Strictly 7 sampler2D uniforms so WebGL1 MAX_TEXTURE_IMAGE_UNITS=8 never overflows!
     // ---------------------------------------------------------------------
-    const terrainGeo = buildTerrainGeometry(THREE)
     const terrainUniforms = {
       uShadowMap: { value: shadowTex },
+      uMudDiff: { value: fallbackMud as unknown },
       uMeadowDiff: { value: fallbackMeadow as unknown },
       uGraniteDiff: { value: fallbackGranite as unknown },
-      uGraniteNorm: { value: fallbackNorm as unknown },
       uCliffDiff: { value: fallbackCliff as unknown },
-      uCliffNorm: { value: fallbackNorm as unknown },
       uSnowDiff: { value: fallbackSnow as unknown },
+      uDetailNorm: { value: fallbackNorm as unknown },
       uSunDir: { value: new THREE.Vector3(-0.6, 0.55, -0.58) },
       uSunColor: { value: new THREE.Color(0xfff1dc) },
       uSunPower: { value: 1.48 },
@@ -798,12 +816,12 @@ export function createAotaiThree(
       `,
       fragmentShader: `
         uniform sampler2D uShadowMap;
+        uniform sampler2D uMudDiff;
         uniform sampler2D uMeadowDiff;
         uniform sampler2D uGraniteDiff;
-        uniform sampler2D uGraniteNorm;
         uniform sampler2D uCliffDiff;
-        uniform sampler2D uCliffNorm;
         uniform sampler2D uSnowDiff;
+        uniform sampler2D uDetailNorm;
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
         uniform float uSunPower;
@@ -834,72 +852,67 @@ export function createAotaiThree(
           float snowBase = vData.z;
           float elevM = vData.w;
 
-          // Anti-tiling macro wave + distance-aware crisp 2.1m physical micro-tile scale!
+          // Anti-tiling macro wave + distance-aware crisp physical micro-tile scale
           float camDist = max(length(uCamPos - vWorldPos), 0.001);
           float distMix = smoothstep(10.0, 58.0, camDist);
           float macroM = 0.5 + 0.5 * sin(wxz.x * 0.043 + cos(wxz.y * 0.039) * 1.9);
           macroM = smoothstep(0.2, 0.8, macroM);
           float tileMix = mix(macroM * 0.35, 0.45 + macroM * 0.40, distMix);
 
-          // Sample 4 PBR diffuse layers + 2 shared normal layers (7 samplers total <= WebGL1 limit 8!)
+          // Sample 5 PBR diffuse layers + 1 shared detail normal (7 samplers total <= WebGL1 limit 8!)
+          vec3 dMud = blendDual(uMudDiff, wxz, 0.42, 0.13, tileMix);
           vec3 dMeadow = blendDual(uMeadowDiff, wxz, 0.46, 0.14, tileMix);
           vec3 dGranite = blendDual(uGraniteDiff, wxz, 0.44, 0.14, tileMix);
           vec3 dCliff = blendDual(uCliffDiff, wxz, 0.28, 0.095, tileMix);
           vec3 dSnow = blendDual(uSnowDiff, wxz, 0.30, 0.09, tileMix);
+          vec3 nDetail = blendDual(uDetailNorm, wxz, 0.42, 0.13, tileMix) * 2.0 - 1.0;
 
-          vec3 nDetail = blendDual(uGraniteNorm, wxz, 0.44, 0.14, tileMix) * 2.0 - 1.0;
-          vec3 nCliff = blendDual(uCliffNorm, wxz, 0.28, 0.095, tileMix) * 2.0 - 1.0;
-
-          // Blend weights by slope, elevation, zone scree & worn trail centerline
+          // Blend weights by slope, elevation, forest mud zone, scree & worn trail centerline
           float slopeW = smoothstep(0.84, 0.58, N.y);
+          float mudElevW = (1.0 - smoothstep(2860.0, 2990.0, elevM)) * (1.0 - slopeW * 0.85);
           float meadowElev = 1.0 - smoothstep(3340.0, 3495.0, elevM);
           float meadowW = clamp(meadowElev * (1.0 - slopeW * 0.9) * (1.0 - screeF * 0.72), 0.0, 1.0);
           float pathMask = 1.0 - smoothstep(0.7, 2.8, pathDist);
 
           vec3 albedo = mix(dGranite, dMeadow, meadowW);
-          vec3 nBlend = mix(nDetail, nDetail * 0.62, meadowW);
+          albedo = mix(albedo, dMud, mudElevW);
+          vec3 nBlend = mix(nDetail, nDetail * 0.75, meadowW);
 
-          // Large-scale natural Qinling ground color patch variation (eliminates flat CG look)
           float patchA = sin(wxz.x * 0.085 + wxz.y * 0.062) * cos(wxz.y * 0.077 - wxz.x * 0.051);
           float patchB = sin(wxz.x * 0.21 - wxz.y * 0.19);
           albedo *= 0.94 + patchA * 0.10 + patchB * 0.05;
 
-          // Worn dry gravel trail tone along main spine so path reads intuitively
-          albedo = mix(albedo, dGranite * vec3(1.04, 0.94, 0.80), pathMask * 0.54);
+          // Wet dark earth along forest trail; dry worn gravel along high alpine spine
+          vec3 trailTint = mix(dGranite * vec3(1.04, 0.94, 0.80), dMud * vec3(0.78, 0.68, 0.56), mudElevW);
+          albedo = mix(albedo, trailTint, pathMask * 0.54);
 
-          // Steep cliff gneiss strata overrides flat materials
           albedo = mix(albedo, dCliff, slopeW);
-          nBlend = mix(nBlend, nCliff, slopeW);
+          nBlend = mix(nBlend, nDetail * 1.15, slopeW);
 
-          // Dynamic snow cover (altitude snowline + real-time blizzard buildup; keep lower golden meadow rich!)
           float snowHold = smoothstep(0.58, 0.88, N.y);
-          float snowLine = smoothstep(3410.0, 3690.0, elevM) * 0.62 + snowBase * 0.58;
+          float snowLine = smoothstep(3380.0, 3690.0, elevM) * 0.64 + snowBase * 0.58;
           float snowNoise = 0.5 + 0.5 * sin(wxz.x * 0.23 + wxz.y * 0.19 + macroM * 3.1);
           float snowAmt = clamp((snowLine * 0.52 + uSnowCover * 0.90 + snowNoise * 0.16 - 0.44) * 1.65, 0.0, 1.0);
           snowAmt *= mix(snowHold, 1.0, uSnowCover * 0.30);
           snowAmt *= mix(1.0, 0.28, pathMask * (1.0 - uSnowCover * 0.65));
+          snowAmt *= smoothstep(2720.0, 3040.0, elevM);
 
-          // Ground contrast boost before snow mix so granite scree & autumn meadow look photographic
           albedo = pow(max(albedo, vec3(0.002)), vec3(1.16)) * 1.08;
           albedo = mix(albedo, dSnow, snowAmt);
           nBlend = mix(nBlend, nDetail * 0.34, snowAmt * 0.70);
 
-          // Micro-crevice AO derived from albedo luminance so pebbles & grass roots pop under sunlight
           float lumA = dot(albedo, vec3(0.299, 0.587, 0.114));
           float microAo = mix(0.76, 1.06, smoothstep(0.08, 0.68, lumA));
 
-          // Derivative-free tangent basis perturbation (stronger relief for sharp photographic stones)
           vec3 upRef = abs(N.z) < 0.92 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
           vec3 T = normalize(cross(upRef, N));
           vec3 B = normalize(cross(N, T));
           vec3 pN = normalize(N + (T * nBlend.x + B * nBlend.y) * 0.65);
 
-          // Sample offline baked ridge self-shadow & valley AO
           vec2 shadowAo = texture2D(uShadowMap, vShadowUv).rg;
           float bakedShadow = max(shadowAo.r, 0.44);
           float bakedAo = max(shadowAo.g, 0.62);
 
-          // Sun + hemisphere alpine ambient (linear working space)
           vec3 L = normalize(uSunDir);
           float ndl = max(dot(pN, L), 0.0);
           vec3 skyAmb = mix(vec3(0.28, 0.42, 0.64), vec3(0.76, 0.40, 0.18), uGolden * 0.55);
@@ -907,7 +920,6 @@ export function createAotaiThree(
           vec3 amb = mix(gndAmb, skyAmb, N.y * 0.5 + 0.5) * uAmbPower * bakedAo * microAo * 1.32;
           vec3 direct = uSunColor * ndl * uSunPower * mix(0.42, 1.0, bakedShadow) * 1.32;
 
-          // Crisp ice-crystal & quartz specular glint on snow / granite
           vec3 V = normalize(uCamPos - vWorldPos);
           vec3 H = normalize(L + V);
           float specPow = mix(20.0, 48.0, snowAmt);
@@ -915,7 +927,6 @@ export function createAotaiThree(
 
           vec3 col = albedo * (amb + direct) + uSunColor * spec * uSunPower;
 
-          // First-person headlamp illumination directly in custom terrain shader
           if (uHeadlampPower > 0.01) {
             vec3 toFrag = vWorldPos - uHeadlampPos;
             float hDist = length(toFrag);
@@ -928,9 +939,8 @@ export function createAotaiThree(
             }
           }
 
-          // Height valley fog + crisp distance atmospheric haze
           float distFog = 1.0 - exp(-pow(camDist * uFogDensity, 1.28));
-          float valleyFog = smoothstep(10.0, -10.0, vWorldPos.y) * smoothstep(32.0, 128.0, camDist) * 0.68;
+          float valleyFog = smoothstep(4.0, -24.0, vWorldPos.y) * smoothstep(32.0, 128.0, camDist) * 0.58;
           float totalFog = clamp(max(distFog, valleyFog), 0.0, 1.0);
           col = mix(col, uFogColor, totalFog);
 
@@ -940,15 +950,18 @@ export function createAotaiThree(
         }
       `,
     })
-    const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat)
-    scene.add(terrainMesh)
-    geos.push(terrainGeo)
     mats.push(terrainMat)
+    for (const [zMax, zMin] of TERRAIN_CHUNK_RANGES) {
+      const chunkGeo = buildTerrainChunkGeometry(THREE, zMax, zMin)
+      const chunkMesh = new THREE.Mesh(chunkGeo, terrainMat)
+      scene.add(chunkMesh)
+      geos.push(chunkGeo)
+    }
 
     // ---------------------------------------------------------------------
-    // 3. Flowing Qinling Valley Cloud Sea (2 translucent drifting strata)
+    // 3. Flowing Qinling Valley Cloud Sea (masked softly north of forest)
     // ---------------------------------------------------------------------
-    const cloudGeo = new THREE.PlaneGeometry(780, 780, 1, 1)
+    const cloudGeo = new THREE.PlaneGeometry(1040, 1040, 1, 1)
     cloudGeo.rotateX(-Math.PI / 2)
     geos.push(cloudGeo)
 
@@ -993,22 +1006,23 @@ export function createAotaiThree(
             vec2 p = vWorldPos.xz * uScale + vec2(uTime * uSpeed, uTime * uSpeed * 0.42);
             float n = wave(p) * 0.55 + wave(p * 2.1 + vec2(3.1, -1.7)) * 0.32 + wave(p * 4.3) * 0.13;
             float density = smoothstep(-0.35, 0.55, n);
-            float distEdge = smoothstep(380.0, 120.0, length(vWorldPos.xz - vec2(0.0, -200.0)));
+            float distEdge = smoothstep(490.0, 140.0, length(vWorldPos.xz - vec2(0.0, -320.0)));
+            float northReveal = smoothstep(-92.0, -142.0, vWorldPos.z);
             vec3 col = mix(uColorShade, uColorLit, smoothstep(-0.2, 0.65, n));
-            float a = density * distEdge * uOpacity;
+            float a = density * distEdge * northReveal * uOpacity;
             if (a < 0.01) discard;
             gl_FragColor = vec4(col, a);
           }
         `,
       })
       const mesh = new THREE.Mesh(cloudGeo, mat)
-      mesh.position.set(0, yLevel, -200)
+      mesh.position.set(0, yLevel, -320)
       scene.add(mesh)
       mats.push(mat)
       return uniforms
     }
-    const cloudLow = makeCloudLayer(-14.5, 0.045, 0.72, 0.018)
-    const cloudHigh = makeCloudLayer(-6.2, 0.072, 0.38, 0.025)
+    const cloudLow = makeCloudLayer(2.2, 0.045, 0.72, 0.018)
+    const cloudHigh = makeCloudLayer(5.6, 0.072, 0.36, 0.025)
 
     // ---------------------------------------------------------------------
     // 4. Dayehai Deep-Blue Alpine Cirque Lake (大爷海冰斗湖)
@@ -1075,6 +1089,57 @@ export function createAotaiThree(
     scene.add(lakeMesh)
     geos.push(lakeGeo)
     mats.push(lakeMat)
+
+    // Shallow flowing mountain stream across z = STREAM_Z (-26m, 1 Draw Call, zero extra texture)
+    const streamGeo = new THREE.PlaneGeometry(26, 5.2, 1, 1)
+    streamGeo.rotateX(-Math.PI / 2)
+    const streamMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: lakeUniforms.uTime,
+        uSunDir: lakeUniforms.uSunDir,
+        uSunColor: lakeUniforms.uSunColor,
+        uSkyColor: lakeUniforms.uSkyColor,
+      },
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform vec3 uSkyColor;
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        void main() {
+          float flow = vUv.x * 26.0 - uTime * 2.4;
+          float ripple = sin(flow * 1.9 + vUv.y * 8.0) * 0.5 + cos(flow * 3.1 - vUv.y * 5.2) * 0.5;
+          vec3 N = normalize(vec3(ripple * 0.09, 1.0, cos(flow * 2.3) * 0.06));
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 2.5);
+          vec3 H = normalize(normalize(uSunDir) + V);
+          float glint = pow(max(dot(N, H), 0.0001), 42.0) * 0.85;
+          float foam = smoothstep(0.55, 0.92, ripple) * 0.35;
+          float edgeFade = smoothstep(0.0, 0.22, vUv.y) * smoothstep(1.0, 0.78, vUv.y)
+            * smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
+          vec3 col = mix(vec3(0.08, 0.24, 0.32), uSkyColor * 0.92, fresnel * 0.65) + vec3(0.75, 0.86, 0.94) * foam + uSunColor * glint;
+          gl_FragColor = vec4(col, clamp(0.72 * edgeFade, 0.0, 0.85));
+        }
+      `,
+    })
+    const streamMesh = new THREE.Mesh(streamGeo, streamMat)
+    streamMesh.position.set(STREAM_POS.x, STREAM_POS.y + 0.18, STREAM_Z)
+    scene.add(streamMesh)
+    geos.push(streamGeo)
+    mats.push(streamMat)
 
     // ---------------------------------------------------------------------
     // 5. Wind-driven slanted snow / sleet particle system (1 Draw Call)
@@ -1314,6 +1379,8 @@ export function createAotaiThree(
       granite: [],
       gneiss: [],
       bark: [],
+      weatheredWood: [],
+      banSign: [],
       larchGold: [],
       larchFrost: [],
       shrub: [],
@@ -1336,6 +1403,23 @@ export function createAotaiThree(
           mat.normalMap = loadedTex.cliffNorm
           mat.normalScale?.set(0.95, 0.95)
         }
+        mat.color?.setHex(0xffffff)
+        mat.needsUpdate = true
+      } else if (mname.includes('WeatheredWood')) {
+        matPools.weatheredWood.push(mat)
+        if (loadedTex.weatheredWoodDiff) mat.map = loadedTex.weatheredWoodDiff
+        if (loadedTex.weatheredWoodNorm) {
+          mat.normalMap = loadedTex.weatheredWoodNorm
+          mat.normalScale?.set(0.85, 0.85)
+        }
+        mat.roughness = 0.90
+        mat.color?.setHex(0xffffff)
+        mat.needsUpdate = true
+      } else if (mname.includes('BanSignPlate')) {
+        matPools.banSign.push(mat)
+        if (loadedTex.signBan) mat.map = loadedTex.signBan
+        mat.roughness = 0.52
+        mat.metalness = 0.08
         mat.color?.setHex(0xffffff)
         mat.needsUpdate = true
       } else if (mname.includes('LarchBark')) {
@@ -1487,9 +1571,9 @@ export function createAotaiThree(
       const nearStart = i < 96
       const z = nearStart
         ? lerpNum(-28, 6, grassRng())
-        : i < 310
-          ? lerpNum(-168, -24, grassRng())
-          : lerpNum(-276, -228, grassRng())
+        : i < 320
+          ? lerpNum(-168 + CH1_OFFSET_Z, -24 + CH1_OFFSET_Z, grassRng())
+          : lerpNum(-276 + CH1_OFFSET_Z, -228 + CH1_OFFSET_Z, grassRng())
       const cx = sampleRidgeCenterX(z)
       const side = grassRng() < 0.5 ? -1 : 1
       const x = cx + side * (nearStart ? lerpNum(2.2, 16, grassRng()) : lerpNum(1.8, 22, grassRng()))
@@ -1519,6 +1603,8 @@ export function createAotaiThree(
 
     loadTex(AOTAI_ASSETS.skyClear, true, false, (t) => { skyUniforms.uClearMap.value = t })
     loadTex(AOTAI_ASSETS.skyStorm, true, false, (t) => { skyUniforms.uStormMap.value = t })
+    loadTex(AOTAI_ASSETS.texMudForestDiff, true, true, (t) => { terrainUniforms.uMudDiff.value = t })
+    loadTex(AOTAI_ASSETS.texMudForestNorm, false, true, (t) => { terrainUniforms.uDetailNorm.value = t })
     loadTex(AOTAI_ASSETS.texMeadowDiff, true, true, (t) => { terrainUniforms.uMeadowDiff.value = t })
     loadTex(AOTAI_ASSETS.texGraniteDiff, true, true, (t) => {
       terrainUniforms.uGraniteDiff.value = t
@@ -1526,7 +1612,6 @@ export function createAotaiThree(
       flushPool('granite', (m) => { m.map = t })
     })
     loadTex(AOTAI_ASSETS.texGraniteNorm, false, true, (t) => {
-      terrainUniforms.uGraniteNorm.value = t
       loadedTex.graniteNorm = t
       flushPool('granite', (m) => { m.normalMap = t; m.normalScale?.set(0.85, 0.85) })
     })
@@ -1536,9 +1621,24 @@ export function createAotaiThree(
       flushPool('gneiss', (m) => { m.map = t })
     })
     loadTex(AOTAI_ASSETS.texCliffNorm, false, true, (t) => {
-      terrainUniforms.uCliffNorm.value = t
       loadedTex.cliffNorm = t
       flushPool('gneiss', (m) => { m.normalMap = t; m.normalScale?.set(0.95, 0.95) })
+    })
+    loadTex(AOTAI_ASSETS.texWeatheredWoodDiff, true, true, (t) => {
+      loadedTex.weatheredWoodDiff = t
+      flushPool('weatheredWood', (m) => { m.map = t })
+    })
+    loadTex(AOTAI_ASSETS.texWeatheredWoodNorm, false, true, (t) => {
+      loadedTex.weatheredWoodNorm = t
+      flushPool('weatheredWood', (m) => { m.normalMap = t; m.normalScale?.set(0.85, 0.85) })
+    })
+    loadTex(AOTAI_ASSETS.texSignBan, true, false, (t) => {
+      t.wrapS = THREE.ClampToEdgeWrapping
+      t.wrapT = THREE.ClampToEdgeWrapping
+      t.flipY = false
+      t.needsUpdate = true
+      loadedTex.signBan = t
+      flushPool('banSign', (m) => { m.map = t })
     })
     loadTex(AOTAI_ASSETS.texSnowDiff, true, true, (t) => { terrainUniforms.uSnowDiff.value = t })
     loadTex(AOTAI_ASSETS.texBark, true, true, (t) => {
@@ -1644,25 +1744,28 @@ export function createAotaiThree(
         }
       }
 
-      // General corridor flanks & cliffs
-      for (let i = 0; i < 90; i++) tryRock(listA, -415, 12, 3.2, 52, 0.7, 2.1, 0.28)
-      for (let i = 0; i < 85; i++) tryRock(listB, -415, 12, 3.0, 48, 0.65, 1.9, 0.22)
-      for (let i = 0; i < 105; i++) tryRock(listG, -415, -45, 3.8, 56, 0.8, 2.5, 0.34)
-      for (let i = 0; i < 90; i++) tryRock(listS, -415, 10, 2.4, 38, 0.65, 1.5, 0.16)
+      // General corridor flanks & cliffs across full 1800m..3771.2m range
+      for (let i = 0; i < 110; i++) tryRock(listA, -565, 16, 3.2, 52, 0.7, 2.1, 0.28)
+      for (let i = 0; i < 105; i++) tryRock(listB, -565, 16, 3.0, 48, 0.65, 1.9, 0.22)
+      for (let i = 0; i < 115; i++) tryRock(listG, -565, -45 + CH1_OFFSET_Z, 3.8, 56, 0.8, 2.5, 0.34)
+      for (let i = 0; i < 105; i++) tryRock(listS, -565, 14, 2.4, 38, 0.65, 1.5, 0.16)
 
       // Dense iconic Nine-Tier Stone Sea (九重石海) & 万仙阵 boulders!
-      for (let i = 0; i < 75; i++) tryRock(listA, -398, -276, 2.4, 42, 0.75, 2.35, 0.26)
-      for (let i = 0; i < 75; i++) tryRock(listB, -398, -276, 2.4, 38, 0.75, 2.1, 0.22)
-      for (let i = 0; i < 45; i++) tryRock(listG, -398, -276, 4.0, 44, 0.9, 2.6, 0.32)
-      for (let i = 0; i < 85; i++) tryRock(listS, -398, -276, 2.2, 34, 0.7, 1.65, 0.14)
+      for (let i = 0; i < 75; i++) tryRock(listA, -398 + CH1_OFFSET_Z, -276 + CH1_OFFSET_Z, 2.4, 42, 0.75, 2.35, 0.26)
+      for (let i = 0; i < 75; i++) tryRock(listB, -398 + CH1_OFFSET_Z, -276 + CH1_OFFSET_Z, 2.4, 38, 0.75, 2.1, 0.22)
+      for (let i = 0; i < 45; i++) tryRock(listG, -398 + CH1_OFFSET_Z, -276 + CH1_OFFSET_Z, 4.0, 44, 0.9, 2.6, 0.32)
+      for (let i = 0; i < 85; i++) tryRock(listS, -398 + CH1_OFFSET_Z, -276 + CH1_OFFSET_Z, 2.2, 34, 0.7, 1.65, 0.14)
 
-      // Hero foreground rocks & scree right beside trailhead so frame 1 looks rich & grounded
-      const sx0 = sampleRidgeCenterX(-7)
-      listA.push({ x: sx0 - 3.6, y: sampleTerrainHeight(sx0 - 3.6, -7) - 0.28, z: -7, sx: 1.05, sy: 0.92, sz: 1.0, ry: 0.9 })
-      const sx1 = sampleRidgeCenterX(-13)
-      listB.push({ x: sx1 + 3.8, y: sampleTerrainHeight(sx1 + 3.8, -13) - 0.20, z: -13, sx: 1.18, sy: 1.0, sz: 1.08, ry: 2.1 })
-      const sx2 = sampleRidgeCenterX(-10)
-      listS.push({ x: sx2 + 2.5, y: sampleTerrainHeight(sx2 + 2.5, -10) - 0.14, z: -10, sx: 1.1, sy: 1.0, sz: 1.1, ry: 0.4 })
+      // Hero foreground rocks & scree right beside Bonsai Garden overlook (shifted by CH1_OFFSET_Z)
+      const z0 = -7 + CH1_OFFSET_Z
+      const sx0 = sampleRidgeCenterX(z0)
+      listA.push({ x: sx0 - 3.6, y: sampleTerrainHeight(sx0 - 3.6, z0) - 0.28, z: z0, sx: 1.05, sy: 0.92, sz: 1.0, ry: 0.9 })
+      const z1 = -13 + CH1_OFFSET_Z
+      const sx1 = sampleRidgeCenterX(z1)
+      listB.push({ x: sx1 + 3.8, y: sampleTerrainHeight(sx1 + 3.8, z1) - 0.20, z: z1, sx: 1.18, sy: 1.0, sz: 1.08, ry: 2.1 })
+      const z2 = -10 + CH1_OFFSET_Z
+      const sx2 = sampleRidgeCenterX(z2)
+      listS.push({ x: sx2 + 2.5, y: sampleTerrainHeight(sx2 + 2.5, z2) - 0.14, z: z2, sx: 1.1, sy: 1.0, sz: 1.1, ry: 0.4 })
 
       // Block marker boulder pile at the misty dead-end branch
       for (let i = 0; i < 4; i++) {
@@ -1707,17 +1810,34 @@ export function createAotaiThree(
         }
       }
 
-      // Bonsai Garden golden Taibai larch forest (z: -62..14, framed wide around trailhead)
-      for (let i = 0; i < 66; i++) tryTree(goldList, -62, 14, 6.4, 46, 0.85, 1.38)
-      // Shuowozi sheltered forest basin (z: -272..-228)
-      for (let i = 0; i < 28; i++) tryTree(goldList, -272, -228, 4.8, 38, 0.82, 1.28)
+      // Chapter 1 dense forest trail (塘口 -> 火烧坡 -> 2900营地, clear >=3.4m walkway)
+      for (let i = 0; i < 90; i++) {
+        const z = lerpNum(-126, 16, rng())
+        const cx = sampleRidgeCenterX(z)
+        const side = rng() < 0.5 ? -1 : 1
+        const x = cx + side * lerpNum(3.6, 36, rng())
+        if (z > -8 && Math.hypot(x - cx, z) < 5.5) continue
+        if (samplePathDist(x, z) < 3.4 || isNearExcludedArea(x, z, 0.6)) continue
+        const n = sampleTerrainNormal(x, z)
+        if (n.y < 0.68) continue
+        const s = lerpNum(0.88, 1.48, rng())
+        goldList.push({ x, y: sampleTerrainHeight(x, z) - 0.18, z, sx: s, sy: s * lerpNum(0.95, 1.24, rng()), sz: s, ry: rng() * Math.PI * 2 })
+      }
+      // Dramatic timberline overlook opening past z = -128 -> Bonsai Garden golden Taibai larches
+      for (let i = 0; i < 66; i++) tryTree(goldList, -62 + CH1_OFFSET_Z, -128, 7.5, 46, 0.85, 1.38)
+      // Shuowozi sheltered forest basin
+      for (let i = 0; i < 28; i++) tryTree(goldList, -272 + CH1_OFFSET_Z, -228 + CH1_OFFSET_Z, 4.8, 38, 0.82, 1.28)
       // Timberline transition frosted krummholz larches
-      for (let i = 0; i < 32; i++) tryTree(frostList, -80, -44, 4.5, 42, 0.72, 1.14)
-      for (let i = 0; i < 22; i++) tryTree(frostList, -278, -224, 6.0, 44, 0.70, 1.08)
+      for (let i = 0; i < 32; i++) tryTree(frostList, -80 + CH1_OFFSET_Z, -44 + CH1_OFFSET_Z, 4.8, 42, 0.72, 1.14)
+      for (let i = 0; i < 22; i++) tryTree(frostList, -278 + CH1_OFFSET_Z, -224 + CH1_OFFSET_Z, 6.0, 44, 0.70, 1.08)
 
-      // Alpine shrubs along meadows & lower ridges
-      for (let i = 0; i < 120; i++) {
-        const z = i < 70 ? lerpNum(-168, 14, rng()) : lerpNum(-280, -220, rng())
+      // Alpine shrubs along meadows & lower forest corridor
+      for (let i = 0; i < 140; i++) {
+        const z = i < 55
+          ? lerpNum(-128, 16, rng())
+          : i < 105
+            ? lerpNum(-168 + CH1_OFFSET_Z, -128, rng())
+            : lerpNum(-280 + CH1_OFFSET_Z, -220 + CH1_OFFSET_Z, rng())
         const cx = sampleRidgeCenterX(z)
         const side = rng() < 0.5 ? -1 : 1
         const x = cx + side * lerpNum(2.5, 30, rng())
@@ -1743,17 +1863,48 @@ export function createAotaiThree(
       scatterInstanced(cairn, cairnList)
     })
 
-    // 7c. Hero Landmarks & Permanent/Dynamic Expedition Storm Tents
+    // 7c. Hero Landmarks (Chapters 1–6) & Permanent/Dynamic Expedition Storm Tents
     void loadGlbPack(AOTAI_ASSETS.glbLandmarks, (root) => {
       const navPrims = collectNamedPrimitives(root, 'Landmark_NavTower')
       const yaowangPrims = collectNamedPrimitives(root, 'Landmark_YaowangRuins')
       const baxianPrims = collectNamedPrimitives(root, 'Landmark_BaxianTemple')
       const tentPrims = collectNamedPrimitives(root, 'Prop_StormTent')
+      const banSignPrims = collectNamedPrimitives(root, 'Landmark_BanSign_2560')
+      const tangkouGatePrims = collectNamedPrimitives(root, 'Landmark_TangkouGate')
+      const streamBridgePrims = collectNamedPrimitives(root, 'Prop_StreamBridge_Log')
+      const camp2900Prims = collectNamedPrimitives(root, 'Landmark_Camp2900_Sign')
 
-      for (const list of [navPrims, yaowangPrims, baxianPrims, tentPrims]) {
+      for (const list of [navPrims, yaowangPrims, baxianPrims, tentPrims, banSignPrims, tangkouGatePrims, streamBridgePrims, camp2900Prims]) {
         for (const p of list) {
           applyTexturesToMaterial(p.material as unknown as MatSlot)
         }
+      }
+      if (tangkouGatePrims.length) {
+        const g = cloneLandmarkGroup(THREE, tangkouGatePrims)
+        const gz = -6.5
+        const gx = sampleRidgeCenterX(gz)
+        g.position.set(gx, sampleTerrainHeight(gx, gz) - 0.14, gz)
+        g.rotation.y = Math.atan2(-(sampleRidgeCenterX(gz - 4) - sampleRidgeCenterX(gz + 4)), 8)
+        scene.add(g)
+      }
+      if (streamBridgePrims.length) {
+        const g = cloneLandmarkGroup(THREE, streamBridgePrims)
+        g.position.set(STREAM_POS.x, STREAM_POS.y - 0.06, STREAM_Z)
+        scene.add(g)
+      }
+      if (banSignPrims.length) {
+        const g = cloneLandmarkGroup(THREE, banSignPrims)
+        g.position.set(BAN_SIGN_POS.x, sampleTerrainHeight(BAN_SIGN_POS.x, BAN_SIGN_POS.z) - 0.08, BAN_SIGN_POS.z)
+        g.rotation.y = -0.22 // angled slightly toward oncoming hikers walking from +Z toward -Z
+        scene.add(g)
+      }
+      if (camp2900Prims.length) {
+        const g = cloneLandmarkGroup(THREE, camp2900Prims)
+        const cx29 = CAMP_2900_POS.x + 3.2
+        const cz29 = CAMP_2900_POS.z - 1.2
+        g.position.set(cx29, sampleTerrainHeight(cx29, cz29) - 0.08, cz29)
+        g.rotation.y = -0.35
+        scene.add(g)
       }
       if (navPrims.length) {
         const g = cloneLandmarkGroup(THREE, navPrims)
@@ -1791,7 +1942,7 @@ export function createAotaiThree(
           mats.push(p.material)
         }
       }
-      for (const list of [navPrims, yaowangPrims, baxianPrims]) {
+      for (const list of [navPrims, yaowangPrims, baxianPrims, banSignPrims, tangkouGatePrims, streamBridgePrims, camp2900Prims]) {
         for (const p of list) {
           geos.push(p.geometry)
           mats.push(p.material)
@@ -1925,9 +2076,9 @@ export function createAotaiThree(
       if (phase === 'prep' || phase === 'summary') {
         const orbit = elapsedSec * 0.14
         const cx = NAV_TOWER_POS.x + Math.sin(orbit) * 26.0 + 10.0
-        const cz = -58.0 + Math.cos(orbit * 0.72) * 38.0
+        const cz = NAV_TOWER_POS.z + 30.0 + Math.cos(orbit * 0.72) * 38.0
         const groundY = sampleTerrainHeight(cx, cz)
-        camera.position.set(cx, Math.max(groundY + 12.0, 38.5 + Math.sin(elapsedSec * 0.22) * 3.8), cz)
+        camera.position.set(cx, Math.max(groundY + 12.0, NAV_TOWER_POS.y + 18.0 + Math.sin(elapsedSec * 0.22) * 3.8), cz)
         camera.lookAt(
           NAV_TOWER_POS.x + Math.sin(elapsedSec * 0.18) * 3.5,
           NAV_TOWER_POS.y + 4.2,

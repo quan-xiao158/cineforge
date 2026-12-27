@@ -6,7 +6,8 @@ export interface Vec3 {
 
 export interface AotaiZoneDef {
   id:
-    | 'bonsai_forest'
+    | 'tangkou_forest'
+    | 'bonsai_garden'
     | 'nav_tower'
     | 'yaowang_ridge'
     | 'maijie_ridge'
@@ -14,6 +15,7 @@ export interface AotaiZoneDef {
     | 'stone_sea'
     | 'baxian_summit'
   index: number
+  chapterIndex: 1 | 2 | 3 | 4 | 5 | 6
   name: string
   shortName: string
   zStart: number
@@ -29,7 +31,7 @@ export interface AotaiZoneDef {
 }
 
 export interface AotaiCampDef {
-  id: 'yaowang_camp' | 'shuowozi_camp' | 'stone_sea_camp'
+  id: 'camp_2900' | 'bonsai_camp' | 'yaowang_camp' | 'shuowozi_camp' | 'stone_sea_camp'
   name: string
   shortName: string
   pos: Vec3
@@ -42,7 +44,13 @@ export interface AotaiCampDef {
 
 export interface AotaiLandmarkDef {
   id:
-    | 'start_bonsai'
+    | 'tangkou_gate'
+    | 'swollen_stream'
+    | 'ban_sign_2560'
+    | 'huoshaopo'
+    | 'camp_2900'
+    | 'timberline_overlook'
+    | 'bonsai_camp'
     | 'nav_tower'
     | 'yaowang_ruins'
     | 'maijie_ridge'
@@ -79,6 +87,8 @@ export interface TrekCollisionResult {
   collidedBoundary: boolean
   nearCliffEdge: boolean
   inDeadEnd: boolean
+  inStreamZone: boolean
+  nearbyInteractableId: string | null
   nearBaiyunExit: boolean
   nearCampId: AotaiCampDef['id'] | null
   nearSummit: boolean
@@ -87,19 +97,25 @@ export interface TrekCollisionResult {
   crosswindFactor: number
 }
 
-/** Elevation formula: elevationM = ELEVATION_BASE_M + heightY * ELEVATION_SCALE */
-export const ELEVATION_BASE_M = 3100
-export const ELEVATION_SCALE = 12
+/** Unified elevation formula across all 6 chapters: elevationM = ELEVATION_BASE_M + heightY * ELEVATION_SCALE */
+export const ELEVATION_BASE_M = 2800
+export const ELEVATION_SCALE = 38
+/** All post-盆景园 geometry shifts north by -150m to make room for Chapter 1 (塘口 1800m -> 盆景园 3250m). */
+export const CH1_OFFSET_Z = -150
 export const CORRIDOR_START_Z = 0
-export const CORRIDOR_END_Z = -420
+export const CORRIDOR_END_Z = -570
 export const CORRIDOR_RENDER_HALF_W = 85
 
 export const AOTAI_MAP_BOUNDS = {
   minX: -115,
   maxX: 115,
-  minZ: -440,
-  maxZ: 20,
+  minZ: -594,
+  maxZ: 24,
 }
+
+export const STREAM_Z = -26
+export const STREAM_HALF_LEN_Z = 2.6
+export const STREAM_HALF_WIDTH_X = 8.5
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v))
@@ -140,7 +156,7 @@ export function heightYToElevationM(heightY: number): number {
 
 /** Winding main ridge centerline X for any longitudinal coordinate z. */
 export function sampleRidgeCenterX(z: number): number {
-  const cz = clamp(z, -440, 20)
+  const cz = clamp(z, AOTAI_MAP_BOUNDS.minZ, AOTAI_MAP_BOUNDS.maxZ)
   return (
     Math.sin(cz * 0.017) * 16.5 +
     Math.sin(cz * 0.041) * 6.5 +
@@ -154,39 +170,46 @@ interface SpineKeyframe {
   halfWidth: number
 }
 
-// Smooth monotonic-segment elevation & corridor width spine along real Aotai geography.
-// Note: z runs from +20 (south approach) through 0 (盆景园) to -420 (north rim past 拔仙台).
+// Smooth elevation & corridor width spine along real Aotai geography.
+// z runs from +24 (south approach) through 0 (塘口村 1800m), -150 (盆景园 3250m) to -594 (north past 拔仙台).
 const SPINE_KEYS: SpineKeyframe[] = [
-  { z: 20, elevM: 3222, halfWidth: 13.0 },
-  { z: 0, elevM: 3250, halfWidth: 12.2 }, // 盆景园起点 (24.4m wide)
-  { z: -28, elevM: 3315, halfWidth: 11.4 },
-  { z: -55, elevM: 3380, halfWidth: 10.2 }, // 林线出口
-  { z: -88, elevM: 3476, halfWidth: 7.4 }, // 鳌山导航架
-  { z: -110, elevM: 3422, halfWidth: 8.6 }, // 西跑马梁垭口
-  { z: -144, elevM: 3361, halfWidth: 9.8 }, // 药王庙营地 1
-  { z: -170, elevM: 3465, halfWidth: 5.6 }, // 麦秸岭南端收窄
-  { z: -186, elevM: 3492, halfWidth: 2.35 }, // 麦秸岭“刀劈梁”刃脊 (4.7m!)
-  { z: -202, elevM: 3500, halfWidth: 2.25 }, // 刀劈梁极窄段 (4.5m!)
-  { z: -218, elevM: 3452, halfWidth: 2.75 }, // 刀劈梁北端 (5.5m)
-  { z: -232, elevM: 3318, halfWidth: 6.4 },
-  { z: -252, elevM: 3100, halfWidth: 11.8 }, // 水窝子避风营地 2 (盆地最低点)
-  { z: -275, elevM: 3255, halfWidth: 8.8 },
-  { z: -305, elevM: 3481, halfWidth: 7.2 }, // 飞机梁
-  { z: -326, elevM: 3508, halfWidth: 10.5 }, // 九重石海前缘（宽石阵）
-  { z: -338, elevM: 3518, halfWidth: 11.0 }, // 石海避风营地 3
-  { z: -355, elevM: 3540, halfWidth: 8.6 }, // 万仙阵入口
-  { z: -376, elevM: 3655, halfWidth: 6.8 },
-  { z: -396, elevM: 3771.2, halfWidth: 8.4 }, // 拔仙台顶峰平顶台地
-  { z: -420, elevM: 3685, halfWidth: 7.5 }, // 顶峰北侧落坡
-  { z: -440, elevM: 3605, halfWidth: 8.0 },
+  // Chapter 1: 塘口村 1800m -> 盆景园营地 3250m
+  { z: 24, elevM: 1730, halfWidth: 11.5 },
+  { z: 0, elevM: 1800, halfWidth: 10.5 }, // 塘口村登山口
+  { z: -26, elevM: 2120, halfWidth: 8.5 }, // 暴涨山涧涉水浅滩
+  { z: -56, elevM: 2560, halfWidth: 7.8 }, // 2560m 禁穿警示牌垭口
+  { z: -86, elevM: 2790, halfWidth: 6.2 }, // 火烧坡核心陡坡
+  { z: -108, elevM: 2900, halfWidth: 9.5 }, // 2900 林线营地
+  { z: -132, elevM: 3120, halfWidth: 9.8 }, // 林线垭口豁然开朗观景点
+  { z: -150, elevM: 3250, halfWidth: 12.2 }, // 盆景园营地 (衔接 D2)
+  // Chapters 2–6 shifted by CH1_OFFSET_Z (-150)
+  { z: -28 + CH1_OFFSET_Z, elevM: 3315, halfWidth: 11.4 },
+  { z: -55 + CH1_OFFSET_Z, elevM: 3380, halfWidth: 10.2 }, // 林线出口
+  { z: -88 + CH1_OFFSET_Z, elevM: 3476, halfWidth: 7.4 }, // 鳌山导航架
+  { z: -110 + CH1_OFFSET_Z, elevM: 3422, halfWidth: 8.6 }, // 西跑马梁垭口
+  { z: -144 + CH1_OFFSET_Z, elevM: 3361, halfWidth: 9.8 }, // 药王庙营地
+  { z: -170 + CH1_OFFSET_Z, elevM: 3465, halfWidth: 5.6 }, // 麦秸岭南端收窄
+  { z: -186 + CH1_OFFSET_Z, elevM: 3492, halfWidth: 2.35 }, // 麦秸岭“刀劈梁”刃脊
+  { z: -202 + CH1_OFFSET_Z, elevM: 3500, halfWidth: 2.25 }, // 刀劈梁极窄段
+  { z: -218 + CH1_OFFSET_Z, elevM: 3452, halfWidth: 2.75 }, // 刀劈梁北端
+  { z: -232 + CH1_OFFSET_Z, elevM: 3318, halfWidth: 6.4 },
+  { z: -252 + CH1_OFFSET_Z, elevM: 3100, halfWidth: 11.8 }, // 水窝子避风营地
+  { z: -275 + CH1_OFFSET_Z, elevM: 3255, halfWidth: 8.8 },
+  { z: -305 + CH1_OFFSET_Z, elevM: 3481, halfWidth: 7.2 }, // 飞机梁
+  { z: -326 + CH1_OFFSET_Z, elevM: 3508, halfWidth: 10.5 }, // 九重石海前缘
+  { z: -338 + CH1_OFFSET_Z, elevM: 3518, halfWidth: 11.0 }, // 石海避风营地
+  { z: -355 + CH1_OFFSET_Z, elevM: 3540, halfWidth: 8.6 }, // 万仙阵入口
+  { z: -376 + CH1_OFFSET_Z, elevM: 3655, halfWidth: 6.8 },
+  { z: -396 + CH1_OFFSET_Z, elevM: 3771.2, halfWidth: 8.4 }, // 拔仙台顶峰平顶台地
+  { z: -420 + CH1_OFFSET_Z, elevM: 3685, halfWidth: 7.5 },
+  { z: -444 + CH1_OFFSET_Z, elevM: 3605, halfWidth: 8.0 },
 ]
 
 function sampleSpine(z: number): { elevM: number; halfWidth: number } {
-  const cz = clamp(z, -440, 20)
+  const cz = clamp(z, AOTAI_MAP_BOUNDS.minZ, AOTAI_MAP_BOUNDS.maxZ)
   for (let i = 0; i < SPINE_KEYS.length - 1; i++) {
     const a = SPINE_KEYS[i]
     const b = SPINE_KEYS[i + 1]
-    // Keys descend in z from +20 to -440
     if (cz <= a.z && cz >= b.z) {
       const u = clamp((a.z - cz) / Math.max(1e-6, a.z - b.z), 0, 1)
       const t = u * u * (3 - 2 * u)
@@ -215,15 +238,15 @@ interface BranchSeg {
   elevB: number
 }
 
-const BAIYUN_START_Z = -254
+export const BAIYUN_START_Z = -254 + CH1_OFFSET_Z // -404
 const BAIYUN_START_X = sampleRidgeCenterX(BAIYUN_START_Z)
 const BAIYUN_END_X = BAIYUN_START_X + 23
-const BAIYUN_END_Z = -254
+const BAIYUN_END_Z = BAIYUN_START_Z
 
-const MIST_START_Z = -324
+export const MIST_START_Z = -324 + CH1_OFFSET_Z // -474
 const MIST_START_X = sampleRidgeCenterX(MIST_START_Z)
 const MIST_END_X = MIST_START_X - 24
-const MIST_END_Z = -334
+const MIST_END_Z = -334 + CH1_OFFSET_Z // -484
 
 const SIDE_BRANCHES: {
   id: 'baiyun_exit' | 'mist_deadend'
@@ -267,8 +290,8 @@ function projectToSeg2D(x: number, z: number, seg: BranchSeg) {
 }
 
 /** Glacial cirque lake 大爷海 (3590m) specification positioned below 拔仙台 summit. */
-const DAYEHAI_CENTER_X = sampleRidgeCenterX(-398) + 30
-const DAYEHAI_CENTER_Z = -400
+const DAYEHAI_CENTER_Z = -400 + CH1_OFFSET_Z // -550
+const DAYEHAI_CENTER_X = sampleRidgeCenterX(-398 + CH1_OFFSET_Z) + 30
 const DAYEHAI_WATER_Y = elevationToHeightY(3590)
 
 export const DAYEHAI_SPEC = {
@@ -286,15 +309,20 @@ export const DAYEHAI_SPEC = {
 export const DAYEHAI_LAKE_CENTER: Vec3 = DAYEHAI_SPEC.center
 export const DAYEHAI_RADIUS = DAYEHAI_SPEC.radius
 
-// Flattened landmark/camp pads so 3D buildings and tents sit flush with terrain.
+// Flattened landmark/camp pads so 3D buildings, signs, and tents sit flush with terrain.
 const FLAT_PADS: { x: number; z: number; innerR: number; outerR: number }[] = [
+  // Chapter 1 pads
   { x: sampleRidgeCenterX(0), z: 0, innerR: 4.5, outerR: 11 },
-  { x: sampleRidgeCenterX(-88), z: -88, innerR: 3.4, outerR: 8.5 },
-  { x: sampleRidgeCenterX(-144), z: -144, innerR: 5.5, outerR: 12 },
-  { x: sampleRidgeCenterX(-252), z: -252, innerR: 6.5, outerR: 13.5 },
+  { x: sampleRidgeCenterX(-56), z: -56, innerR: 3.2, outerR: 7.5 },
+  { x: sampleRidgeCenterX(-108), z: -108, innerR: 5.0, outerR: 10.5 },
+  { x: sampleRidgeCenterX(-150), z: -150, innerR: 5.5, outerR: 12 },
+  // Chapters 2–6 pads shifted by CH1_OFFSET_Z
+  { x: sampleRidgeCenterX(-88 + CH1_OFFSET_Z), z: -88 + CH1_OFFSET_Z, innerR: 3.4, outerR: 8.5 },
+  { x: sampleRidgeCenterX(-144 + CH1_OFFSET_Z), z: -144 + CH1_OFFSET_Z, innerR: 5.5, outerR: 12 },
+  { x: sampleRidgeCenterX(-252 + CH1_OFFSET_Z), z: -252 + CH1_OFFSET_Z, innerR: 6.5, outerR: 13.5 },
   { x: BAIYUN_END_X, z: BAIYUN_END_Z, innerR: 3.5, outerR: 8 },
-  { x: sampleRidgeCenterX(-338) + 4.5, z: -338, innerR: 4.8, outerR: 10 },
-  { x: sampleRidgeCenterX(-396), z: -396, innerR: 4.8, outerR: 11 },
+  { x: sampleRidgeCenterX(-338 + CH1_OFFSET_Z) + 4.5, z: -338 + CH1_OFFSET_Z, innerR: 4.8, outerR: 10 },
+  { x: sampleRidgeCenterX(-396 + CH1_OFFSET_Z), z: -396 + CH1_OFFSET_Z, innerR: 4.8, outerR: 11 },
 ]
 
 function samplePadFlattenFactor(x: number, z: number): number {
@@ -310,10 +338,10 @@ function samplePadFlattenFactor(x: number, z: number): number {
 
 /**
  * Deterministic, smooth continuous terrain height in local world meters.
- * Single source of truth shared between physics/collision and Three.js terrain mesh/shadowmap.
+ * Single source of truth shared between physics/collision and Three.js terrain chunks/shadowmap.
  */
 export function sampleTerrainHeight(x: number, z: number): number {
-  const cz = clamp(z, -445, 25)
+  const cz = clamp(z, AOTAI_MAP_BOUNDS.minZ - 5, AOTAI_MAP_BOUNDS.maxZ + 5)
   const cx = sampleRidgeCenterX(cz)
   const spine = sampleSpine(cz)
   const spineY = elevationToHeightY(spine.elevM)
@@ -321,19 +349,19 @@ export function sampleTerrainHeight(x: number, z: number): number {
   const absDx = Math.abs(dx)
   const hw = spine.halfWidth
 
-  // Cliff steepness: dramatically sharper across 麦秸岭 (z: -170..-230)
-  const negZ = -cz
+  // Cliff steepness: dramatically sharper across 麦秸岭 (shifted by CH1_OFFSET_Z)
+  const ridgeNegZ = -(cz - CH1_OFFSET_Z)
   const maijieMask =
-    smoothstep(160, 182, negZ) * (1 - smoothstep(218, 238, negZ))
-  const valleyBaseY = lerp(-24, -44, maijieMask)
+    smoothstep(160, 182, ridgeNegZ) * (1 - smoothstep(218, 238, ridgeNegZ))
+  // Forest valley walls rise gently beside 塘口村 & 火烧坡, open wide past 盆景园
+  const forestMask = 1 - smoothstep(-132, -96, cz)
+  const valleyBaseY = lerp(lerp(-36, -50, maijieMask), spineY - 12, forestMask * 0.45)
 
-  // Normalized lateral position beyond corridor shoulder
   const shoulderOut = Math.max(0, absDx - hw)
   const dropScale = lerp(34, 15.5, maijieMask)
   const rawDrop = 1 - Math.exp(-Math.pow(shoulderOut / dropScale, 1.48))
-  const flankDropY = rawDrop * (spineY - valleyBaseY + 12)
+  const flankDropY = rawDrop * (spineY - valleyBaseY + 12) * lerp(1.0, 0.55, forestMask)
 
-  // Subtle rounded crown on top of walkable ridge
   const crownRatio = clamp(absDx / Math.max(1.5, hw), 0, 1)
   const crownDrop = crownRatio * crownRatio * lerp(0.55, 0.25, maijieMask)
 
@@ -345,10 +373,12 @@ export function sampleTerrainHeight(x: number, z: number): number {
       Math.max(0, Math.sin(cz * 0.029 + (dx > 0 ? 0.6 : 2.1))) * 6.5 -
       6.0)
 
-  // Surface micro-relief (suppressed on flat camp/landmark pads and along center trail)
+  // Forest canyon flanking walls rise softly for deep shaded valley atmosphere in Chapter 1
+  const canyonWall = forestMask * smoothstep(hw + 2, hw + 28, absDx) * 11.5
+
   const padFlat = samplePadFlattenFactor(x, cz)
   const pathCenterMask = smoothstep(0.8, 3.8, absDx)
-  const stoneMask = smoothstep(275, 310, negZ)
+  const stoneMask = smoothstep(275, 310, ridgeNegZ)
   const microAmp =
     lerp(0.38, 1.15, stoneMask) *
     (1 - padFlat * 0.92) *
@@ -356,7 +386,14 @@ export function sampleTerrainHeight(x: number, z: number): number {
   const outerAmp = smoothstep(hw, hw + 22, absDx) * 5.2
   const detail = fbmTrig(x, cz) * (microAmp + outerAmp)
 
-  let h = spineY - crownDrop - flankDropY + flankRidges + detail
+  let h = spineY - crownDrop - flankDropY + flankRidges + canyonWall + detail
+
+  // Shallow carved gully across 暴涨山涧 (z = -26) so the Fresnel stream sits naturally inside terrain
+  const streamDZ = Math.abs(cz - STREAM_Z)
+  if (streamDZ < 5.5) {
+    const gully = 1 - smoothstep(1.2, 5.5, streamDZ)
+    h -= gully * 0.42
+  }
 
   // Blend in the two real side-branches (白云峡 safe exit right, 迷途石海 dead-end left)
   for (const br of SIDE_BRANCHES) {
@@ -370,8 +407,7 @@ export function sampleTerrainHeight(x: number, z: number): number {
     }
   }
 
-  // Carve glacial cirque bowl for 大爷海 (3590m, water surface = 40.833m, bottom = 37.8m)
-  // Raises a rocky rim collar above water level around the full circle while leaving 拔仙台 summit untouched.
+  // Carve glacial cirque bowl for 大爷海 (3590m)
   const dLake = Math.hypot(x - DAYEHAI_CENTER_X, cz - DAYEHAI_CENTER_Z)
   if (dLake < 29.0) {
     const basinFloor = DAYEHAI_WATER_Y - 3.2
@@ -380,12 +416,10 @@ export function sampleTerrainHeight(x: number, z: number): number {
       const bowlT = smoothstep(0, 15.8, dLake)
       h = lerp(basinFloor, DAYEHAI_WATER_Y - 0.15, bowlT * bowlT)
     } else if (dLake <= 20.5) {
-      // Inner rocky shore collar strictly above waterLevelY so water never spills over a cliff edge
       const collarT = smoothstep(15.8, 20.5, dLake)
       const collarH = Math.max(h, lerp(DAYEHAI_WATER_Y + 0.1, rimOuterY, collarT))
       h = lerp(DAYEHAI_WATER_Y - 0.15, collarH, collarT)
     } else {
-      // Blend smoothly from cirque rim wall back into surrounding mountain slopes
       const outerT = smoothstep(20.5, 29.0, dLake)
       const wallH = Math.max(h, rimOuterY)
       h = lerp(wallH, h, outerT)
@@ -395,7 +429,6 @@ export function sampleTerrainHeight(x: number, z: number): number {
   // Keep flat pad centers silky-level at exact spine altitude
   if (padFlat > 0.001) {
     const nearestPadSpineY = elevationToHeightY(sampleSpine(cz).elevM)
-    // Only pull to spine elevation when near main ridge (not the Baiyun branch end pad)
     const dBaiyun = Math.hypot(x - BAIYUN_END_X, cz - BAIYUN_END_Z)
     const targetPadY =
       dBaiyun < 10 ? elevationToHeightY(3042) : nearestPadSpineY
@@ -419,7 +452,7 @@ export function sampleTerrainNormal(x: number, z: number): Vec3 {
   return { x: nx / len, y: ny / len, z: nz / len }
 }
 
-/** Real Qinling altitude in meters (3100m – 3771.2m range on main ridge). */
+/** Real Qinling altitude in meters (1800m – 3771.2m range on main ridge). */
 export function sampleElevationM(x: number, z: number): number {
   return Number(heightYToElevationM(sampleTerrainHeight(x, z)).toFixed(1))
 }
@@ -441,33 +474,56 @@ export function sampleMainRidgeDist(x: number, z: number): number {
 
 export const AOTAI_ZONES: AotaiZoneDef[] = [
   {
-    id: 'bonsai_forest',
+    id: 'tangkou_forest',
     index: 1,
-    name: '盆景园落叶松林线',
-    shortName: '盆景园',
-    zStart: 20,
-    zEnd: -55,
-    minElevationM: 3250,
-    maxElevationM: 3380,
-    crosswindFactor: 0.24,
-    shelterFactor: 0.72,
-    screeFactor: 0.14,
+    chapterIndex: 1,
+    name: '塘口密林与火烧坡',
+    shortName: '塘口林道',
+    zStart: 24,
+    zEnd: -108,
+    minElevationM: 1800,
+    maxElevationM: 2900,
+    crosswindFactor: 0.18,
+    shelterFactor: 0.82,
+    screeFactor: 0.18,
     treeFactor: 1.0,
-    snowBase: 0.12,
+    snowBase: 0.02,
     ambientLogs: [
-      '太白红杉染透金黄，林间尚能挡住高空强风。',
-      '离开林线前务必核对保温层与头灯电量。',
-      '脚下松针与花岗岩碎石交替，海拔稳步抬升。',
+      '湿泥松针散发着深秋腐殖土气息，林冠尚能替你挡住高空横风。',
+      '连续拔升极易在硬壳与羽绒内闷汗，留意「内层湿度」指标及时控速。',
+      '前方山口出现红白警示牌，现实中保护区核心区严禁非法穿越。',
+    ],
+  },
+  {
+    id: 'bonsai_garden',
+    index: 2,
+    chapterIndex: 1,
+    name: '林线垭口·盆景园营地',
+    shortName: '盆景园',
+    zStart: -108,
+    zEnd: -158,
+    minElevationM: 2900,
+    maxElevationM: 3280,
+    crosswindFactor: 0.30,
+    shelterFactor: 0.66,
+    screeFactor: 0.16,
+    treeFactor: 0.82,
+    snowBase: 0.10,
+    ambientLogs: [
+      '翻过林线垭口视野骤然炸开，秦岭云海与鳌山大梁首次完整显现！',
+      '苍劲扭曲的太白红杉染透琥珀金黄，2900 至 3250 米是宝贵缓冲带。',
+      '前方即是盆景园营地，建议核查内层湿度与保暖层再踏入无遮蔽主脊。',
     ],
   },
   {
     id: 'nav_tower',
-    index: 2,
+    index: 3,
+    chapterIndex: 2,
     name: '鳌山导航架',
     shortName: '导航架',
-    zStart: -55,
-    zEnd: -110,
-    minElevationM: 3380,
+    zStart: -158,
+    zEnd: -110 + CH1_OFFSET_Z,
+    minElevationM: 3280,
     maxElevationM: 3476,
     crosswindFactor: 0.58,
     shelterFactor: 0.28,
@@ -482,11 +538,12 @@ export const AOTAI_ZONES: AotaiZoneDef[] = [
   },
   {
     id: 'yaowang_ridge',
-    index: 3,
+    index: 4,
+    chapterIndex: 2,
     name: '西跑马梁与药王庙',
     shortName: '药王庙',
-    zStart: -110,
-    zEnd: -170,
+    zStart: -110 + CH1_OFFSET_Z,
+    zEnd: -170 + CH1_OFFSET_Z,
     minElevationM: 3361,
     maxElevationM: 3465,
     crosswindFactor: 0.46,
@@ -502,11 +559,12 @@ export const AOTAI_ZONES: AotaiZoneDef[] = [
   },
   {
     id: 'maijie_ridge',
-    index: 4,
+    index: 5,
+    chapterIndex: 2,
     name: '麦秸岭“刀劈梁”',
     shortName: '麦秸岭',
-    zStart: -170,
-    zEnd: -230,
+    zStart: -170 + CH1_OFFSET_Z,
+    zEnd: -230 + CH1_OFFSET_Z,
     minElevationM: 3452,
     maxElevationM: 3500,
     crosswindFactor: 0.96,
@@ -522,11 +580,12 @@ export const AOTAI_ZONES: AotaiZoneDef[] = [
   },
   {
     id: 'shuowozi_camp',
-    index: 5,
+    index: 6,
+    chapterIndex: 3,
     name: '水窝子避风营地',
     shortName: '水窝子',
-    zStart: -230,
-    zEnd: -275,
+    zStart: -230 + CH1_OFFSET_Z,
+    zEnd: -275 + CH1_OFFSET_Z,
     minElevationM: 3100,
     maxElevationM: 3320,
     crosswindFactor: 0.22,
@@ -542,11 +601,12 @@ export const AOTAI_ZONES: AotaiZoneDef[] = [
   },
   {
     id: 'stone_sea',
-    index: 6,
+    index: 7,
+    chapterIndex: 4,
     name: '飞机梁与九重石海',
     shortName: '九重石海',
-    zStart: -275,
-    zEnd: -355,
+    zStart: -275 + CH1_OFFSET_Z,
+    zEnd: -355 + CH1_OFFSET_Z,
     minElevationM: 3320,
     maxElevationM: 3540,
     crosswindFactor: 0.74,
@@ -562,11 +622,12 @@ export const AOTAI_ZONES: AotaiZoneDef[] = [
   },
   {
     id: 'baxian_summit',
-    index: 7,
+    index: 8,
+    chapterIndex: 6,
     name: '万仙阵·拔仙台',
     shortName: '拔仙台',
-    zStart: -355,
-    zEnd: -440,
+    zStart: -355 + CH1_OFFSET_Z,
+    zEnd: AOTAI_MAP_BOUNDS.minZ,
     minElevationM: 3540,
     maxElevationM: 3771.2,
     crosswindFactor: 0.88,
@@ -601,18 +662,49 @@ function makePos(x: number, z: number): Vec3 {
   }
 }
 
+// Chapter 1 positions
 export const START_POS: Vec3 = makePos(sampleRidgeCenterX(0), 0)
-export const NAV_TOWER_POS: Vec3 = makePos(sampleRidgeCenterX(-88), -88)
-export const YAOWANG_POS: Vec3 = makePos(sampleRidgeCenterX(-144), -144)
-export const MAIJIE_PEAK_POS: Vec3 = makePos(sampleRidgeCenterX(-200), -200)
-export const SHUOWOZI_CAMP_POS: Vec3 = makePos(sampleRidgeCenterX(-252), -252)
+export const STREAM_POS: Vec3 = makePos(sampleRidgeCenterX(STREAM_Z), STREAM_Z)
+export const BAN_SIGN_POS: Vec3 = makePos(sampleRidgeCenterX(-56) + 2.4, -56)
+export const HUOSHAOPO_POS: Vec3 = makePos(sampleRidgeCenterX(-86), -86)
+export const CAMP_2900_POS: Vec3 = makePos(sampleRidgeCenterX(-108), -108)
+export const TIMBERLINE_OVERLOOK_POS: Vec3 = makePos(sampleRidgeCenterX(-132), -132)
+export const BONSAI_CAMP_POS: Vec3 = makePos(sampleRidgeCenterX(-150), -150)
+
+// Chapters 2–6 positions shifted by CH1_OFFSET_Z
+export const NAV_TOWER_POS: Vec3 = makePos(sampleRidgeCenterX(-88 + CH1_OFFSET_Z), -88 + CH1_OFFSET_Z)
+export const YAOWANG_POS: Vec3 = makePos(sampleRidgeCenterX(-144 + CH1_OFFSET_Z), -144 + CH1_OFFSET_Z)
+export const MAIJIE_PEAK_POS: Vec3 = makePos(sampleRidgeCenterX(-200 + CH1_OFFSET_Z), -200 + CH1_OFFSET_Z)
+export const SHUOWOZI_CAMP_POS: Vec3 = makePos(sampleRidgeCenterX(-252 + CH1_OFFSET_Z), -252 + CH1_OFFSET_Z)
 export const BAIYUN_EXIT_POS: Vec3 = makePos(BAIYUN_END_X, BAIYUN_END_Z)
-export const FEIJILIANG_POS: Vec3 = makePos(sampleRidgeCenterX(-305), -305)
+export const FEIJILIANG_POS: Vec3 = makePos(sampleRidgeCenterX(-305 + CH1_OFFSET_Z), -305 + CH1_OFFSET_Z)
 export const DEAD_END_MIST_POS: Vec3 = makePos(MIST_END_X, MIST_END_Z)
-export const STONE_SEA_CAMP_POS: Vec3 = makePos(sampleRidgeCenterX(-338) + 4.5, -338)
-export const BAXIAN_TEMPLE_POS: Vec3 = makePos(sampleRidgeCenterX(-396), -396)
+export const STONE_SEA_CAMP_POS: Vec3 = makePos(sampleRidgeCenterX(-338 + CH1_OFFSET_Z) + 4.5, -338 + CH1_OFFSET_Z)
+export const BAXIAN_TEMPLE_POS: Vec3 = makePos(sampleRidgeCenterX(-396 + CH1_OFFSET_Z), -396 + CH1_OFFSET_Z)
 
 export const AOTAI_CAMPS: AotaiCampDef[] = [
+  {
+    id: 'camp_2900',
+    name: '2900 林线营地',
+    shortName: '2900营地',
+    pos: CAMP_2900_POS,
+    radiusM: 9.0,
+    shelterFactor: 0.80,
+    hasWater: true,
+    elevationM: 2900,
+    desc: '林线内高遮蔽度避风林间营地，紧邻山涧水源，适合烘烤排湿与初段休整。',
+  },
+  {
+    id: 'bonsai_camp',
+    name: '盆景园营地',
+    shortName: '盆景园',
+    pos: BONSAI_CAMP_POS,
+    radiusM: 11.0,
+    shelterFactor: 0.72,
+    hasWater: false,
+    elevationM: 3250,
+    desc: '太白红杉盆景林环绕的高山草甸营地，第一章终点，建议整备后再上主脊。',
+  },
   {
     id: 'yaowang_camp',
     name: '药王庙石墙营地',
@@ -650,12 +742,60 @@ export const AOTAI_CAMPS: AotaiCampDef[] = [
 
 export const AOTAI_LANDMARKS: AotaiLandmarkDef[] = [
   {
-    id: 'start_bonsai',
-    name: '盆景园起点',
-    shortName: '盆景园',
+    id: 'tangkou_gate',
+    name: '塘口村登山口',
+    shortName: '塘口',
     pos: START_POS,
-    elevationM: 3250,
+    elevationM: 1800,
     kind: 'start',
+  },
+  {
+    id: 'swollen_stream',
+    name: '暴涨山涧浅滩',
+    shortName: '山涧',
+    pos: STREAM_POS,
+    elevationM: 2120,
+    kind: 'landmark',
+  },
+  {
+    id: 'ban_sign_2560',
+    name: '2560m 禁穿警示牌',
+    shortName: '2560牌',
+    pos: BAN_SIGN_POS,
+    elevationM: 2560,
+    kind: 'danger',
+  },
+  {
+    id: 'huoshaopo',
+    name: '火烧坡陡坡',
+    shortName: '火烧坡',
+    pos: HUOSHAOPO_POS,
+    elevationM: 2790,
+    kind: 'landmark',
+  },
+  {
+    id: 'camp_2900',
+    name: '2900 林线营地',
+    shortName: '2900',
+    pos: CAMP_2900_POS,
+    elevationM: 2900,
+    kind: 'camp',
+  },
+  {
+    id: 'timberline_overlook',
+    name: '林线垭口观景点',
+    shortName: '林线垭口',
+    pos: TIMBERLINE_OVERLOOK_POS,
+    elevationM: 3120,
+    kind: 'landmark',
+  },
+  {
+    id: 'bonsai_camp',
+    name: '盆景园营地',
+    shortName: '盆景园',
+    pos: BONSAI_CAMP_POS,
+    elevationM: 3250,
+    kind: 'camp',
   },
   {
     id: 'nav_tower',
@@ -742,12 +882,15 @@ export const AOTAI_LANDMARKS: AotaiLandmarkDef[] = [
 function buildCairns(): AotaiCairn[] {
   const cairns: AotaiCairn[] = []
   let idx = 0
-  for (let z = -10; z >= -392; z -= 11.5) {
+  for (let z = -8; z >= -542; z -= 12.0) {
     const hw = sampleWalkableHalfWidth(z)
     const side: -1 | 1 = idx % 2 === 0 ? 1 : -1
     const offset = Math.min(hw - 0.65, lerp(2.2, 1.35, hw < 4 ? 1 : 0))
     const x = sampleRidgeCenterX(z) + side * offset
-    const isWarning = (z <= -172 && z >= -224) || (z <= -316 && z >= -332)
+    const isWarning =
+      (z <= -50 && z >= -92) ||
+      (z <= -172 + CH1_OFFSET_Z && z >= -224 + CH1_OFFSET_Z) ||
+      (z <= -316 + CH1_OFFSET_Z && z >= -332 + CH1_OFFSET_Z)
     cairns.push({
       id: `cairn_${idx}`,
       x: Number(x.toFixed(2)),
@@ -758,7 +901,6 @@ function buildCairns(): AotaiCairn[] {
     })
     idx += 1
   }
-  // Extra guidance cairns along Baiyun exit branch
   for (const t of [0.35, 0.72]) {
     const x = lerp(BAIYUN_START_X, BAIYUN_END_X, t)
     const z = lerp(BAIYUN_START_Z, BAIYUN_END_Z, t) + 1.8
@@ -770,7 +912,6 @@ function buildCairns(): AotaiCairn[] {
       side: 1,
     })
   }
-  // Single misleading warning cairn near mist dead-end mouth
   const mx = lerp(MIST_START_X, MIST_END_X, 0.4)
   const mz = lerp(MIST_START_Z, MIST_END_Z, 0.4) - 1.5
   cairns.push({
@@ -788,7 +929,7 @@ export const AOTAI_CAIRNS: AotaiCairn[] = buildCairns()
 
 /** Resolve player movement onto the continuous terrain corridor (main ridge + side branches). */
 export function resolveTrekCollision(_prev: Vec3, next: Vec3): TrekCollisionResult {
-  const clampedZ = clamp(next.z, -408, 4)
+  const clampedZ = clamp(next.z, -558, 4)
   const cx = sampleRidgeCenterX(clampedZ)
   const hw = sampleWalkableHalfWidth(clampedZ)
   const dxMain = next.x - cx
@@ -822,7 +963,6 @@ export function resolveTrekCollision(_prev: Vec3, next: Vec3): TrekCollisionResu
 
   let collidedBoundary = bestOverflow > 0.01
 
-  // Keep player outside collapsed boulder rim at end of the misty dead-end branch
   const dDeadEnd = Math.hypot(bestX - DEAD_END_MIST_POS.x, bestZ - DEAD_END_MIST_POS.z)
   if (dDeadEnd < 1.9) {
     const inv = 1 / Math.max(dDeadEnd, 1e-4)
@@ -832,7 +972,6 @@ export function resolveTrekCollision(_prev: Vec3, next: Vec3): TrekCollisionResu
     inDeadEnd = true
   }
 
-  // Keep player out of 大爷海 deep water rim
   const dLake = Math.hypot(bestX - DAYEHAI_CENTER_X, bestZ - DAYEHAI_CENTER_Z)
   const lakeRimMin = DAYEHAI_RADIUS + 1.5
   if (dLake < lakeRimMin) {
@@ -856,6 +995,14 @@ export function resolveTrekCollision(_prev: Vec3, next: Vec3): TrekCollisionResu
       ? ridgeEdgeMargin <= 0.92
       : ridgeEdgeMargin <= 0.55 && zone.crosswindFactor >= 0.55)
 
+  const inStreamZone =
+    Math.abs(bestZ - STREAM_Z) <= STREAM_HALF_LEN_Z &&
+    Math.abs(bestX - sampleRidgeCenterX(STREAM_Z)) <= STREAM_HALF_WIDTH_X
+  const nearbyInteractableId =
+    Math.hypot(bestX - BAN_SIGN_POS.x, bestZ - BAN_SIGN_POS.z) <= 5.8
+      ? 'ban_sign_2560'
+      : null
+
   const nearBaiyunExit =
     Math.hypot(bestX - BAIYUN_EXIT_POS.x, bestZ - BAIYUN_EXIT_POS.z) <= 6.2
   let nearCampId: AotaiCampDef['id'] | null = null
@@ -867,7 +1014,7 @@ export function resolveTrekCollision(_prev: Vec3, next: Vec3): TrekCollisionResu
   }
   const nearSummit =
     Math.hypot(bestX - BAXIAN_TEMPLE_POS.x, bestZ - BAXIAN_TEMPLE_POS.z) <= 6.8 ||
-    bestZ <= -399
+    bestZ <= -399 + CH1_OFFSET_Z
 
   const progressPct = clamp(((-bestZ) / Math.abs(BAXIAN_TEMPLE_POS.z)) * 100, 0, 100)
 
@@ -881,6 +1028,8 @@ export function resolveTrekCollision(_prev: Vec3, next: Vec3): TrekCollisionResu
     collidedBoundary,
     nearCliffEdge,
     inDeadEnd,
+    inStreamZone,
+    nearbyInteractableId,
     nearBaiyunExit,
     nearCampId,
     nearSummit,
@@ -910,7 +1059,7 @@ export function sampleExploredKeys(pos: Vec3, radiusM: number): string[] {
   return keys
 }
 
-export function buildElevationProfileSamples(count = 44): {
+export function buildElevationProfileSamples(count = 48): {
   z: number
   progressPct: number
   elevationM: number

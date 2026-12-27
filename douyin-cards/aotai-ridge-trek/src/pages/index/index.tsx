@@ -2,6 +2,7 @@ import { Image, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useDidHide, useLoad, useShareAppMessage, useUnload } from '@tarojs/taro'
 import { Button } from '@open-dy/vibecoding-sdk-taro/ui/button'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AOTAI_ASSETS } from '@/assets/manifest'
 import { CustomNavSpace } from '@/components/custom-nav-space'
 import { Aotai3DViewport } from '@/components/Aotai3DViewport'
 import { AlpineGpsMap } from '@/components/AlpineGpsMap'
@@ -39,6 +40,8 @@ import {
   formatClock,
   getActiveGearSynergies,
   getGpsGuidance,
+  getMoistureHeatMultiplier,
+  openInteractableEvent,
   toggleDownJacket,
   toggleHeadlamp,
   triggerRetreat,
@@ -225,10 +228,15 @@ interface HudSnapshot {
   progressPct: number
   distanceM: number
   zoneName: string
+  chapterIndex: 1 | 2 | 3 | 4 | 5 | 6
   paused: boolean
   coreTempC: number
   coreTempPct: number
   tempRatePerSec: number
+  innerMoisturePct: number
+  moistureRatePerSec: number
+  nearbyInteractableId: string | null
+  unlockedAlbumIds: string[]
   stamina: number
   hydration: number
   visibility: number
@@ -281,10 +289,15 @@ function snapshotFromState(s: TrekState): HudSnapshot {
     progressPct: s.progressPct,
     distanceM: Math.round(s.totalDistanceM),
     zoneName: s.zoneName,
+    chapterIndex: s.chapterIndex,
     paused: s.paused,
     coreTempC: Number(s.coreTempC.toFixed(1)),
     coreTempPct,
     tempRatePerSec: s.tempRatePerSec,
+    innerMoisturePct: Math.round(s.innerMoisturePct),
+    moistureRatePerSec: s.moistureRatePerSec,
+    nearbyInteractableId: s.nearbyInteractableId,
+    unlockedAlbumIds: [...s.unlockedAlbumIds],
     stamina: Math.round(s.stamina),
     hydration: Math.round(s.hydration),
     visibility: Math.round(s.visibility),
@@ -345,6 +358,7 @@ export default function Index() {
   const [phase, setPhase] = useState<PagePhase>('prep')
   const [activeCat, setActiveCat] = useState<GearCategory>('warmth')
   const [showNotice, setShowNotice] = useState(false)
+  const [showMoistureTip, setShowMoistureTip] = useState(false)
   const [preselectId, setPreselectId] = useState<GearId | null>(null)
   const [loadout, setLoadout] = useState<GearLoadout>(() => createDefaultLoadout('gps'))
   const [showBag, setShowBag] = useState(false)
@@ -598,6 +612,16 @@ export default function Index() {
     handleHaptic('light')
     setHud(snapshotFromState(s))
   }, [handleHaptic])
+
+  const handleInspectInteractable = useCallback(() => {
+    const s = simRef.current
+    if (!s.nearbyInteractableId) return
+    clearInputs()
+    if (openInteractableEvent(s, s.nearbyInteractableId)) {
+      handleHaptic('medium')
+      setHud(snapshotFromState(s))
+    }
+  }, [clearInputs, handleHaptic])
 
   const handleQuickUseItem = useCallback((id: GearId) => {
     const s = simRef.current
@@ -948,7 +972,7 @@ export default function Index() {
                 <View className="flex flex-row items-center gap-1.5">
                   <View className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#f97316]" />
                   <Text className="block truncate text-xs text-slate-200/85">
-                    盆景园林线 · 入山前
+                    塘口村 1800m · 入山前
                   </Text>
                 </View>
                 <Text className="block truncate text-2xl font-bold leading-8 text-[#f4f7fa]">
@@ -978,7 +1002,7 @@ export default function Index() {
                   <View className="flex flex-col gap-0.5">
                     <Text className="block text-xs text-slate-300/70">主脊海拔</Text>
                     <Text className="aotai-tabular block text-sm font-bold text-[#f4f7fa]">
-                      3100–3771m
+                      1800–3771m
                     </Text>
                   </View>
                   <View className="flex flex-col gap-0.5">
@@ -1207,7 +1231,7 @@ export default function Index() {
               ) : (
                 <View className="rounded-md border border-[#f97316]/35 bg-[#f97316]/12 px-2.5 py-1.5">
                   <Text className="block text-xs text-[#fb923c]">
-                    就绪 · 盆景园出发 · 左摇杆移动 · 右划屏环顾
+                    就绪 · 塘口村出发 · 左摇杆移动 · 右划屏环顾
                   </Text>
                 </View>
               )}
@@ -1367,8 +1391,30 @@ export default function Index() {
                   }}
                 />
               </View>
-              {/* Active Gear Synergy Pills & GPS Ridge Direction */}
+              {/* Active Gear Synergy Pills, Inner Moisture Pill & GPS Ridge Direction */}
               <View className="flex flex-row flex-wrap items-center gap-1 pt-0.5">
+                <View
+                  className={
+                    hud.innerMoisturePct > 65
+                      ? 'aotai-pulse rounded border border-[#ef4444]/75 bg-[#3d1115]/90 px-1.5 py-0.5'
+                      : hud.innerMoisturePct >= 40
+                        ? 'rounded border border-[#f5b942]/65 bg-[#33240d]/85 px-1.5 py-0.5'
+                        : 'rounded border border-[#38bdf8]/55 bg-[#0c2738]/80 px-1.5 py-0.5'
+                  }
+                  onClick={() => setShowMoistureTip((prev) => !prev)}
+                >
+                  <Text
+                    className={
+                      hud.innerMoisturePct > 65
+                        ? 'aotai-tabular block whitespace-nowrap text-xs font-bold text-red-200'
+                        : hud.innerMoisturePct >= 40
+                          ? 'aotai-tabular block whitespace-nowrap text-xs font-bold text-[#f5b942]'
+                          : 'aotai-tabular block whitespace-nowrap text-xs font-semibold text-[#bae6fd]'
+                    }
+                  >
+                    {`内层湿度 ${hud.innerMoisturePct}%${hud.moistureRatePerSec > 0.4 ? ' ↑' : hud.moistureRatePerSec < -0.4 ? ' ↓' : ''}`}
+                  </Text>
+                </View>
                 {hud.starterBonusId ? (
                   <Text className="block rounded border border-[#f5b942]/50 bg-[#f5b942]/18 px-1.5 py-0.5 text-xs font-bold text-[#f5b942]">
                     {STARTER_BONUSES[hud.starterBonusId].shortBadge}
@@ -1392,6 +1438,13 @@ export default function Index() {
                   </Text>
                 ) : null}
               </View>
+              {showMoistureTip ? (
+                <View className="rounded-md border border-[#38bdf8]/40 bg-[#0b1822]/92 px-2 py-1">
+                  <Text className="block text-xs leading-4 text-sky-100">
+                    {`失温导热倍率 ${getMoistureHeatMultiplier(hud.innerMoisturePct).toFixed(2)}×｜脱羽绒切 1x 稳步散热，或在营地炉头烘烤快速排湿`}
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
             {/* Single-line Narrative Ticker */}
@@ -1549,6 +1602,24 @@ export default function Index() {
 
             {/* Open Touch-Look 3D Viewport */}
             <View className="min-h-0 flex-1" />
+
+            {/* Non-blocking Landmark Interact Floating Button */}
+            {hud.nearbyInteractableId === 'ban_sign_2560' && !hasModalOpen ? (
+              <View className="mb-2 flex flex-row justify-center">
+                <View
+                  className="rounded-lg border border-[#ef4444]/85 bg-[#2b1012]/92 px-3.5 py-2"
+                  style={{ pointerEvents: 'auto' }}
+                  onTouchStart={stopTouch}
+                  onTouchMove={stopTouch}
+                  onTouchEnd={stopTouch}
+                  onClick={handleInspectInteractable}
+                >
+                  <Text className="block whitespace-nowrap text-xs font-bold text-red-100">
+                    检视 · 2560m 禁穿牌
+                  </Text>
+                </View>
+              </View>
+            ) : null}
 
             {/* Bottom-Right Survival Action Cluster (Zero Emojis) */}
             <View className="flex flex-row items-end justify-end pb-1">
@@ -1989,6 +2060,16 @@ export default function Index() {
               </Text>
             </View>
             <Text className="block text-lg font-bold text-[#f4f7fa]">{hud.activeEvent.title}</Text>
+            {hud.activeEvent.albumId === 'album_ch1_tangkou' ? (
+              <View className="w-full overflow-hidden rounded-xl border border-slate-200/20 bg-[#0b1014]">
+                <Image
+                  src={AOTAI_ASSETS.sceneCh1Tangkou}
+                  mode="aspectFill"
+                  className="w-full"
+                  style={{ height: '150px' }}
+                />
+              </View>
+            ) : null}
             <Text className="block text-xs leading-5 text-slate-200/90">
               {hud.activeEvent.description}
             </Text>

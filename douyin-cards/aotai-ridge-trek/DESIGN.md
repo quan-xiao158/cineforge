@@ -95,6 +95,16 @@ Surface: both（兴趣卡 OpenCard + 兴趣卡落地页 MicroApp，个人页作�
 | `tex-granite/cliff/meadow/snow`（diff+norm） | 3D 四层 PBR 地形贴图与法线扰动 | AI 俯拍材质 + Sobel 法线 | 1:1（512×512 JPEG） | 不透明；2×2 平铺无缝，法线 `#8080FF` 基准 | ready | `src/assets/manifest.ts` |
 | `glbRocks` / `glbFoliage` / `glbLandmarks` | 3D 石海岩石、太白红杉与玛尼堆、导航架/药王庙/拔仙台/四季帐 | Blender 5.2.1 未压缩 GLB | 69–453 KB（合计 744 KB） | Y-up，底部中心 `y=0`，带 `COLOR_0` 顶点色分层 | ready | `src/assets/manifest.ts` |
 | `aotai-bgm` | 宿主循环氛围背景音 | Python + NumPy + FFmpeg 合成 | 36s / 96kbps MP3 | 4s 等功率交叉无缝循环，无鼓点无刺耳高频 | ready | `feed/feed-card.json` |
+| `scene-ch1-tangkou` | 第一章 D1 实景剧照（2560m 禁穿牌检视 / 盆景园里程碑明信片） | AI 摄影生图（实图质检通过） | 16:9（960×540 JPEG） | 不透明；禁穿牌红白圆标 + 太白红杉 + 云海 | ready | `src/assets/manifest.ts` |
+| `tex-mud-forest`（diff+norm） | 第一章塘口村 / 暴涨山涧 / 火烧坡湿泥松针地形 PBR | AI 俯拍材质 + Sobel 法线 | 1:1（1024×1024 JPEG） | 不透明；2×2 无缝平铺，严守地形 7 sampler2D 红线 | ready | `src/assets/manifest.ts` |
+| `tex-weathered-wood`（diff+norm） | 塘口木栏杆 / 独木桥 / 2900 营地木桩风化木纹 | AI 俯拍材质 + Sobel 法线 | 1:1（1024×1024 JPEG） | 不透明；2×2 无缝平铺 | ready | `src/assets/manifest.ts` |
+| `tex-sign-ban` | 2560m 禁穿警示牌 3D 实体板面 | 真实中文字体排版（`STHeiti Medium`） | 1:1（512×512 JPEG） | 不透明；零错字零缺字，独立 `[0,1]` UV | ready | `src/assets/manifest.ts` |
+
+### 方案 A 第一章核心机制升级（D1：塘口村 1800m → 盆景园 3250m）
+
+- **全局高程与 3 块无缝地形契约**：统一为 `ELEVATION_BASE_M = 2800`、`ELEVATION_SCALE = 38`，地形按 Z 轴拆为 3 块无缝分块（每块 `23,843` 顶点，远低于 WebGL1 `Uint16` 上限），地形着色器严守 `7 sampler2D` 并支持低海拔 `2950m` 以下平滑混入湿泥松针层与 `z = -26` 反光山涧浅流。
+- **「湿度 × 风速 × 温度」三维动态失温系统**：新增 `innerMoisturePct`（涉水 / 火烧坡陡升闷汗 / 湿雾渗湿上涨，脱羽绒稳步或营地炉头烘烤降湿）；湿度超过 `40%` 后导热失温倍率按 `1 + ((m-40)/60)^1.65 × 1.45` 最高放大至 `2.45×`，并在 HUD 紧凑展示实时百分比与点击提示。
+- **第一章新增地标与叙事事件**：塘口入山木栏杆、暴涨山涧原木独木桥、2560m 保护区禁穿警示牌（靠近弹出非阻塞「检视地标」浮标，解锁 D1 实景剧照并支持敬畏折返）、火烧坡闷汗教学、2900 林线营地与林线垭口豁然开朗抵达盆景园里程碑。
 
 代表素材与全套检查：已逐张目视核验 `qa_hero_bg_icon.jpg`、`qa_icons_4x4.jpg`、`qa_skies_and_seams.jpg`、`qa_textures_sheet.jpg` 以及 Blender 4×3 预览图 `aotai_3d_assets_sheet.jpg`：全部 16 件装备图标底色严格统一 `#10161B` 且无文字水印；`card-hero` 右上装备结构清晰、左下自然沉入暗影；双天空球无接缝；4 套地形法线方向正确；3 个 GLB 无破面、无扩展依赖、轮廓极度写实。
 
