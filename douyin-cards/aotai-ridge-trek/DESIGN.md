@@ -127,6 +127,7 @@ Surface: both（兴趣卡 OpenCard + 兴趣卡落地页 MicroApp，个人页作�
   - **第五章（D5：万仙阵 `3540–3689m` & 大爷海观景石屋 `3625m`）**：将主脊终点拆分为 `wanxian_array`（`snowBase = 0.52`）与 `baxian_summit`（`snowBase = 0.62`）；新增东侧 `dayehai_overlook` 观景支岔与 `dayehai_camp` 营地（通过平地压平防止湖壁顶穿石屋平台），实装 `Landmark_Wanxian_Monolith`、`Landmark_Dayehai_StoneHut` 与 `Prop_Dayehai_SurveyBoard`；新增 `3600m+` **高原低氧呼吸耗能乘数**（`1x` 缓行稳控，`3x` 强行军体耗额外 `+55%`，HUD 展示琥珀低氧警示胶囊）。
   - **第六章（D6：拔仙台 `3689–3771.2m` 峰顶自由环视封顶）**：新增 `Landmark_Baxian_TrigStele` 与东侧观海 `Prop_Summit_PrayerCairn`；根治旧版踏入峰顶半径秒切结算页问题——首次抵近触发 `summitReached` 与封顶仪式弹窗，支持**留驻峰顶 360° 自由环视**（冻结体温/体能/水分消耗与时钟，晴空微降雾度并润入暖金光效），随时点击右下金色按钮 **`完成 3771.2m 封顶结算`** 进入复盘。
   - **3×2 全六章整备矩阵、流派徽章与本地持久化科考相册**：整备页升级对称 3×2 六章直达网格（`1·塘口 1800m` 至 `6·拔仙台 3695m`），右上角常驻 `科考相册 (X/6)` 入口（持久化至 `aotai_album_v1`，记录已解锁 6 张 `16:9` 实景档案、历史最高海拔、安全最低体温、登顶与安全下撤次数，绝不硬编码原始 CDN URL）；结算页升级为 6 项核心指标 + `evaluateExpeditionBadge` 5 选 1 配装流派徽章 + 本次解锁剧照横条，全程保留合规提示。
+- **拟真短音效包与静音开关（P1-1 SFX）**：新增 7 条轻量单声道 `64kbps` MP3 短拟音（`sfxStepMud`、`sfxStepSnow`、`sfxZipper`、`sfxThermos`、`sfxStove`、`sfxTent`、`sfxFoilRadio`，由 `src/lib/aotai-sfx.ts` 惰性池化播放并做节流与静音持久化 `aotai_sfx_muted_v1`），兼容宿主 `BgmConfig.bgm_ducking_volume = 0.2` 自动避让；顶部徒步 HUD 右上角提供紧凑 `音效 开` / `音效 关` 切换胶囊，覆盖按积雪/泥地与 `1x/2x/3x` 配速变频的脚步声、穿脱羽绒拉链、饮水、炉头沸雪、搭帐及急救毯/对讲机预警。
 
 代表素材与全套检查：已逐张目视核验 `qa_hero_bg_icon.jpg`、`qa_icons_4x4.jpg`、`qa_skies_and_seams.jpg`、`qa_textures_sheet.jpg` 以及 Blender 4×3 预览图 `aotai_3d_assets_sheet.jpg`：全部 16 件装备图标底色严格统一 `#10161B` 且无文字水印；`card-hero` 右上装备结构清晰、左下自然沉入暗影；双天空球无接缝；4 套地形法线方向正确；3 个 GLB 无破面、无扩展依赖、轮廓极度写实。
 

@@ -58,6 +58,13 @@ export const AOTAI_ASSETS = {
   cloudRing1: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/db7e2d2eab99.png',
   cloudRing2: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/b681a80f72aa.png',
   cloudRing3: 'https://lf-aihub.douyinpic.com/obj/developer/card_7723635446420622120_ext/901cdf771d1c.png',
+  sfxStepMud: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/fdb708cdb2ab.mp3',
+  sfxStepSnow: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/1fac031096b5.mp3',
+  sfxZipper: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/f59048fa81a0.mp3',
+  sfxThermos: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/6f908bcdaf0d.mp3',
+  sfxStove: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/6febb29f652a.mp3',
+  sfxTent: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/686cb6a9da28.mp3',
+  sfxFoilRadio: 'https://lf-aihub.douyinvod.com/obj/developer/card_7723635446420622120_ext/cd1b7a99f1cb.mp3',
 } as const
 
 export type AotaiAssetKey = keyof typeof AOTAI_ASSETS

@@ -6,6 +6,7 @@ import { AOTAI_ASSETS } from '@/assets/manifest'
 import { CustomNavSpace } from '@/components/custom-nav-space'
 import { Aotai3DViewport } from '@/components/Aotai3DViewport'
 import { AlpineGpsMap } from '@/components/AlpineGpsMap'
+import { disposeSfx, isSfxMuted, playTrekSfx, setSfxMuted, type SfxKey } from '@/lib/aotai-sfx'
 import {
   ALL_ENDING_IDS,
   AOTAI_ALBUM_CARDS,
@@ -231,6 +232,19 @@ function stopTouch(e: TouchEventLike) {
   e.stopPropagation?.()
 }
 
+function playEquipAnimSfx(kind: EquipAnimState['kind']) {
+  const map: Partial<Record<EquipAnimState['kind'], SfxKey>> = {
+    thermos: 'thermos',
+    stove: 'stove',
+    tent: 'tent',
+    foil: 'foilRadio',
+    down_on: 'zipper',
+    down_off: 'zipper',
+  }
+  const sfx = map[kind]
+  if (sfx) playTrekSfx(sfx)
+}
+
 function SegmentedBar({
   pct,
   activeColorClass,
@@ -454,6 +468,7 @@ export default function Index() {
   const [mapExpanded, setMapExpanded] = useState(false)
   const [showAlbum, setShowAlbum] = useState(false)
   const [zoomedAlbumId, setZoomedAlbumId] = useState<string | null>(null)
+  const [sfxMuted, setSfxMutedState] = useState<boolean>(() => isSfxMuted())
   const [albumStore, setAlbumStore] = useState<PersistedAlbumStore>(() => loadAlbumStore())
   const [record, setRecord] = useState<SavedRecord>(() => loadRecord())
   const windowDimsRef = useRef<WindowDims>(readWindowDims())
@@ -472,6 +487,8 @@ export default function Index() {
   const [hud, setHud] = useState<HudSnapshot>(() => snapshotFromState(DEFAULT_FALLBACK_SESSION))
   const prevNearCampIdRef = useRef<string | null>(hud.nearCampId)
   const voiceClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastFootstepMsRef = useRef(0)
+  const lastRadioAlertKeyRef = useRef('')
   const [summaryData, setSummaryData] = useState<{
     outcome: TrekOutcomeId
     badge: ExpeditionBadge
@@ -596,8 +613,29 @@ export default function Index() {
     if (s.isCamping && !showCamp) {
       setShowCamp(true)
     }
+    if (phase === 'trekking' && s.isMoving && !s.isCamping && !s.activeEvent && !s.paused) {
+      const cadenceMs = s.paceMode === 3 ? 310 : s.paceMode === 2 ? 420 : 600
+      const now = Date.now()
+      if (now - lastFootstepMsRef.current >= cadenceMs) {
+        lastFootstepMsRef.current = now
+        playTrekSfx(s.snowCover >= 0.35 ? 'stepSnow' : 'stepMud')
+      }
+    }
+    if (s.activeEvent?.id === 'radio_storm_warn') {
+      const key = `evt_${s.day}_${s.activeEvent.id}`
+      if (lastRadioAlertKeyRef.current !== key) {
+        lastRadioAlertKeyRef.current = key
+        playTrekSfx('foilRadio', { volumeScale: 0.7 })
+      }
+    } else if (s.upcomingWeather && (s.inventory.radio || 0) > 0) {
+      const key = `fc_${s.day}_${s.upcomingWeather.kind}`
+      if (lastRadioAlertKeyRef.current !== key) {
+        lastRadioAlertKeyRef.current = key
+        playTrekSfx('foilRadio', { volumeScale: 0.7 })
+      }
+    }
     setHud(snapshotFromState(s))
-  }, [showCamp])
+  }, [phase, showCamp])
 
   const handleTrekFinished = useCallback(() => {
     finishTrekIfNeeded()
@@ -639,6 +677,7 @@ export default function Index() {
       clearTimeout(voiceClearTimerRef.current)
       voiceClearTimerRef.current = null
     }
+    disposeSfx()
   }, [])
 
   useEffect(() => {
@@ -677,6 +716,7 @@ export default function Index() {
 
   useUnload(() => {
     clearInputs()
+    disposeSfx()
   })
 
   const metrics = useMemo(() => calcLoadoutMetrics(loadout), [loadout])
@@ -772,6 +812,7 @@ export default function Index() {
         return
       }
       if ((action === 'pitch_tent' || action === 'boil_snow') && res.ok) {
+        playTrekSfx(action === 'pitch_tent' ? 'tent' : 'stove')
         // Clear camping modal lock so 3D tent pop-up / stove flame + steam play unobstructed.
         s.isCamping = false
         clearInputs()
@@ -810,10 +851,21 @@ export default function Index() {
 
   const handleToggleDown = useCallback(() => {
     const s = simRef.current
+    const prevStarted = s.activeEquipAnim?.startedAtMs
     toggleDownJacket(s)
+    if (s.activeEquipAnim && s.activeEquipAnim.startedAtMs !== prevStarted) {
+      playTrekSfx('zipper')
+    }
     handleHaptic('light')
     setHud(snapshotFromState(s))
   }, [handleHaptic])
+
+  const handleToggleSfx = useCallback(() => {
+    const next = !sfxMuted
+    setSfxMuted(next)
+    setSfxMutedState(next)
+    handleHaptic('light')
+  }, [handleHaptic, sfxMuted])
 
   const handleInspectInteractable = useCallback(() => {
     const s = simRef.current
@@ -828,6 +880,7 @@ export default function Index() {
   const handleQuickUseItem = useCallback((id: GearId) => {
     const s = simRef.current
     const ok = applyConsumableItem(s, id)
+    if (ok && s.activeEquipAnim) playEquipAnimSfx(s.activeEquipAnim.kind)
     handleHaptic(ok ? 'medium' : 'light')
     if (!ok) {
       Taro.showToast({ title: s.log, icon: 'none', duration: 1500 })
@@ -878,6 +931,7 @@ export default function Index() {
     (id: GearId) => {
       const s = simRef.current
       const ok = applyConsumableItem(s, id)
+      if (ok && s.activeEquipAnim) playEquipAnimSfx(s.activeEquipAnim.kind)
       handleHaptic(ok ? 'medium' : 'light')
       if (ok) {
         setShowBag(false)
@@ -901,7 +955,11 @@ export default function Index() {
         return
       }
       clearInputs()
+      const prevAnimStart = s.activeEquipAnim?.startedAtMs
       applyEventChoice(s, choice)
+      if (s.activeEquipAnim && s.activeEquipAnim.startedAtMs !== prevAnimStart) {
+        playEquipAnimSfx(s.activeEquipAnim.kind)
+      }
       handleHaptic('medium')
       if (s.phase === 'summary') {
         finishTrekIfNeeded()
@@ -1582,6 +1640,24 @@ export default function Index() {
                   <Text className="aotai-tabular block text-xs font-bold text-[#f5b942]">
                     {`${hud.elevationM}m`}
                   </Text>
+                  <View
+                    className={
+                      sfxMuted
+                        ? 'rounded border border-slate-200/25 bg-[#161e25]/92 px-1.5 py-0.5'
+                        : 'rounded border border-[#38bdf8]/45 bg-[#0c2332]/90 px-1.5 py-0.5'
+                    }
+                    onClick={handleToggleSfx}
+                  >
+                    <Text
+                      className={
+                        sfxMuted
+                          ? 'block whitespace-nowrap text-xs text-slate-300/75'
+                          : 'block whitespace-nowrap text-xs font-semibold text-[#bae6fd]'
+                      }
+                    >
+                      {sfxMuted ? '音效 关' : '音效 开'}
+                    </Text>
+                  </View>
                   <View
                     className="rounded border border-slate-200/30 bg-[#161e25]/92 px-2 py-0.5"
                     onClick={handleTogglePause}

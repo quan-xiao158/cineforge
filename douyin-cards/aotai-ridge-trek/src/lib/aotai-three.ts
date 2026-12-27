@@ -2604,9 +2604,9 @@ export function createAotaiThree(
       if (baxianPrims.length) {
         const g = cloneLandmarkGroup(THREE, baxianPrims)
         g.position.set(BAXIAN_TEMPLE_POS.x, sampleTerrainHeight(BAXIAN_TEMPLE_POS.x, BAXIAN_TEMPLE_POS.z) - 0.24, BAXIAN_TEMPLE_POS.z)
-        g.rotation.y = Math.PI - 0.28
+        g.rotation.y = -0.28 // Blender -Y front steps export to glTF +Z; face arriving hikers from south (-Z)
         scene.add(g)
-        addContactShadow(BAXIAN_TEMPLE_POS.x, BAXIAN_TEMPLE_POS.z, 8.6, 6.8, Math.PI - 0.28)
+        addContactShadow(BAXIAN_TEMPLE_POS.x, BAXIAN_TEMPLE_POS.z, 8.6, 6.8, -0.28)
       }
       if (tentPrims.length) {
         // Permanent basecamp expedition tent nestled at Shuowozi windbreak basin
