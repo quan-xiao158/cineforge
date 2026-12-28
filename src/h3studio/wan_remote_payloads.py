@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from h3studio.wan_animate import AUTO_POSITIVE_POINTS_TOKEN
+from h3studio.wan_animate import AUTO_POSITIVE_POINTS_TOKEN, WAN_FACE_DETECTOR_WEIGHT
 
 
 def generate_wan_bootstrap_script(
@@ -52,6 +52,7 @@ def generate_wan_bootstrap_script(
         "requested_quant": requested_quant,
         "weights_by_quant": weights_by_quant,
         "custom_nodes": custom_nodes,
+        "face_detector": None if mask_only else dict(WAN_FACE_DETECTOR_WEIGHT),
         "need_sam2": bool(need_sam2 or mask_only),
         "mask_only": bool(mask_only),
     }
@@ -295,12 +296,32 @@ def main():
                 local_dir=str(local_base),
             )
 
+    def _download_face_detector():
+        spec = CONFIG.get("face_detector")
+        if not spec:
+            return
+        cache_target = MODELS_CACHE_DIR / spec["repo_id"].replace("/", "__") / spec["filename"]
+        if cache_target.is_file() and cache_target.stat().st_size > 1024:
+            print(f"[wan-bootstrap] Cached face detector: {{spec['filename']}}")
+            return
+        print(f"[wan-bootstrap] Downloading {{spec['repo_id']}} :: {{spec['filename']}}...")
+        local_base = MODELS_CACHE_DIR / spec["repo_id"].replace("/", "__")
+        local_base.mkdir(parents=True, exist_ok=True)
+        hf_hub_download(
+            repo_id=spec["repo_id"],
+            filename=spec["filename"],
+            local_dir=str(local_base),
+        )
+
     def _download_all():
-        if not needed_weights:
+        tasks = list(needed_weights)
+        if not tasks and not CONFIG.get("face_detector"):
             print("[wan-bootstrap] No diffusion weights requested (mask-only mode).")
             return
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-            futs = [pool.submit(_download_one, s) for s in needed_weights]
+            futs = [pool.submit(_download_one, s) for s in tasks]
+            if CONFIG.get("face_detector"):
+                futs.append(pool.submit(_download_face_detector))
             for f in futs:
                 f.result()
 
@@ -417,14 +438,19 @@ def generate_wan_render_script(
     prompt_graph: dict[str, dict[str, Any]],
     *,
     remote_video_name: str,
+    remote_face_video_name: str | None = None,
     width: int,
     height: int,
+    fps: int = 16,
+    anchor_point_px: tuple[int, int] | None = None,
     auto_detect_target: bool = False,
     attempt_id: str = "default",
     poll_window_sec: int = 90,
 ) -> str:
-    """Generate an idempotent, reconnect-safe Colab script that resolves auto-target & runs Wan2.2-Animate."""
+    """Generate an idempotent, reconnect-safe Colab script that resolves auto-target, crops RGB face_video & runs Wan2.2-Animate."""
     prompt_json = json.dumps(prompt_graph)
+    face_detector_json = json.dumps(dict(WAN_FACE_DETECTOR_WEIGHT))
+    anchor_list = [int(anchor_point_px[0]), int(anchor_point_px[1])] if anchor_point_px is not None else None
     return f'''"""Remote Wan2.2-Animate render script for job '{job_id}' (idempotent & reconnect-safe)."""
 import json
 import shutil
@@ -438,12 +464,17 @@ JOB_ID = {job_id!r}
 ATTEMPT_ID = {attempt_id!r}
 POLL_WINDOW_SEC = {int(poll_window_sec)}
 REMOTE_VIDEO_NAME = {remote_video_name!r}
+REMOTE_FACE_VIDEO_NAME = {remote_face_video_name!r}
 TARGET_WIDTH = {int(width)}
 TARGET_HEIGHT = {int(height)}
+VIDEO_FPS = {int(fps)}
+ANCHOR_POINT_PX = {anchor_list!r}
 AUTO_DETECT_TARGET = {bool(auto_detect_target)!r}
 AUTO_TOKEN = {AUTO_POSITIVE_POINTS_TOKEN!r}
+FACE_DETECTOR_SPEC = json.loads({face_detector_json!r})
 PROMPT_GRAPH = json.loads({prompt_json!r})
 
+MODELS_CACHE_DIR = Path("/content/wan_models")
 STATE_DIR = Path("/content/wan_state")
 JOB_FILE = STATE_DIR / f"job_{{JOB_ID}}.json"
 COMFY_INPUT_ROOT = Path("/content/ComfyUI/input")
@@ -589,6 +620,256 @@ def _resolve_auto_points_in_graph(graph):
     return detected
 
 
+def _ensure_face_detector_model():
+    repo_id = FACE_DETECTOR_SPEC["repo_id"]
+    filename = FACE_DETECTOR_SPEC["filename"]
+    local_base = MODELS_CACHE_DIR / repo_id.replace("/", "__")
+    local_path = local_base / filename
+    if local_path.is_file() and local_path.stat().st_size > 1024:
+        return local_path
+    from huggingface_hub import hf_hub_download
+
+    local_base.mkdir(parents=True, exist_ok=True)
+    hf_hub_download(repo_id=repo_id, filename=filename, local_dir=str(local_base))
+    if not local_path.is_file():
+        raise RuntimeError(f"Face detector weight missing after download: {{local_path}}")
+    return local_path
+
+
+def _nms_boxes(boxes, scores, iou_thresh=0.45):
+    import numpy as np
+
+    if len(boxes) == 0:
+        return []
+    b = np.asarray(boxes, dtype=np.float32)
+    s = np.asarray(scores, dtype=np.float32)
+    x1, y1, x2, y2 = b[:, 0], b[:, 1], b[:, 2], b[:, 3]
+    areas = np.maximum(0.0, x2 - x1) * np.maximum(0.0, y2 - y1)
+    order = s.argsort()[::-1]
+    keep = []
+    while order.size > 0:
+        i = int(order[0])
+        keep.append(i)
+        if order.size == 1:
+            break
+        rest = order[1:]
+        xx1 = np.maximum(x1[i], x1[rest])
+        yy1 = np.maximum(y1[i], y1[rest])
+        xx2 = np.minimum(x2[i], x2[rest])
+        yy2 = np.minimum(y2[i], y2[rest])
+        inter = np.maximum(0.0, xx2 - xx1) * np.maximum(0.0, yy2 - yy1)
+        union = areas[i] + areas[rest] - inter + 1e-6
+        order = rest[inter / union <= iou_thresh]
+    return keep
+
+
+def _detect_faces_yolo(sess, input_name, frame_rgb, score_thresh=0.35, iou_thresh=0.45):
+    """Run yoloface_8n.onnx (input [1,3,640,640], output [1,20,8400]) on an RGB uint8 frame."""
+    import numpy as np
+    from PIL import Image
+
+    h, w = frame_rgb.shape[:2]
+    scale = min(640.0 / float(w), 640.0 / float(h))
+    nw = max(1, int(round(w * scale)))
+    nh = max(1, int(round(h * scale)))
+    pad_x = (640 - nw) // 2
+    pad_y = (640 - nh) // 2
+
+    canvas = np.zeros((640, 640, 3), dtype=np.uint8)
+    resized = np.asarray(Image.fromarray(frame_rgb).resize((nw, nh), Image.Resampling.BILINEAR))
+    canvas[pad_y:pad_y + nh, pad_x:pad_x + nw] = resized
+    tensor = canvas.astype(np.float32).transpose(2, 0, 1)[None, ...] / 255.0
+
+    pred = np.squeeze(sess.run(None, {{input_name: tensor}})[0], 0).T
+    scores = pred[:, 4]
+    mask = scores >= float(score_thresh)
+    if not np.any(mask):
+        return []
+    hits = pred[mask, :5]
+    cx, cy, bw, bh, sc = hits[:, 0], hits[:, 1], hits[:, 2], hits[:, 3], hits[:, 4]
+    x1 = np.clip((cx - bw * 0.5 - pad_x) / scale, 0.0, float(w))
+    y1 = np.clip((cy - bh * 0.5 - pad_y) / scale, 0.0, float(h))
+    x2 = np.clip((cx + bw * 0.5 - pad_x) / scale, 0.0, float(w))
+    y2 = np.clip((cy + bh * 0.5 - pad_y) / scale, 0.0, float(h))
+    boxes = np.stack([x1, y1, x2, y2], axis=1)
+    keep = _nms_boxes(boxes, sc, iou_thresh=iou_thresh)
+    return [(float(boxes[i, 0]), float(boxes[i, 1]), float(boxes[i, 2]), float(boxes[i, 3]), float(sc[i])) for i in keep]
+
+
+def _select_target_face(faces, width, height, prev_center=None, anchor_px=None):
+    """Select the tracked protagonist face using temporal continuity, anchor alignment, or centered size."""
+    if not faces:
+        return None
+    if prev_center is not None:
+        max_jump = 0.35 * float(max(width, height))
+        best = None
+        best_dist = max_jump
+        for f in faces:
+            fcx = 0.5 * (f[0] + f[2])
+            fcy = 0.5 * (f[1] + f[3])
+            dist = ((fcx - prev_center[0]) ** 2 + (fcy - prev_center[1]) ** 2) ** 0.5
+            if dist <= best_dist:
+                best_dist = dist
+                best = f
+        if best is not None:
+            return best
+
+    if anchor_px is not None:
+        ax, ay = float(anchor_px[0]), float(anchor_px[1])
+        def _anchor_cost(f):
+            fcx = 0.5 * (f[0] + f[2])
+            fcy = 0.5 * (f[1] + f[3])
+            dx = (fcx - ax) / max(1.0, float(width))
+            # Body anchors lie at/below the head, so penalize faces below anchor slightly more.
+            dy = (fcy - ay) / max(1.0, float(height))
+            v_pen = dy * 1.4 if dy > 0.0 else abs(dy) * 0.5
+            return (dx * 2.0) ** 2 + v_pen ** 2 - 0.05 * f[4]
+        return min(faces, key=_anchor_cost)
+
+    def _center_rank(f):
+        fcx = 0.5 * (f[0] + f[2])
+        fcy = 0.5 * (f[1] + f[3])
+        area = max(1.0, (f[2] - f[0]) * (f[3] - f[1]))
+        dist = (((fcx - width * 0.5) / max(1.0, float(width))) ** 2 + ((fcy - height * 0.5) / max(1.0, float(height))) ** 2) ** 0.5
+        return area * f[4] * max(0.25, 1.0 - 0.5 * dist)
+    return max(faces, key=_center_rank)
+
+
+def _crop_square_face_512(frame_rgb, cx, cy, side):
+    """Crop a square region centered at (cx, cy) with black border padding and resize to 512x512 RGB."""
+    import numpy as np
+    from PIL import Image
+
+    h, w = frame_rgb.shape[:2]
+    s = max(16, int(round(side)))
+    x1 = int(round(cx - s * 0.5))
+    y1 = int(round(cy - s * 0.5))
+    x2 = x1 + s
+    y2 = y1 + s
+
+    canvas = np.zeros((s, s, 3), dtype=np.uint8)
+    sx1, sy1 = max(0, x1), max(0, y1)
+    sx2, sy2 = min(w, x2), min(h, y2)
+    if sx2 > sx1 and sy2 > sy1:
+        canvas[sy1 - y1:sy2 - y1, sx1 - x1:sx2 - x1] = frame_rgb[sy1:sy2, sx1:sx2]
+    return np.asarray(Image.fromarray(canvas).resize((512, 512), Image.Resampling.LANCZOS), dtype=np.uint8)
+
+
+def _build_rgb_face_crop_video(src_video, out_video, width, height, fps, anchor_px=None, model_path=None):
+    """Extract a smoothed 512x512 RGB cropped face video matching Wan2.2-Animate face_video format."""
+    import numpy as np
+    import onnxruntime as ort
+
+    det_path = Path(model_path) if model_path is not None else _ensure_face_detector_model()
+    providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in ort.get_available_providers()]
+    if not providers:
+        providers = ["CPUExecutionProvider"]
+    sess = ort.InferenceSession(str(det_path), providers=providers)
+    input_name = sess.get_inputs()[0].name
+
+    dec_cmd = [
+        "ffmpeg", "-v", "error", "-i", str(src_video),
+        "-vf", f"scale={{width}}:{{height}}:force_original_aspect_ratio=increase,crop={{width}}:{{height}}",
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+    ]
+    enc_cmd = [
+        "ffmpeg", "-y", "-v", "error",
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "512x512", "-r", str(int(fps)),
+        "-i", "-",
+        "-c:v", "libx264", "-crf", "14", "-preset", "fast", "-pix_fmt", "yuv420p",
+        "-an", "-movflags", "+faststart", str(out_video),
+    ]
+    dec_proc = subprocess.Popen(dec_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    enc_proc = subprocess.Popen(enc_cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    frame_bytes = int(width) * int(height) * 3
+    blank_frame = np.zeros((512, 512, 3), dtype=np.uint8).tobytes()
+    ema_alpha = 0.35
+    max_hold = 8
+
+    state_cx = None
+    state_cy = None
+    state_side = None
+    missed = 0
+    total = 0
+    detected_frames = 0
+    held_frames = 0
+    blank_frames = 0
+    side_sum = 0.0
+
+    def _read_exact(stream, nbytes):
+        chunks = []
+        rem = nbytes
+        while rem > 0:
+            part = stream.read(rem)
+            if not part:
+                break
+            chunks.append(part)
+            rem -= len(part)
+        return b"".join(chunks)
+
+    try:
+        assert dec_proc.stdout is not None and enc_proc.stdin is not None
+        while True:
+            raw = _read_exact(dec_proc.stdout, frame_bytes)
+            if len(raw) < frame_bytes:
+                break
+            frame = np.frombuffer(raw, dtype=np.uint8).reshape(height, width, 3)
+            total += 1
+            faces = _detect_faces_yolo(sess, input_name, frame)
+            prev_center = (state_cx, state_cy) if (state_cx is not None and missed <= max_hold) else None
+            chosen = _select_target_face(faces, width, height, prev_center=prev_center, anchor_px=anchor_px)
+            if chosen is not None:
+                cx = 0.5 * (chosen[0] + chosen[2])
+                cy = 0.5 * (chosen[1] + chosen[3])
+                side = max(32.0, max(chosen[2] - chosen[0], chosen[3] - chosen[1]) * 1.4)
+                if state_cx is None or missed > max_hold:
+                    state_cx, state_cy, state_side = cx, cy, side
+                else:
+                    state_cx = ema_alpha * cx + (1.0 - ema_alpha) * state_cx
+                    state_cy = ema_alpha * cy + (1.0 - ema_alpha) * state_cy
+                    state_side = ema_alpha * side + (1.0 - ema_alpha) * state_side
+                missed = 0
+                detected_frames += 1
+                side_sum += state_side
+                crop_bytes = _crop_square_face_512(frame, state_cx, state_cy, state_side).tobytes()
+            elif state_cx is not None and missed < max_hold:
+                missed += 1
+                held_frames += 1
+                side_sum += state_side
+                crop_bytes = _crop_square_face_512(frame, state_cx, state_cy, state_side).tobytes()
+            else:
+                missed += 1
+                blank_frames += 1
+                crop_bytes = blank_frame
+            enc_proc.stdin.write(crop_bytes)
+    finally:
+        if dec_proc.stdout is not None:
+            dec_proc.stdout.close()
+        if enc_proc.stdin is not None:
+            enc_proc.stdin.close()
+        dec_err = dec_proc.stderr.read().decode("utf-8", errors="replace") if dec_proc.stderr is not None else ""
+        enc_err = enc_proc.stderr.read().decode("utf-8", errors="replace") if enc_proc.stderr is not None else ""
+        dec_rc = dec_proc.wait()
+        enc_rc = enc_proc.wait()
+        if dec_rc != 0:
+            raise RuntimeError(f"Face crop ffmpeg decode failed (rc={{dec_rc}}): {{dec_err[-1500:]}}")
+        if enc_rc != 0:
+            raise RuntimeError(f"Face crop ffmpeg encode failed (rc={{enc_rc}}): {{enc_err[-1500:]}}")
+
+    del sess
+    stats = {{
+        "total_frames": total,
+        "detected_frames": detected_frames,
+        "held_frames": held_frames,
+        "blank_frames": blank_frames,
+        "avg_crop_side": round(side_sum / max(1, detected_frames + held_frames), 1),
+        "detector": FACE_DETECTOR_SPEC["filename"],
+    }}
+    print("WAN_FACE_CROP_STATS=" + json.dumps(stats))
+    return stats
+
+
 def _is_in_queue(prompt_id):
     with urllib.request.urlopen("http://127.0.0.1:8188/queue", timeout=30) as resp:
         qdata = json.loads(resp.read().decode("utf-8"))
@@ -693,7 +974,19 @@ def main():
                 sys.exit(3)
 
     if prompt_id is None:
-        _resolve_auto_points_in_graph(PROMPT_GRAPH)
+        detected = _resolve_auto_points_in_graph(PROMPT_GRAPH)
+        if REMOTE_FACE_VIDEO_NAME:
+            eff_anchor = tuple(ANCHOR_POINT_PX) if ANCHOR_POINT_PX is not None else (
+                (int(detected["x"]), int(detected["y"])) if detected is not None else None
+            )
+            _build_rgb_face_crop_video(
+                COMFY_INPUT_ROOT / REMOTE_VIDEO_NAME,
+                COMFY_INPUT_ROOT / REMOTE_FACE_VIDEO_NAME,
+                TARGET_WIDTH,
+                TARGET_HEIGHT,
+                VIDEO_FPS,
+                anchor_px=eff_anchor,
+            )
         started_at = time.time()
         log_offset = LOG_FILE.stat().st_size if LOG_FILE.is_file() else 0
         req_body = json.dumps(

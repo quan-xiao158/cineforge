@@ -34,6 +34,7 @@ from h3studio.wan_animate import (
     align_wan_length,
     build_wan_animate_comfy_prompt,
     build_wan_mask_preview_comfy_prompt,
+    face_video_name_for,
     plan_wan_chunks,
     required_wan_weights,
     resolve_wan_dimensions,
@@ -165,7 +166,10 @@ def test_comfy_graph_replace_move_and_multichunk() -> None:
     assert "GrowMask" in classes
     assert "BlockifyMask" in classes
     assert "DrawMaskOnImage" in classes
-    assert classes.count("DWPreprocessor") == 2
+    assert classes.count("DWPreprocessor") == 1
+    assert classes.count("LoadVideo") == 2
+    loaded_files = {n["inputs"]["file"] for n in g_rep.values() if n["class_type"] == "LoadVideo"}
+    assert loaded_files == {"src.mp4", "src_face512.mp4"}
     assert classes.count("WanAnimateToVideo") == 2
     assert classes.count("ImageBatch") == 1
     assert classes.count("LoraLoaderModelOnly") == 2  # LightX2V + Relight
@@ -177,6 +181,15 @@ def test_comfy_graph_replace_move_and_multichunk() -> None:
 
     # Second WanAnimateToVideo links video_frame_offset=[wan0, 5] & continue_motion
     wan_nodes = [(nid, n["inputs"]) for nid, n in g_rep.items() if n["class_type"] == "WanAnimateToVideo"]
+    face_comp = g_rep[wan_nodes[0][1]["face_video"][0]]
+    assert face_comp["class_type"] == "GetVideoComponents"
+    face_loader = g_rep[face_comp["inputs"]["video"][0]]
+    assert face_loader["class_type"] == "LoadVideo" and face_loader["inputs"]["file"] == "src_face512.mp4"
+    pose_node = g_rep[wan_nodes[0][1]["pose_video"][0]]
+    assert pose_node["class_type"] == "DWPreprocessor"
+    assert pose_node["inputs"]["detect_body"] == "enable"
+    assert pose_node["inputs"]["detect_hand"] == "enable"
+    assert pose_node["inputs"]["detect_face"] == "disable"
     assert "background_video" in wan_nodes[0][1]
     assert "character_mask" in wan_nodes[0][1]
     assert wan_nodes[0][1]["video_frame_offset"] == 0
@@ -230,6 +243,7 @@ def test_generated_remote_scripts_are_valid_python() -> None:
     )
     compile(boot_src, "wan_bootstrap.py", "exec")
     assert "ComfyUI-segment-anything-2" in boot_src
+    assert "yoloface_8n.onnx" in boot_src
     assert "WAN_BOOTSTRAP_STATE=" in boot_src
 
     graph = build_wan_animate_comfy_prompt(
@@ -245,14 +259,18 @@ def test_generated_remote_scripts_are_valid_python() -> None:
         job.job_id,
         graph,
         remote_video_name="v.mp4",
+        remote_face_video_name="v_face512.mp4",
         width=640,
         height=480,
+        fps=16,
+        anchor_point_px=(320, 200),
         auto_detect_target=True,
         attempt_id="abc123",
     )
     compile(render_src, "wan_render.py", "exec")
     assert "WAN_RENDER_DONE=" in render_src
     assert "WAN_TARGET_POINT=" in render_src
+    assert "WAN_FACE_CROP_STATS=" in render_src
 
 
 def test_local_prep_mux_review_and_cli_dry_run(tmp_path: Path) -> None:
@@ -361,6 +379,7 @@ def test_run_character_swap_mocked_colab_e2e(tmp_path: Path) -> None:
             return _FakeCompleted("WAN_BOOTSTRAP_STATE=" + json.dumps(state) + "\n")
         return _FakeCompleted(
             'WAN_TARGET_POINT={"x": 88, "y": 140, "source": "fasterrcnn_person"}\n'
+            'WAN_FACE_CROP_STATS={"total_frames": 24, "detected_frames": 24, "held_frames": 0, "blank_frames": 0}\n'
             "WAN_RENDER_DONE=/content/wan_outputs/e2e_mock.mp4\n"
         )
 
@@ -397,6 +416,7 @@ def test_run_character_swap_mocked_colab_e2e(tmp_path: Path) -> None:
     assert manifest["gpu_allocated"] == "A100"
     assert manifest["effective_quant"] == "bf16"
     assert manifest["detected_target_point"]["source"] == "fasterrcnn_person"
+    assert manifest["face_crop_stats"]["detected_frames"] == 24
     assert Path(manifest["final_mp4"]).is_file()
     assert Path(manifest["compare_mp4"]).is_file()
     assert Path(manifest["contact_png"]).is_file()
@@ -690,6 +710,7 @@ def test_mask_preview_graph_and_bootstrap_mask_only() -> None:
     )
     compile(boot_mask, "wan_mask_bootstrap.py", "exec")
     assert "comfyui_controlnet_aux" not in boot_mask
+    assert "yoloface_8n.onnx" not in boot_mask
     assert "ComfyUI-segment-anything-2" in boot_mask
     assert "MaskToImage" in boot_mask
     assert "No diffusion weights requested" in boot_mask
@@ -1090,3 +1111,46 @@ def test_face_refine_script_dry_run_and_mocked_e2e(tmp_path: Path) -> None:
     assert (job_dir / "renders" / "fr_job_pre_face_refine.mp4").is_file()
     assert probe_media(job_dir / "final" / "fr_job.mp4")["has_audio"] is True
     assert (job_dir / "review" / "fr_job_contact.png").is_file()
+
+
+def test_rgb_face_crop_helpers_and_filename() -> None:
+    import numpy as np
+
+    assert face_video_name_for("wan_girl_dance_source.mp4") == "wan_girl_dance_source_face512.mp4"
+
+    job = CharacterSwapJob(job_id="fc_helper", video="v.mp4", character="c.png", mode="move")
+    graph = build_wan_animate_comfy_prompt(
+        job,
+        quant="fp8",
+        remote_video="v.mp4",
+        remote_character="c.png",
+        width=720,
+        height=1280,
+        total_frames=32,
+    )
+    render_src = generate_wan_render_script(
+        job.job_id,
+        graph,
+        remote_video_name="v.mp4",
+        remote_face_video_name="v_face512.mp4",
+        width=720,
+        height=1280,
+    )
+    ns: dict[str, object] = {}
+    exec(compile(render_src, "wan_render.py", "exec"), ns)
+
+    # Edge crop pads outside frame bounds with black and resizes cleanly to 512x512 RGB.
+    frame = np.full((200, 200, 3), (180, 120, 60), dtype=np.uint8)
+    cropped = ns["_crop_square_face_512"](frame, 10.0, 10.0, 100.0)
+    assert cropped.shape == (512, 512, 3)
+    assert cropped.dtype == np.uint8
+    assert tuple(cropped[0, 0]) == (0, 0, 0)
+    assert tuple(cropped[400, 400]) == (180, 120, 60)
+
+    # Anchor locks onto the aligned person at t=0, and prev_center tracks continuously at t>0.
+    left_face = (80.0, 100.0, 180.0, 220.0, 0.90)
+    right_face = (500.0, 110.0, 600.0, 230.0, 0.92)
+    picked_t0 = ns["_select_target_face"]([left_face, right_face], 720, 1280, prev_center=None, anchor_px=(130, 350))
+    assert picked_t0 == left_face
+    picked_t1 = ns["_select_target_face"]([left_face, right_face], 720, 1280, prev_center=(545.0, 165.0), anchor_px=(130, 350))
+    assert picked_t1 == right_face

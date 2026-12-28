@@ -36,6 +36,7 @@ from h3studio.wan_animate import (
     CharacterSwapJob,
     build_wan_animate_comfy_prompt,
     build_wan_mask_preview_comfy_prompt,
+    face_video_name_for,
     normalized_point_to_pixel,
     plan_wan_chunks,
     required_wan_weights,
@@ -948,7 +949,14 @@ def dry_run_character_swap(
     )
 
     remote_vid = f"{job.job_id}_source.mp4"
+    remote_face = face_video_name_for(remote_vid)
     remote_char = f"{job.job_id}_character.png"
+    pos_pts = job.effective_positive_points()
+    anchor_px = (
+        normalized_point_to_pixel(pos_pts[0][0], pos_pts[0][1], meta["width"], meta["height"])
+        if pos_pts
+        else None
+    )
     will_swap_voice = bool(job.voice_ref is not None and meta["has_audio"])
     graph = build_wan_animate_comfy_prompt(
         job,
@@ -960,6 +968,7 @@ def dry_run_character_swap(
         total_frames=meta["total_frames"],
         has_audio=bool(meta["has_audio"] and job.keep_audio and not will_swap_voice),
         clip_vision_crop=_resolve_clip_vision_crop(meta["src_char"], meta["width"], meta["height"]),
+        remote_face_video=remote_face,
     )
     graph_json = build_dir / "wan_graph.json"
     graph_json.write_text(json.dumps(graph, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -970,9 +979,12 @@ def dry_run_character_swap(
             job.job_id,
             graph,
             remote_video_name=remote_vid,
+            remote_face_video_name=remote_face,
             width=meta["width"],
             height=meta["height"],
-            auto_detect_target=(job.mode == "replace" and not job.effective_positive_points()),
+            fps=job.fps,
+            anchor_point_px=anchor_px,
+            auto_detect_target=(job.mode == "replace" and not pos_pts),
             attempt_id="dryrun",
         ),
         encoding="utf-8",
@@ -1411,6 +1423,7 @@ def run_character_swap(
 
     t0 = time.time()
     detected_target: Optional[dict[str, Any]] = None
+    face_crop_stats: Optional[dict[str, Any]] = None
     raw_render_mp4 = renders_dir / f"{effective_job.job_id}_raw.mp4"
     swapped_audio_wav: Optional[Path] = None
 
@@ -1439,7 +1452,14 @@ def run_character_swap(
         )
 
         remote_vid_name = f"wan_{effective_job.job_id}_source.mp4"
+        remote_face_name = face_video_name_for(remote_vid_name)
         remote_char_name = f"wan_{effective_job.job_id}_char.png"
+        pos_pts = effective_job.effective_positive_points()
+        anchor_px = (
+            normalized_point_to_pixel(pos_pts[0][0], pos_pts[0][1], prep["width"], prep["height"])
+            if pos_pts
+            else None
+        )
         upload_file(session_name, prepared_video_path, f"/content/ComfyUI/input/{remote_vid_name}")
         upload_file(session_name, prepared_char_path, f"/content/ComfyUI/input/{remote_char_name}")
 
@@ -1453,6 +1473,7 @@ def run_character_swap(
             total_frames=prep["total_frames"],
             has_audio=bool(prep["has_audio"] and effective_job.keep_audio and not will_swap_voice),
             clip_vision_crop=_resolve_clip_vision_crop(meta["src_char"], prep["width"], prep["height"]),
+            remote_face_video=remote_face_name,
             object_info=save_video_info,
         )
         (build_dir / "wan_graph.json").write_text(
@@ -1467,9 +1488,12 @@ def run_character_swap(
                 effective_job.job_id,
                 graph,
                 remote_video_name=remote_vid_name,
+                remote_face_video_name=remote_face_name,
                 width=prep["width"],
                 height=prep["height"],
-                auto_detect_target=(effective_job.mode == "replace" and not effective_job.effective_positive_points()),
+                fps=effective_job.fps,
+                anchor_point_px=anchor_px,
+                auto_detect_target=(effective_job.mode == "replace" and not pos_pts),
                 attempt_id=attempt_id,
                 poll_window_sec=90,
             ),
@@ -1485,6 +1509,10 @@ def run_character_swap(
             if pt_info:
                 detected_target = pt_info
                 console.print(f"[dim]Auto-detected protagonist point: {pt_info}[/dim]")
+            fc_info = _parse_marker_json(r_res.stdout, "WAN_FACE_CROP_STATS=")
+            if fc_info:
+                face_crop_stats = fc_info
+                console.print(f"[dim]RGB 512x512 face crop: {fc_info}[/dim]")
             done_val = _parse_marker_value(r_res.stdout, "WAN_RENDER_DONE=")
             if done_val:
                 remote_out_path = done_val
@@ -1573,6 +1601,7 @@ def run_character_swap(
         "voice_keep_bg": effective_job.voice_keep_bg if swapped_audio_wav is not None else None,
         "swapped_audio_wav": str(swapped_audio_wav) if swapped_audio_wav else None,
         "detected_target_point": detected_target,
+        "face_crop_stats": face_crop_stats,
         "elapsed_sec": elapsed_sec,
         "final_mp4": str(final_mp4),
         "final_sha256": file_sha256(final_mp4),

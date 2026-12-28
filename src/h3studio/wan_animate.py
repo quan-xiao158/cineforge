@@ -52,6 +52,16 @@ WAN_COMMON_WEIGHTS: dict[str, dict[str, str]] = {
     },
 }
 
+WAN_FACE_DETECTOR_WEIGHT: dict[str, str] = {
+    "repo_id": "facefusion/models-3.0.0",
+    "filename": "yoloface_8n.onnx",
+}
+
+
+def face_video_name_for(remote_video: str) -> str:
+    """Derive the pre-cropped 512x512 RGB face video filename for a remote source video."""
+    return f"{Path(remote_video).stem}_face512.mp4"
+
 WAN_UNET_WEIGHTS: dict[str, dict[str, str]] = {
     "fp8": {
         "repo_id": "Kijai/WanVideo_comfy_fp8_scaled",
@@ -398,6 +408,7 @@ def build_wan_animate_comfy_prompt(
     total_frames: int,
     has_audio: bool = True,
     clip_vision_crop: Literal["none", "center"] = "none",
+    remote_face_video: Optional[str] = None,
     object_info: Optional[dict[str, Any]] = None,
 ) -> dict[str, dict[str, Any]]:
     """Compile a CharacterSwapJob into a ComfyUI /prompt API graph using native WanAnimateToVideo."""
@@ -513,19 +524,10 @@ def build_wan_animate_comfy_prompt(
         },
     )
 
-    face_pre_id = alloc(
-        "DWPreprocessor",
-        {
-            "image": [scaled_vid_id, 0],
-            "detect_hand": "disable",
-            "detect_body": "disable",
-            "detect_face": "enable",
-            "resolution": int(detect_resolution),
-            "bbox_detector": "yolox_l.onnx",
-            "pose_estimator": "dw-ll_ucoco_384_bs5.torchscript.pt",
-            "scale_stick_for_xinsr_cn": "disable",
-        },
-    )
+    face_vid_name = remote_face_video or face_video_name_for(remote_video)
+    face_vid_loader_id = alloc("LoadVideo", {"file": face_vid_name})
+    face_vid_comp_id = alloc("GetVideoComponents", {"video": [face_vid_loader_id, 0]})
+
     pose_pre_id = alloc(
         "DWPreprocessor",
         {
@@ -572,7 +574,7 @@ def build_wan_animate_comfy_prompt(
             "batch_size": 1,
             "clip_vision_output": [clip_vis_enc_id, 0],
             "reference_image": [char_loader_id, 0],
-            "face_video": [face_pre_id, 0],
+            "face_video": [face_vid_comp_id, 0],
             "pose_video": [pose_pre_id, 0],
             "continue_motion_max_frames": int(job.overlap_frames),
             "video_frame_offset": 0 if prev_wan_id is None else [prev_wan_id, 5],
