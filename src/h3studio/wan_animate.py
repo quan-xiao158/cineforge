@@ -281,7 +281,9 @@ class CharacterSwapJob(BaseModel):
     def effective_cfg(self) -> float:
         if self.cfg is not None:
             return float(self.cfg)
-        return 1.0 if self.turbo else 4.0
+        # Official Wan2.2-Animate uses guide_scale=1.0 even without turbo; higher CFG amplifies
+        # ComfyUI's negative black face_video (-1.0) against bright RGB crops and warps faces.
+        return 1.0
 
     def resolve_path(self, base_dir: Path, path_str: str) -> Path:
         p = Path(path_str)

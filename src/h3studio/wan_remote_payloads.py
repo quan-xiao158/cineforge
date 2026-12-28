@@ -822,7 +822,7 @@ def _build_rgb_face_crop_video(src_video, out_video, width, height, fps, anchor_
             if chosen is not None:
                 cx = 0.5 * (chosen[0] + chosen[2])
                 cy = 0.5 * (chosen[1] + chosen[3])
-                side = max(32.0, max(chosen[2] - chosen[0], chosen[3] - chosen[1]) * 1.4)
+                side = max(32.0, max(chosen[2] - chosen[0], chosen[3] - chosen[1]) * 1.15)
                 if state_cx is None or missed > max_hold:
                     state_cx, state_cy, state_side = cx, cy, side
                 else:

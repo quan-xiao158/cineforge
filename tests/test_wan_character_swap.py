@@ -121,7 +121,8 @@ def test_job_schema_defaults_and_weights() -> None:
     mov = CharacterSwapJob(job_id="move_01", video="in.mp4", character="char.png", mode="move", turbo=False)
     assert mov.effective_relight() is False
     assert mov.effective_steps() == 20
-    assert mov.effective_cfg() == 4.0
+    assert mov.effective_cfg() == 1.0
+    assert mov.model_copy(update={"cfg": 2.0}).effective_cfg() == 2.0
 
     w_rep_bf16 = required_wan_weights(rep, "bf16")
     paths_rep = [w["comfy_path"] for w in w_rep_bf16]
