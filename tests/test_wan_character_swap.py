@@ -1155,3 +1155,93 @@ def test_rgb_face_crop_helpers_and_filename() -> None:
     assert picked_t0 == left_face
     picked_t1 = ns["_select_target_face"]([left_face, right_face], 720, 1280, prev_center=(545.0, 165.0), anchor_px=(130, 350))
     assert picked_t1 == right_face
+
+
+def test_character_lora_slot_graph_dryrun_and_cli(tmp_path: Path) -> None:
+    lora_file = tmp_path / "qinghe_wan21_animate.safetensors"
+    lora_file.write_bytes(b"FAKE_LORA")
+    src_video = _make_sample_video(tmp_path / "dance.mp4", width=320, height=560, duration=1.0, with_audio=False)
+    src_char = _make_sample_image(tmp_path / "char.png", size=(320, 560))
+    swaps_root = tmp_path / "swaps"
+
+    # 1. ComfyUI graph places custom LoraLoaderModelOnly before ModelSamplingSD3
+    job = CharacterSwapJob(
+        job_id="lora_slot",
+        video=str(src_video),
+        character=str(src_char),
+        mode="move",
+        relight=True,
+        character_lora=str(lora_file),
+        character_lora_strength=0.65,
+    )
+    g = build_wan_animate_comfy_prompt(
+        job,
+        quant="bf16",
+        remote_video="v.mp4",
+        remote_character="c.png",
+        width=320,
+        height=560,
+        total_frames=16,
+        remote_character_lora="char_lora_slot_qinghe_wan21_animate.safetensors",
+    )
+    sd3_nodes = [n for n in g.values() if n["class_type"] == "ModelSamplingSD3"]
+    assert len(sd3_nodes) == 1
+    upstream_id = sd3_nodes[0]["inputs"]["model"][0]
+    assert g[upstream_id]["class_type"] == "LoraLoaderModelOnly"
+    assert g[upstream_id]["inputs"]["lora_name"] == "char_lora_slot_qinghe_wan21_animate.safetensors"
+    assert g[upstream_id]["inputs"]["strength_model"] == pytest.approx(0.65)
+
+    # Skipped when strength == 0 or remote_character_lora is None
+    g_zero = build_wan_animate_comfy_prompt(
+        job.model_copy(update={"character_lora_strength": 0.0}),
+        quant="bf16",
+        remote_video="v.mp4",
+        remote_character="c.png",
+        width=320,
+        height=560,
+        total_frames=16,
+        remote_character_lora="char_lora_slot_qinghe_wan21_animate.safetensors",
+    )
+    lora_names_zero = [n["inputs"]["lora_name"] for n in g_zero.values() if n["class_type"] == "LoraLoaderModelOnly"]
+    assert "char_lora_slot_qinghe_wan21_animate.safetensors" not in lora_names_zero
+
+    # 2. Missing LoRA raises FileNotFoundError before Colab
+    with pytest.raises(FileNotFoundError, match="Character LoRA file not found"):
+        init_character_swap_job(
+            swaps_root,
+            video_path=src_video,
+            character_path=src_char,
+            job_id="missing_lora",
+            character_lora=tmp_path / "nope.safetensors",
+        )
+
+    # 3. CLI char-swap-init + char-swap --dry-run wiring
+    runner = CliRunner()
+    r_init = runner.invoke(
+        app,
+        [
+            "char-swap-init",
+            "--video", str(src_video),
+            "--character", str(src_char),
+            "--job-id", "cli_lora",
+            "--mode", "move",
+            "--character-lora", str(lora_file),
+            "--character-lora-strength", "0.7",
+            "--swaps-dir", str(swaps_root),
+        ],
+    )
+    assert r_init.exit_code == 0, r_init.output
+    job_json = swaps_root / "cli_lora" / "swap_job.json"
+    r_dry = runner.invoke(
+        app,
+        ["char-swap", "--job", str(job_json), "--character-lora-strength", "0.6", "--dry-run"],
+    )
+    assert r_dry.exit_code == 0, r_dry.output
+    saved_graph = json.loads((swaps_root / "cli_lora" / ".build" / "wan_graph.json").read_text(encoding="utf-8"))
+    char_loras = [
+        n["inputs"]
+        for n in saved_graph.values()
+        if n["class_type"] == "LoraLoaderModelOnly" and n["inputs"]["lora_name"].startswith("char_cli_lora_")
+    ]
+    assert len(char_loras) == 1
+    assert char_loras[0]["strength_model"] == pytest.approx(0.6)

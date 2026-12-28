@@ -427,3 +427,186 @@ def test_wan22_dry_run_and_mocked_e2e(tmp_path: Path, monkeypatch: pytest.Monkey
     manifest = json.loads(Path(res["manifest_json"]).read_text(encoding="utf-8"))
     assert manifest["model_version"] == "wan2.2"
     assert manifest["final_loras"] == res["final_loras"]
+
+
+def test_bucket_toml_and_both_generated_scripts(tmp_path: Path) -> None:
+    toml_on = build_musubi_dataset_toml("/content/d", "/content/c", resolution=768, enable_bucket=True)
+    assert "enable_bucket = true" in toml_on
+    assert "bucket_no_upscale = false" in toml_on
+
+    toml_off = build_musubi_dataset_toml("/content/d", "/content/c", resolution=768, enable_bucket=False)
+    assert "enable_bucket = false" in toml_off
+    assert "bucket_no_upscale" not in toml_off
+
+    ds = _make_dataset(tmp_path, count=4)
+    pairs = validate_lora_dataset(ds)
+    info = package_lora_dataset_tarball(pairs, tmp_path / "pack_both.tar.gz")
+
+    cfg = WanLoraTrainConfig(
+        name="qinghe_both",
+        dataset_dir=str(ds),
+        model_version="both",
+        enable_bucket=True,
+        max_train_steps=1000,
+        save_every_n_steps=500,
+    )
+    boot = generate_lora_bootstrap_script(
+        cfg,
+        dataset_sha256=info["sha256"],
+        remote_tar_path="/content/lora_ds_qinghe_both.tar.gz",
+    )
+    assert "wan2.2_t2v_low_noise_14B_fp16.safetensors" in boot
+    assert "wan2.2_t2v_high_noise_14B_fp16.safetensors" in boot
+    assert "wan2.1_t2v_14B_bf16.safetensors" in boot
+    assert "wan_2.1_vae.safetensors" in boot
+    assert "models_t5_umt5-xxl-enc-bf16.pth" in boot
+    assert "enable_bucket = true" in boot
+
+    for expert, exp_task, exp_prec, exp_dit in (
+        ("low_noise", "t2v-A14B", "fp16", "wan2.2_t2v_low_noise_14B_fp16.safetensors"),
+        ("high_noise", "t2v-A14B", "fp16", "wan2.2_t2v_high_noise_14B_fp16.safetensors"),
+        ("wan21_animate", "t2v-14B", "bf16", "wan2.1_t2v_14B_bf16.safetensors"),
+    ):
+        script = generate_lora_train_runner_script(
+            cfg,
+            attempt_id=f"att_{expert}",
+            use_fp8_base=False,
+            expert=expert,
+        )
+        compile(script, f"<{expert}>", "exec")
+        assert f'"--task",\\n    "{exp_task}"' in script
+        assert f'"--mixed_precision",\\n    "{exp_prec}"' in script
+        assert exp_dit in script
+        if expert == "wan21_animate":
+            assert "--min_timestep" not in script
+            assert "--max_timestep" not in script
+        else:
+            assert "--min_timestep" in script
+            assert "--max_timestep" in script
+
+
+def test_both_dry_run_and_mocked_e2e(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ds = _make_dataset(tmp_path, count=4)
+    out_root = tmp_path / "loras"
+
+    runner = CliRunner()
+    cli_res = runner.invoke(
+        app,
+        [
+            "lora-train",
+            "--model-version", "both",
+            "--dataset", str(ds),
+            "--name", "cli_both",
+            "--output-dir", str(out_root),
+            "--dry-run",
+        ],
+    )
+    assert cli_res.exit_code == 0, cli_res.output
+    assert "model=both" in cli_res.output
+    assert "bucket=True" in cli_res.output
+    assert "Train (low_noise):" in cli_res.output
+    assert "Train (high_noise):" in cli_res.output
+    assert "Train (wan21_animate):" in cli_res.output
+    assert "Sample (wan22):" in cli_res.output
+    assert "Sample (wan21):" in cli_res.output
+
+    toml_txt = (out_root / "cli_both" / ".build" / "dataset.toml").read_text(encoding="utf-8")
+    assert "enable_bucket = true" in toml_txt
+
+    exec_calls: list[str] = []
+
+    class DummyGuard:
+        def __init__(self, **kwargs):
+            self.allocated_gpu = kwargs.get("gpu", "G4")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return None
+
+    def fake_exec(session: str, script_path: Path, timeout: int = 3600):
+        exec_calls.append(script_path.name)
+        if script_path.name == "lora_bootstrap.py":
+            state = {
+                "gpu": "NVIDIA RTX PRO 6000",
+                "vram_gb": 96.0,
+                "mode": "bf16",
+                "use_fp8_base": False,
+                "blocks_to_swap": 0,
+                "cached_files": 8,
+                "dataset_count": 4,
+            }
+            return SimpleNamespace(returncode=0, stdout=f"LORA_BOOTSTRAP_STATE={json.dumps(state)}\n", stderr="")
+        for expert in ("low_noise", "high_noise", "wan21_animate"):
+            if script_path.name == f"lora_train_runner_{expert}.py":
+                info = {
+                    "final_lora": f"/content/lora_work/mock_both/out/{expert}/mock_both_{expert}.safetensors",
+                    "checkpoints": [
+                        f"/content/lora_work/mock_both/out/{expert}/mock_both_{expert}-000500.safetensors",
+                        f"/content/lora_work/mock_both/out/{expert}/mock_both_{expert}.safetensors",
+                    ],
+                    "elapsed_s": 400.0,
+                }
+                return SimpleNamespace(returncode=0, stdout=f"LORA_TRAIN_DONE={json.dumps(info)}\n", stderr="")
+        if script_path.name == "lora_sample_wan22.py":
+            info = {
+                "samples": [
+                    "/content/lora_work/mock_both/samples_wan22/sample_01_lobby.png",
+                    "/content/lora_work/mock_both/samples_wan22/sample_02_outdoor.png",
+                ]
+            }
+            return SimpleNamespace(returncode=0, stdout=f"LORA_SAMPLES_DONE={json.dumps(info)}\n", stderr="")
+        if script_path.name == "lora_sample_wan21.py":
+            info = {
+                "samples": [
+                    "/content/lora_work/mock_both/samples_wan21/sample_01_lobby.png",
+                    "/content/lora_work/mock_both/samples_wan21/sample_02_outdoor.png",
+                ]
+            }
+            return SimpleNamespace(returncode=0, stdout=f"LORA_SAMPLES_DONE={json.dumps(info)}\n", stderr="")
+        raise AssertionError(f"Unexpected script: {script_path.name}")
+
+    def fake_download(session: str, remote_path: str, local_path: Path):
+        local_path.parent.mkdir(parents=True, exist_ok=True)
+        if local_path.suffix == ".png":
+            Image.new("RGB", (64, 64), (100, 140, 180)).save(local_path, format="PNG")
+        else:
+            local_path.write_bytes(b"SAFETENSORS_STUB")
+        return local_path
+
+    import h3studio.wan_lora_train as mod
+
+    monkeypatch.setattr(mod, "check_auth_nonblocking", lambda: {"authenticated": True, "reason": "ok"})
+    monkeypatch.setattr(mod, "ColabSessionGuard", DummyGuard)
+    monkeypatch.setattr(mod, "upload_file", lambda session, lp, rp: None)
+    monkeypatch.setattr(mod, "exec_python_file", fake_exec)
+    monkeypatch.setattr(mod, "download_file", fake_download)
+
+    cfg = WanLoraTrainConfig(
+        name="mock_both",
+        dataset_dir=str(ds),
+        model_version="both",
+        max_train_steps=1000,
+        save_every_n_steps=500,
+    )
+    res = run_wan_lora_training(cfg, out_root, gpu="G4", dry_run=False)
+
+    assert exec_calls == [
+        "lora_bootstrap.py",
+        "lora_train_runner_low_noise.py",
+        "lora_train_runner_high_noise.py",
+        "lora_train_runner_wan21_animate.py",
+        "lora_sample_wan22.py",
+        "lora_sample_wan21.py",
+    ]
+    assert set(res["final_loras"].keys()) == {"low_noise", "high_noise", "wan21_animate"}
+    for path in res["final_loras"].values():
+        assert Path(path).is_file()
+    assert len(res["checkpoints"]) == 3
+    assert Path(res["samples_previews"]["wan22"]).is_file()
+    assert Path(res["samples_previews"]["wan21"]).is_file()
+    manifest = json.loads(Path(res["manifest_json"]).read_text(encoding="utf-8"))
+    assert manifest["model_version"] == "both"
+    assert manifest["final_loras"] == res["final_loras"]
+    assert manifest["samples_previews"] == res["samples_previews"]

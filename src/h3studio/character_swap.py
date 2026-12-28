@@ -100,6 +100,8 @@ def init_character_swap_job(
     turbo: bool = True,
     relight: Optional[bool] = None,
     relight_strength: float = 0.8,
+    character_lora: Optional[Path] = None,
+    character_lora_strength: float = 0.65,
     seed: int = 42,
     target_point: Optional[tuple[float, float]] = None,
     positive_points: Optional[list[tuple[float, float]]] = None,
@@ -125,6 +127,11 @@ def init_character_swap_job(
         resolved_voice = voice_ref.resolve()
         if not resolved_voice.is_file():
             raise FileNotFoundError(f"Voice reference file not found: {resolved_voice}")
+    resolved_char_lora: Optional[Path] = None
+    if character_lora is not None:
+        resolved_char_lora = character_lora.resolve()
+        if not resolved_char_lora.is_file():
+            raise FileNotFoundError(f"Character LoRA file not found: {resolved_char_lora}")
 
     jid = job_id or slugify_job_id(resolved_video, resolved_char)
     kwargs: dict[str, Any] = {
@@ -140,6 +147,8 @@ def init_character_swap_job(
         "turbo": turbo,
         "relight": relight,
         "relight_strength": relight_strength,
+        "character_lora": str(resolved_char_lora) if resolved_char_lora is not None else None,
+        "character_lora_strength": character_lora_strength,
         "seed": seed,
         "target_point": target_point,
         "positive_points": positive_points or [],
@@ -900,6 +909,11 @@ def print_character_swap_summary(
         "Relighting LoRA",
         f"{'enabled' if job.effective_relight() else 'disabled'} (strength={job.relight_strength:.2f})",
     )
+    if job.character_lora is not None:
+        table.add_row(
+            "Character LoRA",
+            f"{Path(job.character_lora).name} (strength={job.character_lora_strength:.2f})",
+        )
     if job.mode == "replace":
         pos_pts = job.effective_positive_points()
         pt_desc = (
@@ -922,6 +936,15 @@ def print_character_swap_summary(
     console.print(table)
 
 
+def _resolve_character_lora(job: CharacterSwapJob, job_dir: Path) -> Optional[Path]:
+    if not job.character_lora:
+        return None
+    lora_path = job.resolve_path(job_dir, job.character_lora)
+    if not lora_path.is_file():
+        raise FileNotFoundError(f"Character LoRA file not found: {lora_path}")
+    return lora_path
+
+
 def _weights_by_quant(job: CharacterSwapJob) -> dict[str, list[dict[str, str]]]:
     return {q: required_wan_weights(job, q) for q in ("fp8", "bf16", "int8")}
 
@@ -934,6 +957,7 @@ def dry_run_character_swap(
 ) -> dict[str, Any]:
     """Validate inputs, resolve dimensions & chunks, and emit .build/ scripts without allocating GPU."""
     meta = _estimate_source_clip(job, job_dir)
+    char_lora_path = _resolve_character_lora(job, job_dir)
     build_dir = job_dir / ".build"
     build_dir.mkdir(parents=True, exist_ok=True)
 
@@ -951,6 +975,7 @@ def dry_run_character_swap(
     remote_vid = f"{job.job_id}_source.mp4"
     remote_face = face_video_name_for(remote_vid)
     remote_char = f"{job.job_id}_character.png"
+    remote_char_lora = f"char_{job.job_id}_{char_lora_path.name}" if char_lora_path is not None else None
     pos_pts = job.effective_positive_points()
     anchor_px = (
         normalized_point_to_pixel(pos_pts[0][0], pos_pts[0][1], meta["width"], meta["height"])
@@ -969,6 +994,7 @@ def dry_run_character_swap(
         has_audio=bool(meta["has_audio"] and job.keep_audio and not will_swap_voice),
         clip_vision_crop=_resolve_clip_vision_crop(meta["src_char"], meta["width"], meta["height"]),
         remote_face_video=remote_face,
+        remote_character_lora=remote_char_lora,
     )
     graph_json = build_dir / "wan_graph.json"
     graph_json.write_text(json.dumps(graph, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -1044,6 +1070,8 @@ def dry_run_character_swap(
         "total_frames": meta["total_frames"],
         "chunks": len(chunks),
         "preview_quant": preview_quant,
+        "character_lora": str(char_lora_path) if char_lora_path is not None else None,
+        "character_lora_strength": job.character_lora_strength if char_lora_path is not None else None,
         "voice_swap_enabled": will_swap_voice,
         "points_preview_png": points_preview_png,
         "bootstrap_script": str(bootstrap_py),
@@ -1361,6 +1389,7 @@ def run_character_swap(
         )
 
     meta = _estimate_source_clip(effective_job, job_dir)
+    char_lora_path = _resolve_character_lora(effective_job, job_dir)
     inputs_dir = job_dir / "inputs"
     renders_dir = job_dir / "renders"
     review_dir = job_dir / "review"
@@ -1462,6 +1491,14 @@ def run_character_swap(
         )
         upload_file(session_name, prepared_video_path, f"/content/ComfyUI/input/{remote_vid_name}")
         upload_file(session_name, prepared_char_path, f"/content/ComfyUI/input/{remote_char_name}")
+        remote_char_lora_name: Optional[str] = None
+        if char_lora_path is not None:
+            remote_char_lora_name = f"char_{effective_job.job_id}_{char_lora_path.name}"
+            console.print(
+                f"[cyan]Uploading character LoRA {char_lora_path.name} "
+                f"(strength={effective_job.character_lora_strength:.2f})...[/cyan]"
+            )
+            upload_file(session_name, char_lora_path, f"/content/ComfyUI/models/loras/{remote_char_lora_name}")
 
         graph = build_wan_animate_comfy_prompt(
             effective_job,
@@ -1474,6 +1511,7 @@ def run_character_swap(
             has_audio=bool(prep["has_audio"] and effective_job.keep_audio and not will_swap_voice),
             clip_vision_crop=_resolve_clip_vision_crop(meta["src_char"], prep["width"], prep["height"]),
             remote_face_video=remote_face_name,
+            remote_character_lora=remote_char_lora_name,
             object_info=save_video_info,
         )
         (build_dir / "wan_graph.json").write_text(

@@ -1129,6 +1129,18 @@ def char_swap_init_cmd(
     turbo: bool = typer.Option(True, "--turbo/--no-turbo", help="Enable LightX2V 6-step acceleration LoRA."),
     relight: Optional[bool] = typer.Option(None, "--relight/--no-relight", help="Enable/disable Relighting LoRA (defaults on for replace, off for move)."),
     relight_strength: float = typer.Option(0.8, "--relight-strength", help="Relighting LoRA weight (default 0.8)."),
+    character_lora: Optional[Path] = typer.Option(
+        None,
+        "--character-lora",
+        help="Optional custom single-14B character face LoRA (.safetensors) injected before ModelSamplingSD3.",
+    ),
+    character_lora_strength: float = typer.Option(
+        0.65,
+        "--character-lora-strength",
+        min=0.0,
+        max=1.5,
+        help="Custom character LoRA strength (default 0.65; keep moderate to avoid locking motion).",
+    ),
     seed: int = typer.Option(42, "--seed", help="Base random seed."),
     target_point: list[str] = typer.Option(
         [],
@@ -1182,6 +1194,8 @@ def char_swap_init_cmd(
         turbo=turbo,
         relight=relight,
         relight_strength=relight_strength,
+        character_lora=character_lora,
+        character_lora_strength=character_lora_strength,
         seed=seed,
         target_point=pos_pts[0] if pos_pts else None,
         positive_points=pos_pts[1:],
@@ -1220,6 +1234,18 @@ def char_swap_cmd(
     turbo: Optional[bool] = typer.Option(None, "--turbo/--no-turbo", help="Enable/disable LightX2V 6-step acceleration LoRA."),
     relight: Optional[bool] = typer.Option(None, "--relight/--no-relight", help="Enable/disable Relighting LoRA."),
     relight_strength: Optional[float] = typer.Option(None, "--relight-strength", help="Relighting LoRA weight (default: 0.8)."),
+    character_lora: Optional[Path] = typer.Option(
+        None,
+        "--character-lora",
+        help="Optional custom single-14B character face LoRA (.safetensors) injected before ModelSamplingSD3.",
+    ),
+    character_lora_strength: Optional[float] = typer.Option(
+        None,
+        "--character-lora-strength",
+        min=0.0,
+        max=1.5,
+        help="Override custom character LoRA strength (default: 0.65).",
+    ),
     seed: Optional[int] = typer.Option(None, "--seed", help="Base random seed (default: 42)."),
     target_point: list[str] = typer.Option(
         [],
@@ -1305,6 +1331,8 @@ def char_swap_cmd(
             ("turbo", turbo),
             ("relight", relight),
             ("relight_strength", relight_strength),
+            ("character_lora", str(character_lora.resolve()) if character_lora is not None else None),
+            ("character_lora_strength", character_lora_strength),
             ("seed", seed),
             ("keep_audio", keep_audio),
             ("voice_ref", str(voice_ref.resolve()) if voice_ref is not None else None),
@@ -1342,6 +1370,8 @@ def char_swap_cmd(
             turbo=True if turbo is None else turbo,
             relight=relight,
             relight_strength=relight_strength if relight_strength is not None else 0.8,
+            character_lora=character_lora,
+            character_lora_strength=character_lora_strength if character_lora_strength is not None else 0.65,
             seed=seed if seed is not None else 42,
             target_point=pos_pts[0] if pos_pts else None,
             positive_points=pos_pts[1:],
@@ -1466,10 +1496,15 @@ def char_swap_cmd(
 def lora_train(
     dataset: Path = typer.Option(..., "--dataset", help="Directory containing paired images and .txt captions."),
     name: str = typer.Option(..., "--name", help="LoRA output slug (e.g. gugugaga_face)."),
-    model_version: Literal["wan2.1", "wan2.2"] = typer.Option(
+    model_version: Literal["wan2.1", "wan2.2", "both"] = typer.Option(
         "wan2.1",
         "--model-version",
-        help="Base Wan architecture: wan2.1 (single 14B DiT) or wan2.2 (dual high/low-noise A14B experts).",
+        help="Base Wan architecture: wan2.1 (single 14B DiT), wan2.2 (dual A14B experts), or both (all 3 in one session).",
+    ),
+    enable_bucket: bool = typer.Option(
+        True,
+        "--bucket/--no-bucket",
+        help="Enable aspect-ratio bucketing for mixed portrait/square datasets.",
     ),
     trigger: Optional[str] = typer.Option(None, "--trigger", help="Trigger word in captions (defaults to --name)."),
     output_dir: Optional[Path] = typer.Option(None, "--output-dir", help="Root directory for trained LoRA outputs (defaults to swaps/loras)."),
@@ -1493,6 +1528,7 @@ def lora_train(
         name=name,
         dataset_dir=str(dataset.resolve()),
         model_version=model_version,
+        enable_bucket=enable_bucket,
         trigger_word=trigger or name,
         resolution=resolution,
         max_train_steps=steps,
@@ -1526,7 +1562,7 @@ def lora_train(
         hp = res["hyperparams"]
         console.print(
             f"[green]LoRA dry-run ready:[/green] name={res['name']} | model={cfg.model_version} | images={res['dataset_count']} | "
-            f"res={hp['resolution']} | steps={hp['max_train_steps']} | rank={hp['network_dim']}/{hp['network_alpha']}"
+            f"res={hp['resolution']} | bucket={hp['enable_bucket']} | steps={hp['max_train_steps']} | rank={hp['network_dim']}/{hp['network_alpha']}"
         )
         console.print(f"  Dataset tarball: {res['dataset_tar']}")
         console.print(f"  Bootstrap:       {res['bootstrap_script']}")
@@ -1535,18 +1571,26 @@ def lora_train(
                 console.print(f"  Train ({expert}): {path}")
         else:
             console.print(f"  Train runner:    {res['train_runner_script']}")
-        console.print(f"  Sample script:   {res['sample_script']}")
+        if res.get("sample_scripts"):
+            for key, path in res["sample_scripts"].items():
+                console.print(f"  Sample ({key}):  {path}")
+        else:
+            console.print(f"  Sample script:   {res['sample_script']}")
         return
 
     if res.get("final_loras"):
         console.print(f"[bold green]LoRA training complete ({cfg.model_version}):[/bold green]")
         for expert, path in res["final_loras"].items():
-            console.print(f"  {expert:10s}: {path}")
+            console.print(f"  {expert:14s}: {path}")
     else:
         console.print(f"[bold green]LoRA training complete ({cfg.model_version}):[/bold green] {res['final_lora']}")
     if res.get("checkpoints"):
         console.print(f"  Checkpoints:     {len(res['checkpoints'])} saved")
-    if res.get("samples_preview_png"):
+    if res.get("samples_previews"):
+        for key, path in res["samples_previews"].items():
+            if path:
+                console.print(f"  Sample ({key}):  {path}")
+    elif res.get("samples_preview_png"):
         console.print(f"  Sample preview:  {res['samples_preview_png']}")
     console.print(f"  Manifest JSON:   {res['manifest_json']}")
 

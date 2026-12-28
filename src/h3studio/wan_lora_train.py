@@ -65,7 +65,18 @@ WAN22_LORA_WEIGHTS: dict[str, dict[str, str]] = {
 }
 
 
+WAN_BOTH_LORA_WEIGHTS: dict[str, dict[str, str]] = {
+    "dit_low": WAN22_LORA_WEIGHTS["dit_low"],
+    "dit_high": WAN22_LORA_WEIGHTS["dit_high"],
+    "dit": WAN_LORA_WEIGHTS["dit"],
+    "vae": WAN_LORA_WEIGHTS["vae"],
+    "t5": WAN_LORA_WEIGHTS["t5"],
+}
+
+
 def _weights_for_version(model_version: str) -> dict[str, dict[str, str]]:
+    if model_version == "both":
+        return WAN_BOTH_LORA_WEIGHTS
     return WAN22_LORA_WEIGHTS if model_version == "wan2.2" else WAN_LORA_WEIGHTS
 
 
@@ -74,7 +85,8 @@ class WanLoraTrainConfig(BaseModel):
 
     name: str
     dataset_dir: str
-    model_version: Literal["wan2.1", "wan2.2"] = "wan2.1"
+    model_version: Literal["wan2.1", "wan2.2", "both"] = "wan2.1"
+    enable_bucket: bool = True
     timestep_boundary: int = Field(default=875, ge=100, le=950)
     trigger_word: str = "gugugaga_face"
     resolution: int = Field(default=768, ge=256, le=1024)
@@ -160,14 +172,20 @@ def build_musubi_dataset_toml(
     remote_cache_dir: str,
     *,
     resolution: int,
+    enable_bucket: bool = True,
 ) -> str:
     """Build a musubi-tuner image dataset TOML configuration."""
+    bucket_lines = (
+        "enable_bucket = true\nbucket_no_upscale = false\n"
+        if enable_bucket
+        else "enable_bucket = false\n"
+    )
     return (
         "[general]\n"
         f"resolution = [{resolution}, {resolution}]\n"
         'caption_extension = ".txt"\n'
         "batch_size = 1\n"
-        "enable_bucket = false\n"
+        f"{bucket_lines}"
         "\n"
         "[[datasets]]\n"
         f'image_directory = "{remote_image_dir}"\n'
@@ -200,10 +218,16 @@ def generate_lora_bootstrap_script(
     work_dir = f"/content/lora_work/{cfg.name}"
     dataset_dir = f"{work_dir}/dataset"
     cache_dir = f"{work_dir}/cache"
-    toml_content = build_musubi_dataset_toml(dataset_dir, cache_dir, resolution=cfg.resolution)
+    toml_content = build_musubi_dataset_toml(
+        dataset_dir,
+        cache_dir,
+        resolution=cfg.resolution,
+        enable_bucket=cfg.enable_bucket,
+    )
     payload = {
         "name": cfg.name,
         "resolution": cfg.resolution,
+        "enable_bucket": cfg.enable_bucket,
         "precision": cfg.precision,
         "dataset_sha256": dataset_sha256,
         "remote_tar_path": remote_tar_path,
@@ -365,7 +389,11 @@ def download_weights():
 
 
 def run_precaching(weight_paths, vram_gb):
-    desired_stamp = {{"dataset_sha256": CFG["dataset_sha256"], "resolution": CFG["resolution"]}}
+    desired_stamp = {{
+        "dataset_sha256": CFG["dataset_sha256"],
+        "resolution": CFG["resolution"],
+        "enable_bucket": CFG["enable_bucket"],
+    }}
     if STAMP_PATH.is_file():
         try:
             existing = json.loads(STAMP_PATH.read_text(encoding="utf-8"))
@@ -440,11 +468,13 @@ def generate_lora_train_runner_script(
     use_fp8_base: bool,
     blocks_to_swap: int = 0,
     poll_window_sec: int = 90,
-    expert: Optional[Literal["low_noise", "high_noise"]] = None,
+    expert: Optional[Literal["low_noise", "high_noise", "wan21_animate"]] = None,
 ) -> str:
     """Generate an idempotent background launcher + poller for musubi-tuner wan_train_network.py."""
     work_dir = f"/content/lora_work/{cfg.name}"
-    if cfg.model_version == "wan2.2":
+    if cfg.model_version == "wan2.2" or (
+        cfg.model_version == "both" and expert in (None, "low_noise", "high_noise")
+    ):
         resolved_expert = expert or "low_noise"
         if resolved_expert not in ("low_noise", "high_noise"):
             raise ValueError(f"Invalid Wan2.2 expert: {resolved_expert!r}")
@@ -465,6 +495,18 @@ def generate_lora_train_runner_script(
         ]
         mixed_precision = "fp16"
         script_title = f"Wan2.2-T2V-A14B ({resolved_expert})"
+    elif cfg.model_version == "both" and expert == "wan21_animate":
+        run_name = f"{cfg.name}_wan21_animate"
+        out_subdir = f"{work_dir}/out/wan21_animate"
+        log_path = f"{work_dir}/train_wan21_animate.log"
+        state_path = f"{work_dir}/train_state_wan21_animate.json"
+        task = "t2v-14B"
+        dit_path = f"/content/wan_lora_models/{WAN_LORA_WEIGHTS['dit']['local_name']}"
+        extra_args = []
+        mixed_precision = "bf16"
+        script_title = "Wan2.1-T2V-14B (wan21_animate)"
+    elif cfg.model_version == "both":
+        raise ValueError(f"Invalid expert for model_version='both': {expert!r}")
     else:
         run_name = cfg.name
         out_subdir = f"{work_dir}/out"
@@ -682,9 +724,11 @@ def generate_lora_sample_script(
     remote_lora_high_noise_path: Optional[str] = None,
     use_fp8: bool = False,
     blocks_to_swap: int = 0,
+    sample_target: Optional[Literal["wan2.1", "wan2.2"]] = None,
+    sample_subdir: str = "samples",
 ) -> str:
     """Generate a Colab script that renders 2 unseen-scene portrait test images with the trained LoRA."""
-    sample_dir = f"/content/lora_work/{cfg.name}/samples"
+    sample_dir = f"/content/lora_work/{cfg.name}/{sample_subdir}"
     prompts = [
         (
             "sample_01_lobby",
@@ -697,7 +741,8 @@ def generate_lora_sample_script(
             "natural daylight, warm happy smile looking toward the camera, softly blurred city trees",
         ),
     ]
-    if cfg.model_version == "wan2.2":
+    resolved_target = sample_target or ("wan2.2" if cfg.model_version == "wan2.2" else "wan2.1")
+    if resolved_target == "wan2.2":
         if not remote_lora_high_noise_path:
             raise ValueError("remote_lora_high_noise_path is required for wan2.2 sample generation.")
         payload = {
@@ -872,6 +917,7 @@ def run_wan_lora_training(
             f"/content/lora_work/{cfg.name}/dataset",
             f"/content/lora_work/{cfg.name}/cache",
             resolution=cfg.resolution,
+            enable_bucket=cfg.enable_bucket,
         ),
         encoding="utf-8",
     )
@@ -890,9 +936,57 @@ def run_wan_lora_training(
         96.0 if gpu.upper() == "G4" else (80.0 if gpu.upper() in ("A100", "H100") else 24.0),
     )
     is_wan22 = cfg.model_version == "wan2.2"
-    model_label = "Wan2.2-T2V-A14B" if is_wan22 else "Wan2.1-T2V-14B"
+    is_both = cfg.model_version == "both"
+    model_label = (
+        "Wan2.2-T2V-A14B + Wan2.1-T2V-14B (wan21_animate)"
+        if is_both
+        else ("Wan2.2-T2V-A14B" if is_wan22 else "Wan2.1-T2V-14B")
+    )
     train_runner_scripts: dict[str, str] = {}
-    if is_wan22:
+    sample_scripts: dict[str, str] = {}
+    if is_both:
+        for expert in ("low_noise", "high_noise", "wan21_animate"):
+            runner_py = build_dir / f"lora_train_runner_{expert}.py"
+            runner_py.write_text(
+                generate_lora_train_runner_script(
+                    cfg,
+                    attempt_id="dryrun",
+                    use_fp8_base=preview_fp8,
+                    blocks_to_swap=preview_swap,
+                    expert=expert,
+                ),
+                encoding="utf-8",
+            )
+            train_runner_scripts[expert] = str(runner_py)
+        train_runner_py = Path(train_runner_scripts["low_noise"])
+        sample_wan22_py = build_dir / "lora_sample_wan22.py"
+        sample_wan22_py.write_text(
+            generate_lora_sample_script(
+                cfg,
+                remote_lora_path=f"/content/lora_work/{cfg.name}/out/low_noise/{cfg.name}_low_noise.safetensors",
+                remote_lora_high_noise_path=f"/content/lora_work/{cfg.name}/out/high_noise/{cfg.name}_high_noise.safetensors",
+                use_fp8=preview_fp8,
+                blocks_to_swap=preview_swap,
+                sample_target="wan2.2",
+                sample_subdir="samples_wan22",
+            ),
+            encoding="utf-8",
+        )
+        sample_wan21_py = build_dir / "lora_sample_wan21.py"
+        sample_wan21_py.write_text(
+            generate_lora_sample_script(
+                cfg,
+                remote_lora_path=f"/content/lora_work/{cfg.name}/out/wan21_animate/{cfg.name}_wan21_animate.safetensors",
+                use_fp8=preview_fp8,
+                blocks_to_swap=preview_swap,
+                sample_target="wan2.1",
+                sample_subdir="samples_wan21",
+            ),
+            encoding="utf-8",
+        )
+        sample_scripts = {"wan22": str(sample_wan22_py), "wan21": str(sample_wan21_py)}
+        sample_py = sample_wan22_py
+    elif is_wan22:
         for expert in ("low_noise", "high_noise"):
             runner_py = build_dir / f"lora_train_runner_{expert}.py"
             runner_py.write_text(
@@ -907,9 +1001,16 @@ def run_wan_lora_training(
             )
             train_runner_scripts[expert] = str(runner_py)
         train_runner_py = Path(train_runner_scripts["low_noise"])
-        sample_remote_low = f"/content/lora_work/{cfg.name}/out/low_noise/{cfg.name}_low_noise.safetensors"
-        sample_remote_high: Optional[str] = (
-            f"/content/lora_work/{cfg.name}/out/high_noise/{cfg.name}_high_noise.safetensors"
+        sample_py = build_dir / "lora_sample.py"
+        sample_py.write_text(
+            generate_lora_sample_script(
+                cfg,
+                remote_lora_path=f"/content/lora_work/{cfg.name}/out/low_noise/{cfg.name}_low_noise.safetensors",
+                remote_lora_high_noise_path=f"/content/lora_work/{cfg.name}/out/high_noise/{cfg.name}_high_noise.safetensors",
+                use_fp8=preview_fp8,
+                blocks_to_swap=preview_swap,
+            ),
+            encoding="utf-8",
         )
     else:
         train_runner_py = build_dir / "lora_train_runner.py"
@@ -922,20 +1023,16 @@ def run_wan_lora_training(
             ),
             encoding="utf-8",
         )
-        sample_remote_low = f"/content/lora_work/{cfg.name}/out/{cfg.name}.safetensors"
-        sample_remote_high = None
-
-    sample_py = build_dir / "lora_sample.py"
-    sample_py.write_text(
-        generate_lora_sample_script(
-            cfg,
-            remote_lora_path=sample_remote_low,
-            remote_lora_high_noise_path=sample_remote_high,
-            use_fp8=preview_fp8,
-            blocks_to_swap=preview_swap,
-        ),
-        encoding="utf-8",
-    )
+        sample_py = build_dir / "lora_sample.py"
+        sample_py.write_text(
+            generate_lora_sample_script(
+                cfg,
+                remote_lora_path=f"/content/lora_work/{cfg.name}/out/{cfg.name}.safetensors",
+                use_fp8=preview_fp8,
+                blocks_to_swap=preview_swap,
+            ),
+            encoding="utf-8",
+        )
 
     if dry_run:
         res: dict[str, Any] = {
@@ -953,6 +1050,7 @@ def run_wan_lora_training(
             "sample_script": str(sample_py),
             "hyperparams": {
                 "resolution": cfg.resolution,
+                "enable_bucket": cfg.enable_bucket,
                 "max_train_steps": cfg.max_train_steps,
                 "save_every_n_steps": cfg.save_every_n_steps,
                 "network_dim": cfg.network_dim,
@@ -965,9 +1063,11 @@ def run_wan_lora_training(
                 "preview_blocks_to_swap": preview_swap,
             },
         }
-        if is_wan22:
+        if is_wan22 or is_both:
             res["train_runner_scripts"] = train_runner_scripts
             res["hyperparams"]["timestep_boundary"] = cfg.timestep_boundary
+        if is_both:
+            res["sample_scripts"] = sample_scripts
         return res
 
     auth = check_auth_nonblocking()
@@ -980,6 +1080,7 @@ def run_wan_lora_training(
     downloaded_ckpts: list[str] = []
     downloaded_samples: list[Path] = []
     samples_preview_png: Optional[Path] = None
+    samples_previews: dict[str, Optional[str]] = {}
     final_lora_local = out_dir / f"{cfg.name}.safetensors"
     final_loras: dict[str, str] = {}
     remote_finals: dict[str, str] = {}
@@ -1011,7 +1112,7 @@ def run_wan_lora_training(
 
         use_fp8_base = bool(boot_state["use_fp8_base"])
         blocks_to_swap = int(boot_state["blocks_to_swap"])
-        passes: list[tuple[Optional[Literal["low_noise", "high_noise"]], Path, Path, str]] = (
+        passes: list[tuple[Optional[Literal["low_noise", "high_noise", "wan21_animate"]], Path, Path, str]] = (
             [
                 (
                     "low_noise",
@@ -1025,9 +1126,32 @@ def run_wan_lora_training(
                     out_dir / f"{cfg.name}_high_noise.safetensors",
                     f"{cfg.name}_high_noise.safetensors",
                 ),
+                (
+                    "wan21_animate",
+                    build_dir / "lora_train_runner_wan21_animate.py",
+                    out_dir / f"{cfg.name}_wan21_animate.safetensors",
+                    f"{cfg.name}_wan21_animate.safetensors",
+                ),
             ]
-            if is_wan22
-            else [(None, train_runner_py, final_lora_local, f"{cfg.name}.safetensors")]
+            if is_both
+            else (
+                [
+                    (
+                        "low_noise",
+                        build_dir / "lora_train_runner_low_noise.py",
+                        out_dir / f"{cfg.name}_low_noise.safetensors",
+                        f"{cfg.name}_low_noise.safetensors",
+                    ),
+                    (
+                        "high_noise",
+                        build_dir / "lora_train_runner_high_noise.py",
+                        out_dir / f"{cfg.name}_high_noise.safetensors",
+                        f"{cfg.name}_high_noise.safetensors",
+                    ),
+                ]
+                if is_wan22
+                else [(None, train_runner_py, final_lora_local, f"{cfg.name}.safetensors")]
+            )
         )
 
         for expert, runner_path, local_final, final_name in passes:
@@ -1089,32 +1213,87 @@ def run_wan_lora_training(
                 downloaded_ckpts.append(str(local_ckpt))
 
         if cfg.generate_samples:
-            sample_py.write_text(
-                generate_lora_sample_script(
-                    cfg,
-                    remote_lora_path=remote_finals["low_noise" if is_wan22 else "default"],
-                    remote_lora_high_noise_path=remote_finals.get("high_noise"),
-                    use_fp8=use_fp8_base,
-                    blocks_to_swap=blocks_to_swap,
-                ),
-                encoding="utf-8",
-            )
-            try:
-                console.print("[cyan]Generating 2 unseen-scene LoRA sample previews...[/cyan]")
-                s_res = exec_python_file(session_name, sample_py, timeout=900)
-                s_info = _parse_marker_json(s_res.stdout, "LORA_SAMPLES_DONE=") or {}
-                for remote_sample in s_info.get("samples") or []:
-                    local_sample = samples_dir / Path(remote_sample).name
-                    download_file(session_name, remote_sample, local_sample)
-                    downloaded_samples.append(local_sample)
-                samples_preview_png = _build_samples_preview(
-                    downloaded_samples,
-                    samples_dir / "samples_preview.png",
+            if is_both:
+                sample_jobs: list[tuple[str, Path, Literal["wan2.1", "wan2.2"], str, str, Optional[str], Path]] = [
+                    (
+                        "wan22",
+                        build_dir / "lora_sample_wan22.py",
+                        "wan2.2",
+                        "samples_wan22",
+                        remote_finals["low_noise"],
+                        remote_finals["high_noise"],
+                        samples_dir / "samples_preview_wan22.png",
+                    ),
+                    (
+                        "wan21",
+                        build_dir / "lora_sample_wan21.py",
+                        "wan2.1",
+                        "samples_wan21",
+                        remote_finals["wan21_animate"],
+                        None,
+                        samples_dir / "samples_preview_wan21.png",
+                    ),
+                ]
+                for key, s_path, s_target, s_subdir, r_low, r_high, preview_out in sample_jobs:
+                    s_path.write_text(
+                        generate_lora_sample_script(
+                            cfg,
+                            remote_lora_path=r_low,
+                            remote_lora_high_noise_path=r_high,
+                            use_fp8=use_fp8_base,
+                            blocks_to_swap=blocks_to_swap,
+                            sample_target=s_target,
+                            sample_subdir=s_subdir,
+                        ),
+                        encoding="utf-8",
+                    )
+                    try:
+                        console.print(f"[cyan]Generating 2 unseen-scene LoRA sample previews ({key})...[/cyan]")
+                        s_res = exec_python_file(session_name, s_path, timeout=900)
+                        s_info = _parse_marker_json(s_res.stdout, "LORA_SAMPLES_DONE=") or {}
+                        batch_samples: list[Path] = []
+                        for remote_sample in s_info.get("samples") or []:
+                            local_sample = samples_dir / f"{key}_{Path(remote_sample).name}"
+                            download_file(session_name, remote_sample, local_sample)
+                            batch_samples.append(local_sample)
+                            downloaded_samples.append(local_sample)
+                        preview_path = _build_samples_preview(batch_samples, preview_out)
+                        samples_previews[key] = str(preview_path) if preview_path else None
+                        if samples_preview_png is None and preview_path is not None:
+                            samples_preview_png = preview_path
+                    except Exception as exc:
+                        samples_previews[key] = None
+                        console.print(
+                            f"[yellow]WARN:[/yellow] Sample preview generation ({key}) failed "
+                            f"(trained LoRA weights are safe): {exc}"
+                        )
+            else:
+                sample_py.write_text(
+                    generate_lora_sample_script(
+                        cfg,
+                        remote_lora_path=remote_finals["low_noise" if is_wan22 else "default"],
+                        remote_lora_high_noise_path=remote_finals.get("high_noise"),
+                        use_fp8=use_fp8_base,
+                        blocks_to_swap=blocks_to_swap,
+                    ),
+                    encoding="utf-8",
                 )
-            except Exception as exc:
-                console.print(
-                    f"[yellow]WARN:[/yellow] Sample preview generation failed (trained LoRA weights are safe): {exc}"
-                )
+                try:
+                    console.print("[cyan]Generating 2 unseen-scene LoRA sample previews...[/cyan]")
+                    s_res = exec_python_file(session_name, sample_py, timeout=900)
+                    s_info = _parse_marker_json(s_res.stdout, "LORA_SAMPLES_DONE=") or {}
+                    for remote_sample in s_info.get("samples") or []:
+                        local_sample = samples_dir / Path(remote_sample).name
+                        download_file(session_name, remote_sample, local_sample)
+                        downloaded_samples.append(local_sample)
+                    samples_preview_png = _build_samples_preview(
+                        downloaded_samples,
+                        samples_dir / "samples_preview.png",
+                    )
+                except Exception as exc:
+                    console.print(
+                        f"[yellow]WARN:[/yellow] Sample preview generation failed (trained LoRA weights are safe): {exc}"
+                    )
 
     manifest: dict[str, Any] = {
         "name": cfg.name,
@@ -1127,13 +1306,15 @@ def run_wan_lora_training(
         "dataset_sha256": pack_info["sha256"],
         "config": cfg.model_dump(mode="json"),
         "gpu_state": boot_state,
-        "final_lora": final_loras["low_noise"] if is_wan22 else str(final_lora_local),
+        "final_lora": final_loras["low_noise"] if (is_wan22 or is_both) else str(final_lora_local),
         "checkpoints": downloaded_ckpts,
         "samples": [str(p) for p in downloaded_samples],
         "samples_preview_png": str(samples_preview_png) if samples_preview_png else None,
     }
-    if is_wan22:
+    if is_wan22 or is_both:
         manifest["final_loras"] = final_loras
+    if is_both:
+        manifest["samples_previews"] = samples_previews
     manifest_path = out_dir / "train_manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return {**manifest, "manifest_json": str(manifest_path)}

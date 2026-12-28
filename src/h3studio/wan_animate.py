@@ -214,6 +214,8 @@ class CharacterSwapJob(BaseModel):
     relight: Optional[bool] = None
     relight_strength: float = Field(default=0.8, ge=0.0, le=1.5)
     lightx2v_strength: float = Field(default=1.0, ge=0.0, le=1.5)
+    character_lora: Optional[str] = None
+    character_lora_strength: float = Field(default=0.65, ge=0.0, le=1.5)
     seed: int = Field(default=42, ge=0)
 
     mask_grow: int = Field(default=10, ge=0, le=64)
@@ -411,6 +413,7 @@ def build_wan_animate_comfy_prompt(
     has_audio: bool = True,
     clip_vision_crop: Literal["none", "center"] = "none",
     remote_face_video: Optional[str] = None,
+    remote_character_lora: Optional[str] = None,
     object_info: Optional[dict[str, Any]] = None,
 ) -> dict[str, dict[str, Any]]:
     """Compile a CharacterSwapJob into a ComfyUI /prompt API graph using native WanAnimateToVideo."""
@@ -488,6 +491,17 @@ def build_wan_animate_comfy_prompt(
             },
         )
         model_ref = [lora_relight_id, 0]
+
+    if remote_character_lora and job.character_lora_strength > 0:
+        lora_char_id = alloc(
+            "LoraLoaderModelOnly",
+            {
+                "model": model_ref,
+                "lora_name": _basename(remote_character_lora),
+                "strength_model": float(job.character_lora_strength),
+            },
+        )
+        model_ref = [lora_char_id, 0]
 
     sd3_id = alloc(
         "ModelSamplingSD3",
