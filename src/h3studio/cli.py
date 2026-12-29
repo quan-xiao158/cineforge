@@ -42,6 +42,7 @@ from h3studio.character_swap import (
 )
 from h3studio.wan_animate import CharacterSwapJob
 from h3studio.wan_lora_train import WanLoraTrainConfig, run_wan_lora_training
+from h3studio.wan_t2v import WanT2VJob, run_wan_t2v, slugify_t2v_job_id
 from h3studio.wan_vace_swap import (
     WanVaceFaceSwapConfig,
     run_wan_vace_face_swap,
@@ -1620,6 +1621,112 @@ def lora_train(
     elif res.get("samples_preview_png"):
         console.print(f"  Sample preview:  {res['samples_preview_png']}")
     console.print(f"  Manifest JSON:   {res['manifest_json']}")
+
+
+@app.command("wan-t2v")
+def wan_t2v(
+    prompt: str = typer.Option(..., "--prompt", "-p", help="Positive text prompt (include trigger word e.g. qinghe_face)."),
+    negative_prompt: Optional[str] = typer.Option(None, "--negative-prompt", help="Optional negative prompt override."),
+    name: Optional[str] = typer.Option(None, "--name", help="Job output slug (defaults to a slug derived from prompt)."),
+    output_dir: Optional[Path] = typer.Option(None, "--output-dir", help="Root directory for outputs (defaults to swaps/)."),
+    aspect: Literal["9:16", "16:9", "3:4", "4:3", "1:1"] = typer.Option("9:16", "--aspect", help="Aspect ratio preset."),
+    resolution: Literal["480p", "720p"] = typer.Option("720p", "--resolution", help="Resolution tier preset."),
+    width: Optional[int] = typer.Option(None, "--width", help="Explicit width (multiple of 16, must pair with --height)."),
+    height: Optional[int] = typer.Option(None, "--height", help="Explicit height (multiple of 16, must pair with --width)."),
+    duration: float = typer.Option(5.0, "--duration", help="Target clip duration in seconds (default 5.0 -> 81f @ 16fps)."),
+    fps: int = typer.Option(16, "--fps", help="Output video FPS (default 16)."),
+    frames: Optional[int] = typer.Option(None, "--frames", help="Explicit frame count (4k+1, overrides --duration)."),
+    quant: Literal["auto", "fp16", "fp8"] = typer.Option("auto", "--quant", help="Diffusion model precision: auto, fp16, or fp8."),
+    turbo: bool = typer.Option(False, "--turbo/--no-turbo", help="Enable LightX2V 4-step dual LoRAs (default: 20-step HQ)."),
+    steps: Optional[int] = typer.Option(None, "--steps", help="Total sampling steps (defaults to 4 turbo / 20 HQ)."),
+    split_step: Optional[int] = typer.Option(None, "--split-step", help="High->low noise expert switch step (defaults to steps//2)."),
+    cfg: Optional[float] = typer.Option(None, "--cfg", help="Guidance scale (defaults to 1.0 turbo / 3.5 HQ)."),
+    shift: float = typer.Option(5.0, "--shift", help="ModelSamplingSD3 flow shift (default 5.0)."),
+    seed: int = typer.Option(42, "--seed", help="Random seed."),
+    lora_dir: Optional[str] = typer.Option(
+        None,
+        "--lora-dir",
+        help="Local or remote /content/... directory containing *_high_noise.safetensors & *_low_noise.safetensors.",
+    ),
+    lora_high: Optional[str] = typer.Option(None, "--lora-high", help="Explicit local or remote /content/... high-noise LoRA path."),
+    lora_low: Optional[str] = typer.Option(None, "--lora-low", help="Explicit local or remote /content/... low-noise LoRA path."),
+    lora_strength: float = typer.Option(0.85, "--lora-strength", help="Shared strength for both high/low character LoRAs."),
+    lora_high_strength: Optional[float] = typer.Option(None, "--lora-high-strength", help="Override high-noise LoRA strength."),
+    lora_low_strength: Optional[float] = typer.Option(None, "--lora-low-strength", help="Override low-noise LoRA strength."),
+    gdrive_dir: Optional[str] = typer.Option(
+        None,
+        "--gdrive-dir",
+        help="Optional mounted Google Drive directory on Colab (e.g. /content/drive/MyDrive/cineforge/renders).",
+    ),
+    gpu: str = typer.Option("G4", "--gpu", help="Preferred Colab GPU type: G4, H100, or A100."),
+    high_mem: bool = typer.Option(True, "--high-mem/--no-high-mem", help="Request high-RAM Colab runtime."),
+    auto_stop: bool = typer.Option(True, "--auto-stop/--keep-alive", help="Auto-stop Colab runtime after render finishes."),
+    session: str = typer.Option("wan-t2v", "--session", help="Colab session name."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Validate inputs and emit .build/ scripts without starting Colab GPU."),
+) -> None:
+    """Generate a Wan2.2-T2V-A14B dual-expert text-to-video clip with optional character LoRAs on Colab."""
+    job_kwargs: dict[str, object] = {
+        "job_id": slugify_t2v_job_id(prompt, name),
+        "prompt": prompt,
+        "aspect": aspect,
+        "resolution": resolution,
+        "width": width,
+        "height": height,
+        "duration_sec": duration,
+        "fps": fps,
+        "frames": frames,
+        "quant": quant,
+        "turbo": turbo,
+        "steps": steps,
+        "split_step": split_step,
+        "cfg": cfg,
+        "shift": shift,
+        "seed": seed,
+        "lora_dir": lora_dir,
+        "lora_high": lora_high,
+        "lora_low": lora_low,
+        "lora_high_strength": lora_strength if lora_high_strength is None else lora_high_strength,
+        "lora_low_strength": lora_strength if lora_low_strength is None else lora_low_strength,
+        "gdrive_dir": gdrive_dir,
+    }
+    if negative_prompt is not None:
+        job_kwargs["negative_prompt"] = negative_prompt
+
+    root = output_dir or _default_swaps_root()
+    try:
+        job = WanT2VJob(**job_kwargs)
+        res = run_wan_t2v(
+            job,
+            root,
+            gpu=gpu,
+            high_mem=high_mem,
+            auto_stop=auto_stop,
+            session_name=session,
+            dry_run=dry_run,
+        )
+    except ColabAuthRequiredError as exc:
+        console.print(f"[yellow]{exc}[/yellow]")
+        raise typer.Exit(code=2)
+    except (FileNotFoundError, ValueError) as exc:
+        console.print(f"[red]ERROR:[/red] {exc}")
+        raise typer.Exit(code=2)
+
+    if dry_run:
+        console.print(
+            f"[green]Wan2.2-T2V dry-run ready:[/green] job={res['job_id']} | "
+            f"{res['width']}x{res['height']} | {res['frames']}f@{res['fps']}fps | "
+            f"quant={res['preview_quant']} | steps={res['steps']} (split={res['split_step']}, cfg={res['cfg']})"
+        )
+        console.print(f"  Bootstrap: {res['bootstrap_script']}")
+        console.print(f"  Graph:     {res['graph_json']}")
+        console.print(f"  Render:    {res['render_script']}")
+        return
+
+    console.print(f"[bold green]Wan2.2-T2V complete:[/bold green] {res['final_mp4']}")
+    console.print(f"  QC contact sheet: {res['contact_png']}")
+    if res.get("gdrive_saved"):
+        console.print(f"  Google Drive:     {res['gdrive_saved']}")
+    console.print(f"  Manifest JSON:    {res['manifest_json']}")
 
 
 @app.command("face-swap")
