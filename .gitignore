@@ -38,3 +38,5 @@ swaps/datasets/
 swaps/loras/
 swaps/*/renders/
 swaps/*/review/
+inbox/*
+!inbox/README.md
