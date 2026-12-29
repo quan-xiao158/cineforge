@@ -1110,6 +1110,15 @@ def _default_swaps_root() -> Path:
     return Path.cwd() / "swaps"
 
 
+def _normalize_character_lora_arg(raw: Optional[str]) -> Optional[str]:
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if cleaned.startswith("/content/"):
+        return cleaned
+    return str(Path(cleaned).expanduser().resolve())
+
+
 @app.command("char-swap-init")
 def char_swap_init_cmd(
     video: Path = typer.Option(..., "--video", "-v", help="Source reference video (.mp4/.mov)."),
@@ -1129,10 +1138,10 @@ def char_swap_init_cmd(
     turbo: bool = typer.Option(True, "--turbo/--no-turbo", help="Enable LightX2V 6-step acceleration LoRA."),
     relight: Optional[bool] = typer.Option(None, "--relight/--no-relight", help="Enable/disable Relighting LoRA (defaults on for replace, off for move)."),
     relight_strength: float = typer.Option(0.8, "--relight-strength", help="Relighting LoRA weight (default 0.8)."),
-    character_lora: Optional[Path] = typer.Option(
+    character_lora: Optional[str] = typer.Option(
         None,
         "--character-lora",
-        help="Optional custom single-14B character face LoRA (.safetensors) injected before ModelSamplingSD3.",
+        help="Optional custom single-14B character face LoRA (.safetensors): local path or remote Colab path (/content/drive/MyDrive/...).",
     ),
     character_lora_strength: float = typer.Option(
         0.65,
@@ -1194,7 +1203,7 @@ def char_swap_init_cmd(
         turbo=turbo,
         relight=relight,
         relight_strength=relight_strength,
-        character_lora=character_lora,
+        character_lora=_normalize_character_lora_arg(character_lora),
         character_lora_strength=character_lora_strength,
         seed=seed,
         target_point=pos_pts[0] if pos_pts else None,
@@ -1234,10 +1243,10 @@ def char_swap_cmd(
     turbo: Optional[bool] = typer.Option(None, "--turbo/--no-turbo", help="Enable/disable LightX2V 6-step acceleration LoRA."),
     relight: Optional[bool] = typer.Option(None, "--relight/--no-relight", help="Enable/disable Relighting LoRA."),
     relight_strength: Optional[float] = typer.Option(None, "--relight-strength", help="Relighting LoRA weight (default: 0.8)."),
-    character_lora: Optional[Path] = typer.Option(
+    character_lora: Optional[str] = typer.Option(
         None,
         "--character-lora",
-        help="Optional custom single-14B character face LoRA (.safetensors) injected before ModelSamplingSD3.",
+        help="Optional custom single-14B character face LoRA (.safetensors): local path or remote Colab path (/content/drive/MyDrive/...).",
     ),
     character_lora_strength: Optional[float] = typer.Option(
         None,
@@ -1331,7 +1340,7 @@ def char_swap_cmd(
             ("turbo", turbo),
             ("relight", relight),
             ("relight_strength", relight_strength),
-            ("character_lora", str(character_lora.resolve()) if character_lora is not None else None),
+            ("character_lora", _normalize_character_lora_arg(character_lora)),
             ("character_lora_strength", character_lora_strength),
             ("seed", seed),
             ("keep_audio", keep_audio),
@@ -1370,7 +1379,7 @@ def char_swap_cmd(
             turbo=True if turbo is None else turbo,
             relight=relight,
             relight_strength=relight_strength if relight_strength is not None else 0.8,
-            character_lora=character_lora,
+            character_lora=_normalize_character_lora_arg(character_lora),
             character_lora_strength=character_lora_strength if character_lora_strength is not None else 0.65,
             seed=seed if seed is not None else 42,
             target_point=pos_pts[0] if pos_pts else None,
@@ -1522,6 +1531,16 @@ def lora_train(
         "--download-checkpoints/--no-download-checkpoints",
         help="Download intermediate step checkpoints after each training pass (disable to save transfer time on large 14B LoRAs).",
     ),
+    gdrive_dir: Optional[str] = typer.Option(
+        None,
+        "--gdrive-dir",
+        help="Optional mounted Google Drive directory on Colab (e.g. /content/drive/MyDrive/cineforge/loras) for fast ~3s internal backup.",
+    ),
+    skip_local_download: bool = typer.Option(
+        False,
+        "--skip-local-download/--download-local",
+        help="Skip downloading large .safetensors to local disk when --gdrive-dir copy succeeds.",
+    ),
     gpu: str = typer.Option("G4", "--gpu", help="Preferred Colab GPU type: G4, A100, H100, or L4."),
     high_mem: bool = typer.Option(True, "--high-mem/--no-high-mem", help="Request high-RAM Colab runtime."),
     auto_stop: bool = typer.Option(True, "--auto-stop/--keep-alive", help="Auto-stop Colab runtime after training finishes."),
@@ -1545,6 +1564,8 @@ def lora_train(
         precision=precision,
         generate_samples=samples,
         download_checkpoints=download_checkpoints,
+        gdrive_dir=gdrive_dir,
+        skip_local_download=skip_local_download,
     )
     root = output_dir or (_default_swaps_root() / "loras")
     try:

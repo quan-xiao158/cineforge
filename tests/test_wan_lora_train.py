@@ -694,3 +694,86 @@ def test_lora_both_resume_and_skip_checkpoints(tmp_path: Path, monkeypatch) -> N
     assert preexisting_low.read_bytes() == b"EXISTING_LOW_NOISE_LORA"
     assert res["checkpoints"] == []
     assert set(res["final_loras"].keys()) == {"low_noise", "high_noise", "wan21_animate"}
+
+
+def test_lora_gdrive_sync_and_fallback(tmp_path: Path, monkeypatch) -> None:
+    ds = _make_dataset(tmp_path, count=4)
+    out_root = tmp_path / "loras"
+
+    class DummyGuard:
+        def __init__(self, **kwargs) -> None:
+            self.allocated_gpu = "G4"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args) -> None:
+            return None
+
+    def make_exec(drive_mounted: bool):
+        def fake_exec(session: str, script_path: Path, timeout: int = 3600, **kwargs):
+            if script_path.name == "lora_bootstrap.py":
+                state = {
+                    "gpu": "RTX PRO 6000 Blackwell",
+                    "vram_gb": 95.0,
+                    "mode": "bf16",
+                    "use_fp8_base": False,
+                    "blocks_to_swap": 0,
+                    "cached_files": 8,
+                    "dataset_count": 4,
+                }
+                return SimpleNamespace(returncode=0, stdout=f"LORA_BOOTSTRAP_STATE={json.dumps(state)}\n", stderr="")
+            if script_path.name == "check_exists.py":
+                return SimpleNamespace(returncode=0, stdout="REMOTE_EXISTS=0\n", stderr="")
+            if script_path.name == "sync_to_gdrive.py":
+                marker = "GDRIVE_SYNC=OK" if drive_mounted else "GDRIVE_SYNC=NOT_MOUNTED"
+                return SimpleNamespace(returncode=0, stdout=marker + "\n", stderr="")
+            if script_path.name == "lora_train_runner.py":
+                info = {
+                    "final_lora": "/content/lora_work/mock_gd/out/mock_gd.safetensors",
+                    "checkpoints": [],
+                    "elapsed_s": 300.0,
+                }
+                return SimpleNamespace(returncode=0, stdout=f"LORA_TRAIN_DONE={json.dumps(info)}\n", stderr="")
+            raise AssertionError(f"Unexpected script call: {script_path.name}")
+
+        return fake_exec
+
+    import h3studio.wan_lora_train as mod
+
+    monkeypatch.setattr(mod, "check_auth_nonblocking", lambda: {"authenticated": True, "reason": "ok"})
+    monkeypatch.setattr(mod, "ColabSessionGuard", DummyGuard)
+    monkeypatch.setattr(mod, "upload_file", lambda session, lp, rp: None)
+
+    # Case 1: Drive mounted + skip_local_download=True -> zero local download
+    dl_calls_1: list[str] = []
+    monkeypatch.setattr(mod, "exec_python_file", make_exec(drive_mounted=True))
+    monkeypatch.setattr(mod, "download_file", lambda s, rp, lp: dl_calls_1.append(rp) or lp)
+    cfg1 = WanLoraTrainConfig(
+        name="mock_gd",
+        dataset_dir=str(ds),
+        generate_samples=False,
+        download_checkpoints=False,
+        gdrive_dir="/content/drive/MyDrive/cineforge/loras",
+        skip_local_download=True,
+    )
+    res1 = run_wan_lora_training(cfg1, out_root, gpu="G4", dry_run=False)
+    assert dl_calls_1 == []
+    assert res1["final_lora"] == "/content/drive/MyDrive/cineforge/loras/mock_gd/mock_gd.safetensors"
+    assert res1["gdrive_loras"]["default"] == res1["final_lora"]
+
+    # Case 2: Drive NOT mounted -> gracefully falls back to download_file
+    dl_calls_2: list[str] = []
+    monkeypatch.setattr(mod, "exec_python_file", make_exec(drive_mounted=False))
+
+    def fake_dl(session: str, rp: str, lp: Path):
+        dl_calls_2.append(rp)
+        lp.parent.mkdir(parents=True, exist_ok=True)
+        lp.write_bytes(b"FALLBACK")
+        return lp
+
+    monkeypatch.setattr(mod, "download_file", fake_dl)
+    res2 = run_wan_lora_training(cfg1, out_root / "fallback", gpu="G4", dry_run=False)
+    assert dl_calls_2 == ["/content/lora_work/mock_gd/out/mock_gd.safetensors"]
+    assert Path(res2["final_lora"]).is_file()
+    assert "gdrive_loras" not in res2

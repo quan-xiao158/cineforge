@@ -100,7 +100,7 @@ def init_character_swap_job(
     turbo: bool = True,
     relight: Optional[bool] = None,
     relight_strength: float = 0.8,
-    character_lora: Optional[Path] = None,
+    character_lora: Optional[Path | str] = None,
     character_lora_strength: float = 0.65,
     seed: int = 42,
     target_point: Optional[tuple[float, float]] = None,
@@ -127,11 +127,15 @@ def init_character_swap_job(
         resolved_voice = voice_ref.resolve()
         if not resolved_voice.is_file():
             raise FileNotFoundError(f"Voice reference file not found: {resolved_voice}")
-    resolved_char_lora: Optional[Path] = None
+    char_lora_value: Optional[str] = None
     if character_lora is not None:
-        resolved_char_lora = character_lora.resolve()
-        if not resolved_char_lora.is_file():
-            raise FileNotFoundError(f"Character LoRA file not found: {resolved_char_lora}")
+        if _is_remote_colab_path(str(character_lora)):
+            char_lora_value = str(character_lora).strip()
+        else:
+            resolved_char_lora = Path(character_lora).resolve()
+            if not resolved_char_lora.is_file():
+                raise FileNotFoundError(f"Character LoRA file not found: {resolved_char_lora}")
+            char_lora_value = str(resolved_char_lora)
 
     jid = job_id or slugify_job_id(resolved_video, resolved_char)
     kwargs: dict[str, Any] = {
@@ -147,7 +151,7 @@ def init_character_swap_job(
         "turbo": turbo,
         "relight": relight,
         "relight_strength": relight_strength,
-        "character_lora": str(resolved_char_lora) if resolved_char_lora is not None else None,
+        "character_lora": char_lora_value,
         "character_lora_strength": character_lora_strength,
         "seed": seed,
         "target_point": target_point,
@@ -936,13 +940,121 @@ def print_character_swap_summary(
     console.print(table)
 
 
+def _is_remote_colab_path(raw: Optional[str]) -> bool:
+    return bool(raw and str(raw).strip().startswith("/content/"))
+
+
+def _resolve_remote_character_lora(job: CharacterSwapJob) -> Optional[str]:
+    if not _is_remote_colab_path(job.character_lora):
+        return None
+    return str(job.character_lora).strip()
+
+
 def _resolve_character_lora(job: CharacterSwapJob, job_dir: Path) -> Optional[Path]:
-    if not job.character_lora:
+    if not job.character_lora or _is_remote_colab_path(job.character_lora):
         return None
     lora_path = job.resolve_path(job_dir, job.character_lora)
     if not lora_path.is_file():
         raise FileNotFoundError(f"Character LoRA file not found: {lora_path}")
     return lora_path
+
+
+def _stage_character_lora_remote(
+    session_name: str,
+    build_dir: Path,
+    *,
+    target_remote_path: str,
+    local_lora_path: Optional[Path] = None,
+    remote_source_path: Optional[str] = None,
+) -> bool:
+    """Link/copy an existing remote LoRA (Google Drive or /content/lora_work) into ComfyUI."""
+    stage_script = build_dir / "stage_char_lora.py"
+    if remote_source_path:
+        stage_script.write_text(
+            "import os, shutil\n"
+            "from pathlib import Path\n"
+            f"src = Path({remote_source_path!r})\n"
+            f"dst = Path({target_remote_path!r})\n"
+            "if not src.is_file():\n"
+            "    raise FileNotFoundError(f'Remote character LoRA not found (is Google Drive mounted?): {src}')\n"
+            "dst.parent.mkdir(parents=True, exist_ok=True)\n"
+            "if dst.is_symlink() or dst.exists():\n"
+            "    dst.unlink()\n"
+            "try:\n"
+            "    os.symlink(src, dst)\n"
+            "except OSError:\n"
+            "    shutil.copy2(src, dst)\n"
+            "print('LORA_STAGED=REMOTE_SRC', flush=True)\n",
+            encoding="utf-8",
+        )
+        res = exec_python_file(session_name, stage_script, timeout=180)
+        if "LORA_STAGED=REMOTE_SRC" not in res.stdout:
+            raise ColabCommandError(
+                f"Failed to stage remote character LoRA {remote_source_path}:\n{res.stdout}\n{res.stderr}"
+            )
+        console.print(f"[green]Linked remote character LoRA (zero upload):[/green] {remote_source_path}")
+        return True
+
+    if local_lora_path is None:
+        return False
+
+    local_size = local_lora_path.stat().st_size
+    local_sha = file_sha256(local_lora_path)
+    stage_script.write_text(
+        "import hashlib, os, shutil\n"
+        "from pathlib import Path\n"
+        f"dst = Path({target_remote_path!r})\n"
+        f"fname = {local_lora_path.name!r}\n"
+        f"want_size = {local_size}\n"
+        f"want_sha = {local_sha!r}\n"
+        "candidates = []\n"
+        "if dst.exists() or dst.is_symlink():\n"
+        "    candidates.append(dst)\n"
+        "for root_str in ('/content/lora_work', '/content/drive/MyDrive/cineforge'):\n"
+        "    root = Path(root_str)\n"
+        "    if root.is_dir():\n"
+        "        candidates.extend(sorted(root.rglob(fname)))\n"
+        "seen = set()\n"
+        "for cand in candidates:\n"
+        "    try:\n"
+        "        resolved = str(cand.resolve())\n"
+        "    except OSError:\n"
+        "        continue\n"
+        "    if resolved in seen or not cand.is_file():\n"
+        "        continue\n"
+        "    seen.add(resolved)\n"
+        "    if cand.stat().st_size != want_size:\n"
+        "        continue\n"
+        "    h = hashlib.sha256()\n"
+        "    with cand.open('rb') as fh:\n"
+        "        for blk in iter(lambda: fh.read(4 * 1024 * 1024), b''):\n"
+        "            h.update(blk)\n"
+        "    if h.hexdigest() != want_sha:\n"
+        "        continue\n"
+        "    if cand != dst and resolved != (str(dst.resolve()) if dst.exists() else ''):\n"
+        "        dst.parent.mkdir(parents=True, exist_ok=True)\n"
+        "        if dst.is_symlink() or dst.exists():\n"
+        "            dst.unlink()\n"
+        "        try:\n"
+        "            os.symlink(cand, dst)\n"
+        "        except OSError:\n"
+        "            shutil.copy2(cand, dst)\n"
+        "    print('LORA_STAGED=REUSED:' + str(cand), flush=True)\n"
+        "    raise SystemExit(0)\n"
+        "print('LORA_STAGED=NOT_FOUND', flush=True)\n",
+        encoding="utf-8",
+    )
+    res = exec_python_file(session_name, stage_script, timeout=180)
+    for line in reversed(res.stdout.splitlines()):
+        if line.startswith("LORA_STAGED=REUSED:"):
+            matched = line.split("REUSED:", 1)[1].strip()
+            size_mb = local_size / (1024 * 1024)
+            console.print(
+                f"[green]Reused remote character LoRA from {matched} (sha256 match); "
+                f"skipped {size_mb:.1f} MB upload.[/green]"
+            )
+            return True
+    return False
 
 
 def _weights_by_quant(job: CharacterSwapJob) -> dict[str, list[dict[str, str]]]:
@@ -958,6 +1070,7 @@ def dry_run_character_swap(
     """Validate inputs, resolve dimensions & chunks, and emit .build/ scripts without allocating GPU."""
     meta = _estimate_source_clip(job, job_dir)
     char_lora_path = _resolve_character_lora(job, job_dir)
+    remote_char_lora_src = _resolve_remote_character_lora(job)
     build_dir = job_dir / ".build"
     build_dir.mkdir(parents=True, exist_ok=True)
 
@@ -975,7 +1088,12 @@ def dry_run_character_swap(
     remote_vid = f"{job.job_id}_source.mp4"
     remote_face = face_video_name_for(remote_vid)
     remote_char = f"{job.job_id}_character.png"
-    remote_char_lora = f"char_{job.job_id}_{char_lora_path.name}" if char_lora_path is not None else None
+    char_lora_name_for_graph = (
+        Path(remote_char_lora_src).name
+        if remote_char_lora_src is not None
+        else (char_lora_path.name if char_lora_path is not None else None)
+    )
+    remote_char_lora = f"char_{job.job_id}_{char_lora_name_for_graph}" if char_lora_name_for_graph is not None else None
     pos_pts = job.effective_positive_points()
     anchor_px = (
         normalized_point_to_pixel(pos_pts[0][0], pos_pts[0][1], meta["width"], meta["height"])
@@ -1070,8 +1188,16 @@ def dry_run_character_swap(
         "total_frames": meta["total_frames"],
         "chunks": len(chunks),
         "preview_quant": preview_quant,
-        "character_lora": str(char_lora_path) if char_lora_path is not None else None,
-        "character_lora_strength": job.character_lora_strength if char_lora_path is not None else None,
+        "character_lora": (
+            remote_char_lora_src
+            if remote_char_lora_src is not None
+            else (str(char_lora_path) if char_lora_path is not None else None)
+        ),
+        "character_lora_strength": (
+            job.character_lora_strength
+            if (remote_char_lora_src is not None or char_lora_path is not None)
+            else None
+        ),
         "voice_swap_enabled": will_swap_voice,
         "points_preview_png": points_preview_png,
         "bootstrap_script": str(bootstrap_py),
@@ -1390,6 +1516,7 @@ def run_character_swap(
 
     meta = _estimate_source_clip(effective_job, job_dir)
     char_lora_path = _resolve_character_lora(effective_job, job_dir)
+    remote_char_lora_src = _resolve_remote_character_lora(effective_job)
     inputs_dir = job_dir / "inputs"
     renders_dir = job_dir / "renders"
     review_dir = job_dir / "review"
@@ -1492,13 +1619,28 @@ def run_character_swap(
         upload_file(session_name, prepared_video_path, f"/content/ComfyUI/input/{remote_vid_name}")
         upload_file(session_name, prepared_char_path, f"/content/ComfyUI/input/{remote_char_name}")
         remote_char_lora_name: Optional[str] = None
-        if char_lora_path is not None:
-            remote_char_lora_name = f"char_{effective_job.job_id}_{char_lora_path.name}"
-            console.print(
-                f"[cyan]Uploading character LoRA {char_lora_path.name} "
-                f"(strength={effective_job.character_lora_strength:.2f})...[/cyan]"
+        if remote_char_lora_src is not None:
+            remote_char_lora_name = f"char_{effective_job.job_id}_{Path(remote_char_lora_src).name}"
+            _stage_character_lora_remote(
+                session_name,
+                build_dir,
+                target_remote_path=f"/content/ComfyUI/models/loras/{remote_char_lora_name}",
+                remote_source_path=remote_char_lora_src,
             )
-            upload_file(session_name, char_lora_path, f"/content/ComfyUI/models/loras/{remote_char_lora_name}")
+        elif char_lora_path is not None:
+            remote_char_lora_name = f"char_{effective_job.job_id}_{char_lora_path.name}"
+            target_remote_lora = f"/content/ComfyUI/models/loras/{remote_char_lora_name}"
+            if not _stage_character_lora_remote(
+                session_name,
+                build_dir,
+                target_remote_path=target_remote_lora,
+                local_lora_path=char_lora_path,
+            ):
+                console.print(
+                    f"[cyan]Uploading character LoRA {char_lora_path.name} "
+                    f"(strength={effective_job.character_lora_strength:.2f})...[/cyan]"
+                )
+                upload_file(session_name, char_lora_path, target_remote_lora)
 
         graph = build_wan_animate_comfy_prompt(
             effective_job,

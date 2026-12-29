@@ -1245,3 +1245,57 @@ def test_character_lora_slot_graph_dryrun_and_cli(tmp_path: Path) -> None:
     ]
     assert len(char_loras) == 1
     assert char_loras[0]["strength_model"] == pytest.approx(0.6)
+
+
+def test_remote_character_lora_dryrun_and_reuse(tmp_path: Path) -> None:
+    from h3studio.character_swap import _stage_character_lora_remote
+
+    src_video = _make_sample_video(tmp_path / "dance.mp4", width=320, height=560, duration=1.0, with_audio=False)
+    src_char = _make_sample_image(tmp_path / "char.png", size=(320, 560))
+    swaps_root = tmp_path / "swaps"
+    remote_lora = "/content/drive/MyDrive/cineforge/loras/qinghe_face/qinghe_face_wan21_animate.safetensors"
+
+    # 1. CLI accepts remote /content/... path with no local file check
+    runner = CliRunner()
+    r_init = runner.invoke(
+        app,
+        [
+            "char-swap-init",
+            "--video", str(src_video),
+            "--character", str(src_char),
+            "--job-id", "remote_lora",
+            "--mode", "move",
+            "--character-lora", remote_lora,
+            "--character-lora-strength", "0.65",
+            "--swaps-dir", str(swaps_root),
+        ],
+    )
+    assert r_init.exit_code == 0, r_init.output
+    job_json = swaps_root / "remote_lora" / "swap_job.json"
+    r_dry = runner.invoke(app, ["char-swap", "--job", str(job_json), "--dry-run"])
+    assert r_dry.exit_code == 0, r_dry.output
+    saved_graph = json.loads((swaps_root / "remote_lora" / ".build" / "wan_graph.json").read_text(encoding="utf-8"))
+    char_loras = [
+        n["inputs"]
+        for n in saved_graph.values()
+        if n["class_type"] == "LoraLoaderModelOnly" and n["inputs"]["lora_name"].startswith("char_remote_lora_")
+    ]
+    assert len(char_loras) == 1
+    assert char_loras[0]["lora_name"] == "char_remote_lora_qinghe_face_wan21_animate.safetensors"
+
+    # 2. _stage_character_lora_remote reuses matching local LoRA found on VM (no upload)
+    local_lora = tmp_path / "qinghe_face_wan21_animate.safetensors"
+    local_lora.write_bytes(b"FAKE_MATCHING_LORA")
+    build_dir = swaps_root / "remote_lora" / ".build"
+    fake_done = type("R", (), {"returncode": 0, "stdout": "LORA_STAGED=REUSED:/content/lora_work/qinghe_face/out/wan21_animate/qinghe_face_wan21_animate.safetensors\n", "stderr": ""})()
+    with patch("h3studio.character_swap.exec_python_file", return_value=fake_done) as mock_exec:
+        reused = _stage_character_lora_remote(
+            "sess",
+            build_dir,
+            target_remote_path="/content/ComfyUI/models/loras/char_test.safetensors",
+            local_lora_path=local_lora,
+        )
+    assert reused is True
+    assert mock_exec.call_count == 1
+    script_text = (build_dir / "stage_char_lora.py").read_text(encoding="utf-8")
+    assert "/content/drive/MyDrive/cineforge" in script_text

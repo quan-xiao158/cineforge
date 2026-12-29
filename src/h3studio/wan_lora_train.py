@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import tarfile
+import tempfile
 import time
 import uuid
 from datetime import datetime, timezone
@@ -101,6 +102,8 @@ class WanLoraTrainConfig(BaseModel):
     precision: Literal["auto", "bf16", "fp8"] = "auto"
     generate_samples: bool = True
     download_checkpoints: bool = True
+    gdrive_dir: Optional[str] = None
+    skip_local_download: bool = False
 
     @field_validator("name")
     @classmethod
@@ -863,6 +866,45 @@ def _parse_marker_value(stdout: str, prefix: str) -> Optional[str]:
     return None
 
 
+def _check_remote_file_exists(session_name: str, remote_path: str) -> bool:
+    with tempfile.TemporaryDirectory(prefix="cineforge_rcheck_") as tmp_dir_str:
+        script = Path(tmp_dir_str) / "check_exists.py"
+        script.write_text(
+            "from pathlib import Path\n"
+            f"p = Path({remote_path!r})\n"
+            "print('REMOTE_EXISTS=' + ('1' if (p.is_file() and p.stat().st_size > 0) else '0'), flush=True)\n",
+            encoding="utf-8",
+        )
+        res = exec_python_file(session_name, script, timeout=60, max_retries=2)
+    return _parse_marker_value(res.stdout, "REMOTE_EXISTS=") == "1"
+
+
+def _sync_remote_file_to_gdrive(session_name: str, remote_src: str, gdrive_dst: str) -> bool:
+    with tempfile.TemporaryDirectory(prefix="cineforge_gsync_") as tmp_dir_str:
+        script = Path(tmp_dir_str) / "sync_to_gdrive.py"
+        script.write_text(
+            "import os, shutil\n"
+            "from pathlib import Path\n"
+            "drive_root = Path('/content/drive/MyDrive')\n"
+            "if not drive_root.is_dir():\n"
+            "    print('GDRIVE_SYNC=NOT_MOUNTED', flush=True)\n"
+            "    raise SystemExit(0)\n"
+            f"src = Path({remote_src!r})\n"
+            f"dst = Path({gdrive_dst!r})\n"
+            "if not src.is_file() or src.stat().st_size == 0:\n"
+            "    print('GDRIVE_SYNC=SRC_MISSING', flush=True)\n"
+            "    raise SystemExit(0)\n"
+            "dst.parent.mkdir(parents=True, exist_ok=True)\n"
+            "tmp = dst.with_suffix(dst.suffix + '.part')\n"
+            "shutil.copy2(src, tmp)\n"
+            "os.replace(tmp, dst)\n"
+            "print('GDRIVE_SYNC=OK', flush=True)\n",
+            encoding="utf-8",
+        )
+        res = exec_python_file(session_name, script, timeout=300, max_retries=2)
+    return _parse_marker_value(res.stdout, "GDRIVE_SYNC=") == "OK"
+
+
 def _build_samples_preview(sample_paths: list[Path], out_path: Path) -> Optional[Path]:
     valid = [p for p in sample_paths if p.is_file()]
     if not valid:
@@ -1083,7 +1125,9 @@ def run_wan_lora_training(
     samples_preview_png: Optional[Path] = None
     samples_previews: dict[str, Optional[str]] = {}
     final_lora_local = out_dir / f"{cfg.name}.safetensors"
+    final_lora_reported: Optional[str] = None
     final_loras: dict[str, str] = {}
+    gdrive_loras: dict[str, str] = {}
     remote_finals: dict[str, str] = {}
 
     with ColabSessionGuard(
@@ -1161,6 +1205,11 @@ def run_wan_lora_training(
                 if expert
                 else f"/content/lora_work/{cfg.name}/out/{final_name}"
             )
+            gdrive_final_remote = (
+                f"{cfg.gdrive_dir.rstrip('/')}/{cfg.name}/{final_name}"
+                if cfg.gdrive_dir
+                else None
+            )
             pass_label = f"{model_label} [{expert}]" if expert else model_label
             if local_final.is_file() and local_final.stat().st_size > 0:
                 size_mb = local_final.stat().st_size / (1024 * 1024)
@@ -1168,11 +1217,28 @@ def run_wan_lora_training(
                     f"[green]Reusing existing local LoRA {local_final.name} ({size_mb:.1f} MB); "
                     f"skipping {pass_label} re-training.[/green]"
                 )
+                if gdrive_final_remote and _check_remote_file_exists(session_name, gdrive_final_remote):
+                    gdrive_loras[expert or "default"] = gdrive_final_remote
                 if expert:
                     final_loras[expert] = str(local_final)
                     remote_finals[expert] = expected_remote_final
                 else:
+                    final_lora_reported = str(local_final)
                     remote_finals["default"] = expected_remote_final
+                continue
+
+            if gdrive_final_remote and _check_remote_file_exists(session_name, gdrive_final_remote):
+                console.print(
+                    f"[green]Reusing existing Google Drive LoRA {gdrive_final_remote}; "
+                    f"skipping {pass_label} re-training.[/green]"
+                )
+                gdrive_loras[expert or "default"] = gdrive_final_remote
+                if expert:
+                    final_loras[expert] = gdrive_final_remote
+                    remote_finals[expert] = gdrive_final_remote
+                else:
+                    final_lora_reported = gdrive_final_remote
+                    remote_finals["default"] = gdrive_final_remote
                 continue
 
             attempt_id = uuid.uuid4().hex[:10]
@@ -1215,10 +1281,33 @@ def run_wan_lora_training(
                 raise TimeoutError(f"LoRA training ({pass_label}) exceeded max_wait_sec={max_wait_sec}s.")
 
             remote_final = str(done_info["final_lora"])
-            console.print(f"[cyan]Downloading final LoRA {remote_final}...[/cyan]")
-            download_file(session_name, remote_final, local_final)
+            synced_to_gdrive = False
+            if gdrive_final_remote:
+                if _sync_remote_file_to_gdrive(session_name, remote_final, gdrive_final_remote):
+                    synced_to_gdrive = True
+                    gdrive_loras[expert or "default"] = gdrive_final_remote
+                    console.print(f"[green]Backed up LoRA to Google Drive:[/green] {gdrive_final_remote}")
+                else:
+                    console.print(
+                        "[yellow]WARN:[/yellow] /content/drive/MyDrive is not mounted on Colab; "
+                        "falling back to local download."
+                    )
+
+            if cfg.skip_local_download and synced_to_gdrive:
+                console.print(f"[cyan]Skipping local download for {final_name} (saved on Google Drive).[/cyan]")
+                if expert:
+                    final_loras[expert] = gdrive_final_remote or remote_final
+                else:
+                    final_lora_reported = gdrive_final_remote or remote_final
+            else:
+                console.print(f"[cyan]Downloading final LoRA {remote_final}...[/cyan]")
+                download_file(session_name, remote_final, local_final)
+                if expert:
+                    final_loras[expert] = str(local_final)
+                else:
+                    final_lora_reported = str(local_final)
+
             if expert:
-                final_loras[expert] = str(local_final)
                 remote_finals[expert] = remote_final
             else:
                 remote_finals["default"] = remote_final
@@ -1277,6 +1366,12 @@ def run_wan_lora_training(
                             download_file(session_name, remote_sample, local_sample)
                             batch_samples.append(local_sample)
                             downloaded_samples.append(local_sample)
+                            if cfg.gdrive_dir:
+                                _sync_remote_file_to_gdrive(
+                                    session_name,
+                                    remote_sample,
+                                    f"{cfg.gdrive_dir.rstrip('/')}/{cfg.name}/samples/{local_sample.name}",
+                                )
                         preview_path = _build_samples_preview(batch_samples, preview_out)
                         samples_previews[key] = str(preview_path) if preview_path else None
                         if samples_preview_png is None and preview_path is not None:
@@ -1326,11 +1421,13 @@ def run_wan_lora_training(
         "dataset_sha256": pack_info["sha256"],
         "config": cfg.model_dump(mode="json"),
         "gpu_state": boot_state,
-        "final_lora": final_loras["low_noise"] if (is_wan22 or is_both) else str(final_lora_local),
+        "final_lora": final_loras["low_noise"] if (is_wan22 or is_both) else (final_lora_reported or str(final_lora_local)),
         "checkpoints": downloaded_ckpts,
         "samples": [str(p) for p in downloaded_samples],
         "samples_preview_png": str(samples_preview_png) if samples_preview_png else None,
     }
+    if gdrive_loras:
+        manifest["gdrive_loras"] = gdrive_loras
     if is_wan22 or is_both:
         manifest["final_loras"] = final_loras
     if is_both:
