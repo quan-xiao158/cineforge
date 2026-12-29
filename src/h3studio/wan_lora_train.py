@@ -100,6 +100,7 @@ class WanLoraTrainConfig(BaseModel):
     seed: int = 42
     precision: Literal["auto", "bf16", "fp8"] = "auto"
     generate_samples: bool = True
+    download_checkpoints: bool = True
 
     @field_validator("name")
     @classmethod
@@ -1155,6 +1156,25 @@ def run_wan_lora_training(
         )
 
         for expert, runner_path, local_final, final_name in passes:
+            expected_remote_final = (
+                f"/content/lora_work/{cfg.name}/out/{expert}/{final_name}"
+                if expert
+                else f"/content/lora_work/{cfg.name}/out/{final_name}"
+            )
+            pass_label = f"{model_label} [{expert}]" if expert else model_label
+            if local_final.is_file() and local_final.stat().st_size > 0:
+                size_mb = local_final.stat().st_size / (1024 * 1024)
+                console.print(
+                    f"[green]Reusing existing local LoRA {local_final.name} ({size_mb:.1f} MB); "
+                    f"skipping {pass_label} re-training.[/green]"
+                )
+                if expert:
+                    final_loras[expert] = str(local_final)
+                    remote_finals[expert] = expected_remote_final
+                else:
+                    remote_finals["default"] = expected_remote_final
+                continue
+
             attempt_id = uuid.uuid4().hex[:10]
             runner_path.write_text(
                 generate_lora_train_runner_script(
@@ -1167,7 +1187,6 @@ def run_wan_lora_training(
                 ),
                 encoding="utf-8",
             )
-            pass_label = f"{model_label} [{expert}]" if expert else model_label
             console.print(
                 f"[cyan]Starting {pass_label} LoRA training ({cfg.max_train_steps} steps, "
                 f"rank={cfg.network_dim}, alpha={cfg.network_alpha}, lr={cfg.learning_rate})...[/cyan]"
@@ -1204,13 +1223,14 @@ def run_wan_lora_training(
             else:
                 remote_finals["default"] = remote_final
 
-            for remote_ckpt in done_info.get("checkpoints") or []:
-                ckpt_name = Path(remote_ckpt).name
-                if ckpt_name == final_name:
-                    continue
-                local_ckpt = ckpt_dir / ckpt_name
-                download_file(session_name, remote_ckpt, local_ckpt)
-                downloaded_ckpts.append(str(local_ckpt))
+            if cfg.download_checkpoints:
+                for remote_ckpt in done_info.get("checkpoints") or []:
+                    ckpt_name = Path(remote_ckpt).name
+                    if ckpt_name == final_name:
+                        continue
+                    local_ckpt = ckpt_dir / ckpt_name
+                    download_file(session_name, remote_ckpt, local_ckpt)
+                    downloaded_ckpts.append(str(local_ckpt))
 
         if cfg.generate_samples:
             if is_both:

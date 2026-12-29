@@ -610,3 +610,87 @@ def test_both_dry_run_and_mocked_e2e(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert manifest["model_version"] == "both"
     assert manifest["final_loras"] == res["final_loras"]
     assert manifest["samples_previews"] == res["samples_previews"]
+
+
+def test_lora_both_resume_and_skip_checkpoints(tmp_path: Path, monkeypatch) -> None:
+    ds = _make_dataset(tmp_path, count=4)
+    out_root = tmp_path / "loras"
+    preexisting_dir = out_root / "mock_resume"
+    preexisting_dir.mkdir(parents=True, exist_ok=True)
+    preexisting_low = preexisting_dir / "mock_resume_low_noise.safetensors"
+    preexisting_low.write_bytes(b"EXISTING_LOW_NOISE_LORA")
+
+    exec_calls: list[str] = []
+    downloaded_paths: list[str] = []
+
+    class DummyGuard:
+        def __init__(self, **kwargs) -> None:
+            self.allocated_gpu = "G4"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args) -> None:
+            return None
+
+    def fake_exec(session: str, script_path: Path, timeout: int = 3600):
+        exec_calls.append(script_path.name)
+        if script_path.name == "lora_bootstrap.py":
+            state = {
+                "gpu": "RTX PRO 6000 Blackwell",
+                "vram_gb": 95.0,
+                "mode": "bf16",
+                "use_fp8_base": False,
+                "blocks_to_swap": 0,
+                "cached_files": 8,
+                "dataset_count": 4,
+            }
+            return SimpleNamespace(returncode=0, stdout=f"LORA_BOOTSTRAP_STATE={json.dumps(state)}\n", stderr="")
+        for expert in ("low_noise", "high_noise", "wan21_animate"):
+            if script_path.name == f"lora_train_runner_{expert}.py":
+                info = {
+                    "final_lora": f"/content/lora_work/mock_resume/out/{expert}/mock_resume_{expert}.safetensors",
+                    "checkpoints": [
+                        f"/content/lora_work/mock_resume/out/{expert}/mock_resume_{expert}-000400.safetensors",
+                        f"/content/lora_work/mock_resume/out/{expert}/mock_resume_{expert}.safetensors",
+                    ],
+                    "elapsed_s": 400.0,
+                }
+                return SimpleNamespace(returncode=0, stdout=f"LORA_TRAIN_DONE={json.dumps(info)}\n", stderr="")
+        raise AssertionError(f"Unexpected script call: {script_path.name}")
+
+    def fake_download(session: str, remote_path: str, local_path: Path):
+        downloaded_paths.append(remote_path)
+        local_path.parent.mkdir(parents=True, exist_ok=True)
+        local_path.write_bytes(b"SAFETENSORS_STUB")
+        return local_path
+
+    import h3studio.wan_lora_train as mod
+
+    monkeypatch.setattr(mod, "check_auth_nonblocking", lambda: {"authenticated": True, "reason": "ok"})
+    monkeypatch.setattr(mod, "ColabSessionGuard", DummyGuard)
+    monkeypatch.setattr(mod, "upload_file", lambda session, lp, rp: None)
+    monkeypatch.setattr(mod, "exec_python_file", fake_exec)
+    monkeypatch.setattr(mod, "download_file", fake_download)
+
+    cfg = WanLoraTrainConfig(
+        name="mock_resume",
+        dataset_dir=str(ds),
+        model_version="both",
+        generate_samples=False,
+        download_checkpoints=False,
+    )
+    res = run_wan_lora_training(cfg, out_root, gpu="G4", dry_run=False)
+
+    assert exec_calls == [
+        "lora_bootstrap.py",
+        "lora_train_runner_high_noise.py",
+        "lora_train_runner_wan21_animate.py",
+    ]
+    assert downloaded_paths == [
+        "/content/lora_work/mock_resume/out/high_noise/mock_resume_high_noise.safetensors",
+        "/content/lora_work/mock_resume/out/wan21_animate/mock_resume_wan21_animate.safetensors",
+    ]
+    assert preexisting_low.read_bytes() == b"EXISTING_LOW_NOISE_LORA"
+    assert res["checkpoints"] == []
+    assert set(res["final_loras"].keys()) == {"low_noise", "high_noise", "wan21_animate"}

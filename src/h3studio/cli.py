@@ -1517,6 +1517,11 @@ def lora_train(
     seed: int = typer.Option(42, "--seed", help="Random seed."),
     precision: Literal["auto", "bf16", "fp8"] = typer.Option("auto", "--precision", help="Training precision: auto, bf16, or fp8."),
     samples: bool = typer.Option(True, "--samples/--no-samples", help="Render 2 unseen-scene preview images after training."),
+    download_checkpoints: bool = typer.Option(
+        True,
+        "--download-checkpoints/--no-download-checkpoints",
+        help="Download intermediate step checkpoints after each training pass (disable to save transfer time on large 14B LoRAs).",
+    ),
     gpu: str = typer.Option("G4", "--gpu", help="Preferred Colab GPU type: G4, A100, H100, or L4."),
     high_mem: bool = typer.Option(True, "--high-mem/--no-high-mem", help="Request high-RAM Colab runtime."),
     auto_stop: bool = typer.Option(True, "--auto-stop/--keep-alive", help="Auto-stop Colab runtime after training finishes."),
@@ -1539,6 +1544,7 @@ def lora_train(
         seed=seed,
         precision=precision,
         generate_samples=samples,
+        download_checkpoints=download_checkpoints,
     )
     root = output_dir or (_default_swaps_root() / "loras")
     try:

@@ -27,6 +27,7 @@ SESSIONS_STATE_PATH = Path("~/.config/colab-cli/sessions.json").expanduser()
 COLAB_PUBLIC_API_BASE = "https://colaboratory.googleapis.com"
 SINGLE_SHAPE_GPUS = frozenset({"G4", "H100", "L4"})
 _LARGE_UPLOAD_CHUNK_BYTES = 32 * 1024 * 1024  # 32 MiB (~43 MiB base64 JSON, well under Colab Jupyter limit)
+_LARGE_DOWNLOAD_CHUNK_BYTES = 32 * 1024 * 1024  # 32 MiB (~43 MiB base64 JSON, well under Colab Jupyter limit)
 
 _RUNTIME_NAME_BY_ENDPOINT: dict[str, str] = {}
 
@@ -1074,7 +1075,7 @@ def upload_file(
     )
 
 
-def download_file(
+def _download_single_file(
     session_name: str,
     remote_path: str,
     local_path: Path,
@@ -1083,7 +1084,7 @@ def download_file(
     max_retries: int = 4,
     retry_delays: tuple[float, ...] = (5.0, 10.0, 20.0, 30.0),
 ) -> Path:
-    """Download a remote file from the Colab session to local_path with proxy-token refresh and retries."""
+    """Download a single remote file (or chunk) with proxy-token refresh and retries."""
     local_path.parent.mkdir(parents=True, exist_ok=True)
     last_detail = ""
     for attempt in range(max_retries + 1):
@@ -1123,6 +1124,173 @@ def download_file(
 
     raise ColabCommandError(
         f"colab download failed for {remote_path} -> {local_path}:\n{last_detail}"
+    )
+
+
+def _download_large_file_chunked(
+    session_name: str,
+    remote_path: str,
+    local_path: Path,
+    timeout: int = 600,
+    *,
+    max_retries: int = 4,
+    retry_delays: tuple[float, ...] = (5.0, 10.0, 20.0, 30.0),
+) -> Path:
+    """Download a remote file using 32 MiB chunks and SHA-256 verification when larger than threshold."""
+    local_path.parent.mkdir(parents=True, exist_ok=True)
+    local_size = local_path.stat().st_size if local_path.is_file() else -1
+    local_sha = _file_sha256(local_path) if local_size > _LARGE_DOWNLOAD_CHUNK_BYTES else ""
+    remote_stage = f"/content/_cineforge_dl_{uuid.uuid4().hex[:10]}"
+
+    with tempfile.TemporaryDirectory(prefix="cineforge_download_") as tmp_dir_str:
+        tmp_dir = Path(tmp_dir_str)
+        prep_script = tmp_dir / "prepare_download.py"
+        prep_script.write_text(
+            "import hashlib, json, shutil\n"
+            "from pathlib import Path\n"
+            f"remote = Path({remote_path!r})\n"
+            f"stage = Path({remote_stage!r})\n"
+            f"chunk_bytes = {_LARGE_DOWNLOAD_CHUNK_BYTES}\n"
+            f"local_size = {local_size}\n"
+            f"local_sha = {local_sha!r}\n"
+            "if not remote.is_file():\n"
+            "    raise FileNotFoundError(f'Remote file not found: {remote}')\n"
+            "size = remote.stat().st_size\n"
+            "if size <= chunk_bytes:\n"
+            "    print('DL_INFO=' + json.dumps({'chunked': False, 'size': size}), flush=True)\n"
+            "    raise SystemExit(0)\n"
+            "h = hashlib.sha256()\n"
+            "with remote.open('rb') as fh:\n"
+            "    for blk in iter(lambda: fh.read(4 * 1024 * 1024), b''):\n"
+            "        h.update(blk)\n"
+            "sha = h.hexdigest()\n"
+            "if local_sha and local_size == size and sha == local_sha:\n"
+            "    print('DL_INFO=' + json.dumps({'match': True, 'size': size, 'sha256': sha}), flush=True)\n"
+            "    raise SystemExit(0)\n"
+            "shutil.rmtree(stage, ignore_errors=True)\n"
+            "stage.mkdir(parents=True, exist_ok=True)\n"
+            "parts = []\n"
+            "with remote.open('rb') as src:\n"
+            "    idx = 0\n"
+            "    while True:\n"
+            "        data = src.read(chunk_bytes)\n"
+            "        if not data:\n"
+            "            break\n"
+            "        name = f'part_{idx:04d}'\n"
+            "        (stage / name).write_bytes(data)\n"
+            "        parts.append(name)\n"
+            "        idx += 1\n"
+            "print('DL_INFO=' + json.dumps({'chunked': True, 'size': size, 'sha256': sha, 'stage': str(stage), 'parts': parts}), flush=True)\n",
+            encoding="utf-8",
+        )
+        prep_res = exec_python_file(session_name, prep_script, timeout=300)
+        info: Optional[dict[str, Any]] = None
+        for line in reversed(prep_res.stdout.splitlines()):
+            if line.startswith("DL_INFO="):
+                try:
+                    info = json.loads(line.split("=", 1)[1].strip())
+                    break
+                except json.JSONDecodeError:
+                    break
+        if info is None:
+            raise ColabCommandError(
+                f"Chunked download preparation did not emit DL_INFO for {remote_path}.\n"
+                f"STDOUT:\n{prep_res.stdout}\nSTDERR:\n{prep_res.stderr}"
+            )
+
+        if info.get("match"):
+            print(
+                f"[colab_bridge] Local {local_path.name} already matches remote (sha256); skipping download.",
+                file=sys.stderr,
+                flush=True,
+            )
+            return local_path
+
+        if not info.get("chunked"):
+            return _download_single_file(
+                session_name,
+                remote_path,
+                local_path,
+                timeout=timeout,
+                max_retries=max_retries,
+                retry_delays=retry_delays,
+            )
+
+        parts = list(info["parts"])
+        want_sha = str(info["sha256"])
+        stage = str(info["stage"])
+        size_mb = int(info["size"]) / (1024 * 1024)
+        print(
+            f"[colab_bridge] Downloading {Path(remote_path).name} ({size_mb:.1f} MiB) in {len(parts)} chunk(s)...",
+            file=sys.stderr,
+            flush=True,
+        )
+        tmp_out = local_path.with_suffix(local_path.suffix + ".part")
+        chunk_timeout = min(timeout, 180)
+        try:
+            h = hashlib.sha256()
+            with tmp_out.open("wb") as dst:
+                for idx, part_name in enumerate(parts, start=1):
+                    part_local = tmp_dir / part_name
+                    try:
+                        _download_single_file(
+                            session_name,
+                            f"{stage}/{part_name}",
+                            part_local,
+                            timeout=chunk_timeout,
+                            max_retries=max_retries,
+                            retry_delays=retry_delays,
+                        )
+                        with part_local.open("rb") as src:
+                            for blk in iter(lambda: src.read(4 * 1024 * 1024), b""):
+                                dst.write(blk)
+                                h.update(blk)
+                    finally:
+                        part_local.unlink(missing_ok=True)
+                    print(
+                        f"[colab_bridge]   chunk {idx}/{len(parts)} downloaded ({part_name})",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+            got_sha = h.hexdigest()
+            if got_sha != want_sha:
+                tmp_out.unlink(missing_ok=True)
+                raise ColabCommandError(
+                    f"SHA-256 mismatch downloading {remote_path}: got {got_sha}, want {want_sha}"
+                )
+            os.replace(tmp_out, local_path)
+            return local_path
+        finally:
+            if tmp_out.exists():
+                tmp_out.unlink(missing_ok=True)
+            cleanup_script = tmp_dir / "cleanup_download.py"
+            cleanup_script.write_text(
+                f"import shutil\nshutil.rmtree({stage!r}, ignore_errors=True)\n",
+                encoding="utf-8",
+            )
+            try:
+                exec_python_file(session_name, cleanup_script, timeout=60, max_retries=1)
+            except Exception:
+                pass
+
+
+def download_file(
+    session_name: str,
+    remote_path: str,
+    local_path: Path,
+    timeout: int = 600,
+    *,
+    max_retries: int = 4,
+    retry_delays: tuple[float, ...] = (5.0, 10.0, 20.0, 30.0),
+) -> Path:
+    """Download a remote file from the Colab session to local_path with 32 MiB chunking and retries."""
+    return _download_large_file_chunked(
+        session_name,
+        remote_path,
+        local_path,
+        timeout=timeout,
+        max_retries=max_retries,
+        retry_delays=retry_delays,
     )
 
 
