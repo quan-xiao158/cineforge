@@ -272,6 +272,7 @@ def test_doctor_zero_side_effect_and_setup(tmp_path: Path, monkeypatch: pytest.M
         "CINEFORGE_VAULT_DIR",
         "ARK_API_KEY",
         "VOLC_ARK_API_KEY",
+        "BELLA_API_KEY",
         "GEMINI_API_KEY",
         "COLAB_QUOTA_PROJECT",
         "BLENDER_BIN",
@@ -286,6 +287,7 @@ def test_doctor_zero_side_effect_and_setup(tmp_path: Path, monkeypatch: pytest.M
     assert {item["name"] for item in report["required"]} == {"python", "ffmpeg", "catalog_db"}
     assert {item["name"] for item in report["optional"]} == {
         "volcengine",
+        "bella",
         "colab",
         "gemini_media",
         "flow",

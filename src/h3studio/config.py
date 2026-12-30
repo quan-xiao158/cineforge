@@ -106,6 +106,11 @@ def get_ark_base_url() -> str:
     return val.rstrip("/") if val else DEFAULT_ARK_BASE_URL
 
 
+def get_bella_api_key() -> Optional[str]:
+    """Return Bella API key from BELLA_API_KEY."""
+    return os.environ.get("BELLA_API_KEY", "").strip() or None
+
+
 def get_tos_config() -> Optional[dict[str, str]]:
     """Return Volcengine TOS S3-compatible upload credentials if fully configured."""
     bucket = os.environ.get("VOLC_TOS_BUCKET", "").strip()

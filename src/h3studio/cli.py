@@ -30,6 +30,14 @@ from h3studio.audio_studio import (
     local_audio_model_status,
     register_voice_profile,
 )
+from h3studio.bella import (
+    BELLA_IMAGE_MODELS,
+    DEFAULT_BELLA_IMAGE_MODEL,
+    BellaConfigError,
+    check_bella_status,
+    generate_bella_image,
+    generate_bella_images,
+)
 from h3studio.blender_previs import check_blender_version
 from h3studio.character_swap import (
     init_character_swap_job,
@@ -157,6 +165,14 @@ def models() -> None:
         i_table.add_row(alias, meta["model_id"], meta["desc"])
     console.print(i_table)
 
+    b_table = Table(title="Bella Image Models (cineforge bella-image / cineforge generate-keyframe --provider bella)")
+    b_table.add_column("Model", style="cyan", no_wrap=True)
+    b_table.add_column("Default Size", justify="center")
+    b_table.add_column("Description")
+    for model_name, meta in BELLA_IMAGE_MODELS.items():
+        b_table.add_row(model_name, meta["default_size"], meta["desc"])
+    console.print(b_table)
+
     console.print(
         "\n[bold]Colab GPU Backends:[/bold]\n"
         "  • [cyan]MiniMax-H3[/cyan] (--backend colab_h3): t2va / fl2va / ref2va + Blender Depth ControlNet on G4/A100/H100.\n"
@@ -177,6 +193,23 @@ def volc_status() -> None:
     console.print(
         f"[yellow]Volcengine Ark NOT ready ({info['reason']}).[/yellow]\n"
         "Set ARK_API_KEY=... in `.env` (see `.env.example`) or export ARK_API_KEY in your shell."
+    )
+    raise typer.Exit(code=2)
+
+
+@app.command("bella-status")
+def bella_status() -> None:
+    """Check BELLA_API_KEY configuration and Bella /models reachability."""
+    info = check_bella_status()
+    if info["authenticated"]:
+        models_str = ", ".join(info["models"])
+        console.print(
+            f"[green]Bella Image API ready.[/green] base_url={info['base_url']} | models={models_str}"
+        )
+        return
+    console.print(
+        f"[yellow]Bella Image API NOT ready ({info['reason']}).[/yellow]\n"
+        "Set BELLA_API_KEY=... in `.env` (see `.env.example`) or export BELLA_API_KEY in your shell."
     )
     raise typer.Exit(code=2)
 
@@ -320,24 +353,78 @@ def extract_frame_cmd(
     console.print(f"[green]Saved {position} frame:[/green] {result}")
 
 
+@app.command("bella-image")
+def bella_image_cmd(
+    prompt: str = typer.Option(..., "--prompt", "-p", help="Image generation or edit prompt."),
+    out: Path = typer.Option(..., "--out", "-o", help="Output image path (or directory when --n > 1)."),
+    ref: list[str] = typer.Option([], "--ref", help="Optional reference image path(s) or http(s):// URL(s)."),
+    model: Literal["doubao-seedream-5.5-edits", "gpt-image-2-edits"] = typer.Option(
+        DEFAULT_BELLA_IMAGE_MODEL,
+        "--model",
+        "-m",
+        help="Bella image model: doubao-seedream-5.5-edits or gpt-image-2-edits.",
+    ),
+    size: Optional[str] = typer.Option(None, "--size", help="Optional image size (defaults per model)."),
+    n: int = typer.Option(1, "--n", min=1, help="Number of images to generate."),
+) -> None:
+    """Generate or edit image(s) via Bella Image API."""
+    try:
+        if n == 1 and not out.is_dir():
+            result = generate_bella_image(
+                prompt,
+                out,
+                ref_images=ref or None,
+                model=model,
+                size=size,
+            )
+            console.print(f"[green]Generated Bella image:[/green] {result}")
+            return
+        if out.is_dir() or not out.suffix:
+            out_dir, prefix = out, "bella"
+        else:
+            out_dir, prefix = out.parent, out.stem
+        results = generate_bella_images(
+            prompt,
+            out_dir,
+            ref_images=ref or None,
+            model=model,
+            size=size,
+            n=n,
+            prefix=prefix,
+        )
+        for path in results:
+            console.print(f"[green]Generated Bella image:[/green] {path}")
+    except BellaConfigError as exc:
+        console.print(f"[yellow]{exc}[/yellow]")
+        raise typer.Exit(code=2)
+
+
 @app.command("generate-keyframe")
 def generate_keyframe_cmd(
     prompt: str = typer.Option(..., "--prompt", "-p", help="Image generation prompt."),
     out: Path = typer.Option(..., "--out", "-o", help="Output PNG path."),
     ref: list[Path] = typer.Option([], "--ref", help="Optional reference image path(s)."),
-    provider: Literal["auto", "volcengine"] = typer.Option("volcengine", "--provider", help="Image API provider: volcengine (or auto)."),
-    model: Optional[str] = typer.Option(None, "--model", help="Volcengine Seedream model alias or ID (e.g. seedream-5.5)."),
-    size: str = typer.Option("2K", "--size", help="Image size for Seedream (e.g. 2K, 1K, 1280x720)."),
+    provider: Literal["auto", "volcengine", "bella"] = typer.Option(
+        "volcengine",
+        "--provider",
+        help="Image API provider: volcengine, bella, or auto.",
+    ),
+    model: Optional[str] = typer.Option(None, "--model", help="Model alias or ID (e.g. seedream-5.5, doubao-seedream-5.5-edits, gpt-image-2-edits)."),
+    size: Optional[str] = typer.Option(None, "--size", help="Optional image size (Volcengine defaults to 2K; Bella defaults per model)."),
 ) -> None:
-    """Generate a keyframe image using Volcengine Ark Seedream Image API."""
-    result = generate_keyframe(
-        prompt,
-        out,
-        ref_images=ref or None,
-        provider=provider,
-        model=model,
-        size=size,
-    )
+    """Generate a keyframe image using Volcengine Ark Seedream or Bella Image API."""
+    try:
+        result = generate_keyframe(
+            prompt,
+            out,
+            ref_images=ref or None,
+            provider=provider,
+            model=model,
+            size=size,
+        )
+    except BellaConfigError as exc:
+        console.print(f"[yellow]{exc}[/yellow]")
+        raise typer.Exit(code=2)
     console.print(f"[green]Generated keyframe:[/green] {result}")
 
 

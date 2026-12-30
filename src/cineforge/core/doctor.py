@@ -183,6 +183,7 @@ def run_doctor(base_dir: Optional[Path] = None) -> dict[str, Any]:
     ]
 
     ark_key = _env_lookup(env_map, "ARK_API_KEY", "VOLC_ARK_API_KEY")
+    bella_key = _env_lookup(env_map, "BELLA_API_KEY")
     has_colab_tok = _has_cached_colab_token()
     colab_qp = _find_colab_quota_project(env_map)
     gemini_key = _env_lookup(env_map, "GEMINI_API_KEY")
@@ -225,6 +226,13 @@ def run_doctor(base_dir: Optional[Path] = None) -> dict[str, Any]:
             "ok" if ark_key else "not_configured",
             "ARK_API_KEY configured" if ark_key else "ARK_API_KEY not set",
             "" if ark_key else "Set ARK_API_KEY in .env to enable Seedance/Seedream.",
+        ),
+        _item(
+            "bella",
+            bool(bella_key),
+            "ok" if bella_key else "not_configured",
+            "BELLA_API_KEY configured" if bella_key else "BELLA_API_KEY not set",
+            "" if bella_key else "Set BELLA_API_KEY in .env to enable Bella image generation.",
         ),
         _item(
             "colab",

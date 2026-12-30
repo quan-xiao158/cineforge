@@ -417,26 +417,49 @@ def generate_keyframe(
     prompt: str,
     output_png: Path,
     *,
-    ref_images: Optional[list[Path]] = None,
-    provider: Literal["auto", "volcengine"] = "volcengine",
+    ref_images: Optional[list[Path] | list[str] | list[str | Path]] = None,
+    provider: Literal["auto", "volcengine", "bella"] = "volcengine",
     model: Optional[str] = None,
-    size: str = "2K",
+    size: Optional[str] = None,
 ) -> Path:
-    """Generate a keyframe image using Volcengine Ark Seedream Image API."""
-    from h3studio.config import get_ark_api_key, load_dotenv_if_present
+    """Generate a keyframe image using Volcengine Ark Seedream or Bella Image API."""
+    from h3studio.bella import generate_bella_image
+    from h3studio.config import get_ark_api_key, get_bella_api_key, load_dotenv_if_present
     from h3studio.volc_ark import generate_keyframe_volcengine
 
     load_dotenv_if_present()
+    selected = provider
+    if selected == "auto":
+        if get_ark_api_key():
+            selected = "volcengine"
+        elif get_bella_api_key():
+            selected = "bella"
+        else:
+            raise RuntimeError(
+                "Neither ARK_API_KEY nor BELLA_API_KEY is set in environment or .env. "
+                "Configure ARK_API_KEY for Volcengine Seedream or BELLA_API_KEY for Bella image generation."
+            )
+
+    if selected == "bella":
+        return generate_bella_image(
+            prompt,
+            output_png,
+            ref_images=ref_images,
+            model=model,
+            size=size,
+        )
+
     if not get_ark_api_key():
         raise RuntimeError(
             "ARK_API_KEY is not set in environment or .env. "
-            "Configure ARK_API_KEY in .env for Volcengine Seedream, or use the workspace 'gemini-media' MCP in Antigravity (agy)."
+            "Configure ARK_API_KEY in .env for Volcengine Seedream, or use --provider bella with BELLA_API_KEY."
         )
 
+    volc_refs = [Path(p) for p in ref_images] if ref_images else None
     return generate_keyframe_volcengine(
         prompt,
         output_png,
-        ref_images=ref_images,
+        ref_images=volc_refs,
         model=model,
-        size=size,
+        size=size or "2K",
     )
