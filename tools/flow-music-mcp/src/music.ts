@@ -269,30 +269,66 @@ async function openComposerMenuItem(page: Page, itemPattern: RegExp): Promise<bo
   return true;
 }
 
+async function dismissStaleDialogs(page: Page): Promise<void> {
+  for (let i = 0; i < 3; i++) {
+    const dialog = page.locator('[role="dialog"]').first();
+    if ((await dialog.count()) === 0 || !(await dialog.isVisible().catch(() => false))) return;
+    const btn = dialog.locator('button:has-text("OK"), button[aria-label="Close"], button[aria-label="Done"]').first();
+    if ((await btn.count()) > 0 && (await btn.isVisible().catch(() => false))) {
+      await btn.click().catch(() => undefined);
+    } else {
+      await page.keyboard.press("Escape").catch(() => undefined);
+    }
+    await page.waitForTimeout(300);
+  }
+}
+
+async function checkUploadErrorDialog(page: Page, filePath: string): Promise<void> {
+  const dialog = page.locator('[role="dialog"]').first();
+  if ((await dialog.count()) === 0 || !(await dialog.isVisible().catch(() => false))) return;
+  const text = (await dialog.innerText().catch(() => "")).replace(/\s+/g, " ").trim();
+  const okBtn = dialog.locator('button:has-text("OK"), button[aria-label="Close"]').first();
+  if ((await okBtn.count()) > 0 && (await okBtn.isVisible().catch(() => false))) {
+    await okBtn.click().catch(() => undefined);
+  } else {
+    await page.keyboard.press("Escape").catch(() => undefined);
+  }
+  throw new Error(`Flow Music rejected uploaded file (${filePath}): ${text || "dialog appeared"}`);
+}
+
+async function closeEditorDialog(page: Page, dialog: ReturnType<Page["locator"]>): Promise<boolean> {
+  const doneBtn = dialog.locator('button[aria-label="Done"]').first();
+  if ((await doneBtn.count()) > 0 && (await doneBtn.isVisible().catch(() => false))) {
+    await doneBtn.click();
+    await dialog.waitFor({ state: "hidden", timeout: 4000 }).catch(() => undefined);
+    return true;
+  }
+  const closeBtn = dialog.locator('button[aria-label="Close"]').first();
+  if ((await closeBtn.count()) > 0 && (await closeBtn.isVisible().catch(() => false))) {
+    await closeBtn.click();
+    await dialog.waitFor({ state: "hidden", timeout: 4000 }).catch(() => undefined);
+    return false;
+  }
+  await page.keyboard.press("Escape").catch(() => undefined);
+  return false;
+}
+
 async function fillStyleDialog(page: Page, style?: string, seed?: string): Promise<boolean> {
   if (!style?.trim() && !seed?.trim()) return false;
   const opened = await openComposerMenuItem(page, /^style$/i);
   if (!opened) return false;
   const dialog = page.locator('[role="dialog"]').first();
-  try {
-    await dialog.waitFor({ state: "visible", timeout: 5000 });
-    if (style?.trim()) {
-      const box = dialog.locator('textarea[placeholder*="Describe the instruments"], textarea').first();
-      await box.fill(style.trim());
-    }
-    if (seed?.trim()) {
-      const seedInput = dialog.locator('input[aria-label="Seed"]').first();
-      if ((await seedInput.count()) > 0) await seedInput.fill(seed.trim());
-    }
-    return true;
-  } finally {
-    const closeBtn = dialog.locator('button[aria-label="Close"]').first();
-    if ((await closeBtn.count()) > 0 && (await closeBtn.isVisible().catch(() => false))) {
-      await closeBtn.click();
-    } else {
-      await page.keyboard.press("Escape").catch(() => undefined);
-    }
+  await dialog.waitFor({ state: "visible", timeout: 5000 });
+  if (style?.trim()) {
+    const box = dialog.locator('textarea[placeholder*="Describe the instruments"], textarea').first();
+    await box.fill(style.trim());
   }
+  if (seed?.trim()) {
+    const seedInput = dialog.locator('input[aria-label="Seed"]').first();
+    if ((await seedInput.count()) > 0) await seedInput.fill(seed.trim());
+  }
+  await page.waitForTimeout(200);
+  return closeEditorDialog(page, dialog);
 }
 
 async function fillLyricsDialog(page: Page, lyrics?: string, instrumental?: boolean): Promise<boolean> {
@@ -300,38 +336,37 @@ async function fillLyricsDialog(page: Page, lyrics?: string, instrumental?: bool
   const opened = await openComposerMenuItem(page, /^lyrics$/i);
   if (!opened) return false;
   const dialog = page.locator('[role="dialog"]').first();
-  try {
-    await dialog.waitFor({ state: "visible", timeout: 5000 });
-    if (instrumental !== undefined) {
-      const sw = dialog.locator('button[role="switch"][aria-label="Toggle instrumental mode"]').first();
-      if ((await sw.count()) > 0) {
-        const checked = (await sw.getAttribute("aria-checked")) === "true";
-        if (checked !== instrumental) await sw.click();
-      }
-    }
-    if (lyrics?.trim()) {
-      const box = dialog.locator('textarea[placeholder*="Write your lyrics here"], textarea').first();
-      await box.fill(lyrics.trim());
-    }
-    return true;
-  } finally {
-    const closeBtn = dialog.locator('button[aria-label="Close"]').first();
-    if ((await closeBtn.count()) > 0 && (await closeBtn.isVisible().catch(() => false))) {
-      await closeBtn.click();
-    } else {
-      await page.keyboard.press("Escape").catch(() => undefined);
+  await dialog.waitFor({ state: "visible", timeout: 5000 });
+  if (instrumental !== undefined) {
+    const sw = dialog.locator('button[role="switch"][aria-label="Toggle instrumental mode"]').first();
+    if ((await sw.count()) > 0) {
+      const checked = (await sw.getAttribute("aria-checked")) === "true";
+      if (checked !== instrumental) await sw.click();
     }
   }
+  if (lyrics?.trim()) {
+    const box = dialog.locator('textarea[placeholder*="Write your lyrics here"], textarea').first();
+    await box.fill(lyrics.trim());
+  }
+  await page.waitForTimeout(200);
+  return closeEditorDialog(page, dialog);
 }
 
 async function attachFiles(page: Page, opts: { audio_file?: string; image_file?: string }): Promise<void> {
+  const waitForUpload = async (filePath: string, ms: number) => {
+    const deadline = Date.now() + ms;
+    while (Date.now() < deadline) {
+      await checkUploadErrorDialog(page, filePath);
+      await page.waitForTimeout(500);
+    }
+  };
   if (opts.audio_file) {
     if (!existsSync(opts.audio_file)) {
       throw new Error(`Reference audio file not found: ${opts.audio_file}`);
     }
     const audioInput = page.locator('input[type="file"][aria-label="Upload audio file"]').first();
     await audioInput.setInputFiles(opts.audio_file);
-    await page.waitForTimeout(1500);
+    await waitForUpload(opts.audio_file, 15_000);
   }
   if (opts.image_file) {
     if (!existsSync(opts.image_file)) {
@@ -339,7 +374,7 @@ async function attachFiles(page: Page, opts: { audio_file?: string; image_file?:
     }
     const imageInput = page.locator('input[type="file"][aria-label="Upload image file"]').first();
     await imageInput.setInputFiles(opts.image_file);
-    await page.waitForTimeout(1200);
+    await waitForUpload(opts.image_file, 5_000);
   }
 }
 
@@ -483,6 +518,7 @@ async function submitAndCollect(
   onProgress?: (msg: string) => void,
 ): Promise<MusicJobResult> {
   onProgress?.("attaching references and configuring style/lyrics...");
+  await dismissStaleDialogs(page);
   await attachFiles(page, { audio_file: params.audio_file, image_file: params.image_file });
   const usedStylePanel = await fillStyleDialog(page, params.style, params.seed);
   const usedLyricsPanel = await fillLyricsDialog(page, params.lyrics, params.instrumental);
@@ -503,7 +539,16 @@ async function submitAndCollect(
   await textarea.fill(message);
 
   const sendBtn = page.locator('button[aria-label="Send message"]').first();
-  await sendBtn.waitFor({ state: "visible", timeout: 5000 });
+  const sendDeadline = Date.now() + 25_000;
+  while (Date.now() < sendDeadline) {
+    if (params.audio_file || params.image_file) {
+      await checkUploadErrorDialog(page, params.audio_file ?? params.image_file ?? "upload");
+    }
+    if ((await sendBtn.isVisible().catch(() => false)) && (await sendBtn.isEnabled().catch(() => false))) {
+      break;
+    }
+    await page.waitForTimeout(500);
+  }
   await sendBtn.click();
 
   onProgress?.("submitted to Flow Music Producer...");
