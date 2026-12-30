@@ -1,8 +1,12 @@
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
+import { homedir } from "node:os";
 import { extname, join } from "node:path";
 import type { Page } from "playwright-core";
-import { FLOW_MUSIC_HOST_RE, FLOW_MUSIC_URL } from "./chrome.js";
+import { FLOW_MUSIC_HOST_RE, FLOW_MUSIC_URL, HOME_DIR } from "./chrome.js";
 import type { DownloadedTrack, DownloadFormat, MusicJobParams, MusicJobResult, TrackInfo } from "./queue.js";
+
+const DOWNLOAD_DIR = join(HOME_DIR, "downloads");
+const SYSTEM_DOWNLOADS = join(homedir(), "Downloads");
 
 const SONG_ID_RE = /\/song\/([0-9a-fA-F-]{8,})/;
 const SESSION_ID_RE = /\/session\/([0-9a-fA-F-]{8,})/;
@@ -233,6 +237,18 @@ export async function openSession(
   return { url: page.url(), session_id: extractSessionId(page.url()) };
 }
 
+export function dedupeTracks(tracks: TrackInfo[]): TrackInfo[] {
+  const seen = new Set<string>();
+  const unique: TrackInfo[] = [];
+  for (const track of tracks) {
+    const key = track.song_id ?? track.title;
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    unique.push(track);
+  }
+  return unique;
+}
+
 export async function listTracks(page: Page): Promise<TrackInfo[]> {
   const rows = await page.evaluate(() => {
     return [...document.querySelectorAll('[data-clip-row="true"]')].map((row) => {
@@ -243,17 +259,19 @@ export async function listTracks(page: Page): Promise<TrackInfo[]> {
       };
     });
   });
-  return rows.map((r) => {
-    const parsed = parseClipRowText(r.text);
-    const fullHref = r.href ? (r.href.startsWith("http") ? r.href : new URL(r.href, FLOW_MUSIC_URL).toString()) : null;
-    return {
-      song_id: extractSongId(r.href),
-      title: parsed.title,
-      duration: parsed.duration,
-      style_summary: parsed.style_summary,
-      href: fullHref,
-    };
-  });
+  return dedupeTracks(
+    rows.map((r) => {
+      const parsed = parseClipRowText(r.text);
+      const fullHref = r.href ? (r.href.startsWith("http") ? r.href : new URL(r.href, FLOW_MUSIC_URL).toString()) : null;
+      return {
+        song_id: extractSongId(r.href),
+        title: parsed.title,
+        duration: parsed.duration,
+        style_summary: parsed.style_summary,
+        href: fullHref,
+      };
+    }),
+  );
 }
 
 async function openComposerMenuItem(page: Page, itemPattern: RegExp): Promise<boolean> {
@@ -447,6 +465,15 @@ async function waitForNewTracks(
   return readyTracks;
 }
 
+function snapshotDownloads(): Set<string> {
+  const seen = new Set<string>();
+  for (const dir of [DOWNLOAD_DIR, SYSTEM_DOWNLOADS]) {
+    if (!existsSync(dir)) continue;
+    for (const f of readdirSync(dir)) seen.add(join(dir, f));
+  }
+  return seen;
+}
+
 export async function downloadTrack(
   page: Page,
   opts: { track_query: string; output_dir: string; format: DownloadFormat },
@@ -457,10 +484,35 @@ export async function downloadTrack(
     throw new Error(`Track not found in current session: "${opts.track_query}". Available: ${tracks.map((t) => t.title).join(", ") || "(none)"}`);
   }
 
-  const moreBtn = page.getByRole("button", { name: `More options for ${target.title}`, exact: true }).first();
-  await moreBtn.click();
+  mkdirSync(DOWNLOAD_DIR, { recursive: true });
+  const cdp = await page.context().newCDPSession(page);
+  const dl: {
+    suggestedFilename: string;
+    state: "idle" | "inProgress" | "completed" | "canceled";
+    guid: string;
+  } = { suggestedFilename: "", state: "idle", guid: "" };
+  cdp.on("Browser.downloadWillBegin", (ev: { guid?: string; suggestedFilename?: string }) => {
+    dl.guid = ev.guid ?? "";
+    dl.suggestedFilename = ev.suggestedFilename ?? "";
+    dl.state = "inProgress";
+  });
+  cdp.on("Browser.downloadProgress", (ev: { guid?: string; state?: string }) => {
+    if (dl.guid && ev.guid && ev.guid !== dl.guid) return;
+    if (ev.state === "completed") dl.state = "completed";
+    else if (ev.state === "canceled") dl.state = "canceled";
+  });
 
   try {
+    await cdp.send("Browser.setDownloadBehavior", {
+      behavior: "allowAndName",
+      downloadPath: DOWNLOAD_DIR,
+      eventsEnabled: true,
+    });
+    const before = snapshotDownloads();
+
+    const moreBtn = page.getByRole("button", { name: `More options for ${target.title}`, exact: true }).first();
+    await moreBtn.click();
+
     const downloadItem = page.getByRole("menuitem", { name: /^(download|下载)$/i }).first();
     await downloadItem.waitFor({ state: "visible", timeout: 5000 });
     await downloadItem.hover();
@@ -484,17 +536,63 @@ export async function downloadTrack(
     }
 
     const targetItem = subMenu.getByRole("menuitem", { name: chosenLabel, exact: true }).first();
-    const [download] = await Promise.all([
-      page.waitForEvent("download", { timeout: 60_000 }),
-      targetItem.click(),
-    ]);
+    await targetItem.click();
+
+    const deadline = Date.now() + 90_000;
+    let landedPath: string | null = null;
+    let stable: { path: string; size: number } | null = null;
+
+    while (Date.now() < deadline) {
+      await page.waitForTimeout(300);
+      if (dl.state === "canceled") {
+        throw new Error(`Chrome canceled the download for "${target.title}" (${chosenLabel}).`);
+      }
+
+      const candidates: string[] = [];
+      for (const dir of [DOWNLOAD_DIR, SYSTEM_DOWNLOADS]) {
+        if (!existsSync(dir)) continue;
+        for (const f of readdirSync(dir)) {
+          const full = join(dir, f);
+          if (before.has(full) || f.endsWith(".crdownload") || f.startsWith(".")) continue;
+          candidates.push(full);
+        }
+      }
+
+      if (dl.state === "completed" && dl.guid) {
+        const guided = join(DOWNLOAD_DIR, dl.guid);
+        if (existsSync(guided) && statSync(guided).size > 0) {
+          landedPath = guided;
+          break;
+        }
+      }
+
+      for (const candidate of candidates) {
+        const size = statSync(candidate).size;
+        if (size === 0) continue;
+        if (stable && stable.path === candidate && stable.size === size) {
+          landedPath = candidate;
+          break;
+        }
+        stable = { path: candidate, size };
+      }
+      if (landedPath) break;
+    }
+
+    if (!landedPath) {
+      throw new Error(`Timed out after 90s waiting for downloaded file for "${target.title}" (${chosenLabel}).`);
+    }
 
     mkdirSync(opts.output_dir, { recursive: true });
-    const suggested = download.suggestedFilename();
-    const ext = extname(suggested) || (opts.format === "stems" ? ".zip" : `.${opts.format === "best" ? "wav" : opts.format}`);
+    const ext =
+      extname(dl.suggestedFilename) ||
+      extname(landedPath) ||
+      (opts.format === "stems" ? ".zip" : `.${opts.format === "best" ? "wav" : opts.format}`);
     const shortId = target.song_id ? `_${target.song_id.slice(0, 8)}` : "";
     const outPath = join(opts.output_dir, `${sanitizeFileName(target.title)}${shortId}${ext}`);
-    await download.saveAs(outPath);
+    copyFileSync(landedPath, outPath);
+    if (landedPath.startsWith(DOWNLOAD_DIR)) {
+      unlinkSync(landedPath);
+    }
     const size_bytes = statSync(outPath).size;
     return {
       song_id: target.song_id,
@@ -507,6 +605,8 @@ export async function downloadTrack(
   } catch (err) {
     await page.keyboard.press("Escape").catch(() => undefined);
     throw err;
+  } finally {
+    await cdp.detach().catch(() => undefined);
   }
 }
 

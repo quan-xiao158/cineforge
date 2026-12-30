@@ -9,6 +9,7 @@ process.env.FLOW_MUSIC_MCP_PAUSE_MAX_S = "0";
 
 const {
   composePrompt,
+  dedupeTracks,
   extractSessionId,
   extractSongId,
   matchTrack,
@@ -57,6 +58,20 @@ test("sanitizeFileName removes unsafe characters and collapses spaces", () => {
   assert.equal(sanitizeFileName("  Xi You: Cypher / V2*?  "), "Xi_You_Cypher_V2");
   assert.equal(sanitizeFileName("西游记 吐槽 Rap!"), "西游记_吐槽_Rap!");
   assert.equal(sanitizeFileName("..."), "track");
+});
+
+test("dedupeTracks preserves first occurrence order by song_id or title", () => {
+  const input = [
+    { song_id: "id-1", title: "A", duration: "1:00", style_summary: "x", href: null },
+    { song_id: "id-2", title: "B", duration: "2:00", style_summary: "y", href: null },
+    { song_id: "id-1", title: "A", duration: "1:00", style_summary: "x", href: null },
+    { song_id: null, title: "C", duration: null, style_summary: null, href: null },
+    { song_id: null, title: "C", duration: null, style_summary: null, href: null },
+  ];
+  assert.deepEqual(
+    dedupeTracks(input).map((t) => t.title),
+    ["A", "B", "C"],
+  );
 });
 
 test("matchTrack prioritizes song_id, then exact title, then prefix", () => {
