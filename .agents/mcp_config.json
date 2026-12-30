@@ -35,6 +35,14 @@
         "ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd); exec \"$ROOT/.agents/run_flow_mcp.sh\""
       ],
       "timeoutSeconds": 300
+    },
+    "flow-music": {
+      "command": "/bin/bash",
+      "args": [
+        "-c",
+        "ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd); exec \"$ROOT/.agents/run_flow_music_mcp.sh\""
+      ],
+      "timeoutSeconds": 300
     }
   }
 }

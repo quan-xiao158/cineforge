@@ -72,6 +72,7 @@ description: Route new video, Douyin viral, and visual asset ideas to the optima
   - **不支持传入外部音频驱动人物口型**（Audio-driven Lip-Sync）。
   - 视频仅支持 `16:9` 与 `9:16`；原生最高 **720p**（1080p 需超分下载）。
   - 普通 `flow_generate` 视频模式中，首尾帧与 `reference_images` 互斥。
+- **配套音乐生成 MCP（`flow-music`）**：已通过 [tools/flow-music-mcp](../../../tools/flow-music-mcp) 接入 Google Flow Music（`www.flowmusic.app`，底层 **Lyria 4 / 3.5**），独立 Chrome Profile（`~/.flow-music-mcp/chrome-profile`，CDP `9334`），支持独立 `Style` / `Lyrics` 槽位、上传参考音频/图片、`Remix` 与 `M4A`/`MP3`/`WAV`/`As stems` 分轨下载。**硬边界不变**：Flow Music 导出的音频**仍不能**在视频版 Flow 中驱动人物精准对口型（`flow_assemble` 仅贴音轨）。
 
 ### 2. 火山引擎 / 即梦（`volcengine`）
 - **接入状态**：已接入，详见 [volcengine-ark-video](../volcengine-ark-video/SKILL.md) 与全局 `arkcli-gen` Skill。
