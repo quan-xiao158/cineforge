@@ -248,6 +248,14 @@ export async function openSession(
 ): Promise<{ url: string; session_id: string | null }> {
   if (opts.new_session) {
     const newBtn = page.locator('button[data-sidechats-new-button="true"]').first();
+    const isInert = await newBtn.evaluate((el) => Boolean(el.closest("[inert]"))).catch(() => true);
+    if (isInert) {
+      const chatToggle = page.locator("main button", { hasText: /^(对话|Chats?)$/i }).first();
+      if (await chatToggle.isVisible().catch(() => false)) {
+        await chatToggle.click();
+        await page.waitForTimeout(400);
+      }
+    }
     await newBtn.waitFor({ state: "visible", timeout: 10_000 });
     await newBtn.click();
     await page.locator('textarea[aria-label="Chat message"]').waitFor({ state: "visible", timeout: 15_000 });
@@ -531,7 +539,7 @@ async function fillLyricsDialog(
       if (checked !== opts.instrumental) await sw.click();
     }
   }
-  if (combinedLyrics) {
+  if (combinedLyrics && opts.instrumental !== true) {
     const freeformBtn = dialog.locator("button", { hasText: /^Freeform$/i }).first();
     if (await freeformBtn.isVisible().catch(() => false)) {
       const pressed = (await freeformBtn.getAttribute("aria-pressed").catch(() => null)) === "true";
@@ -838,14 +846,16 @@ export async function configureProducer(
       const area = dialog.locator("textarea").first();
       if (await area.isVisible().catch(() => false)) {
         if (opts.instructions !== undefined) {
-          await area.fill(opts.instructions.slice(0, 10_000));
+          instructions = opts.instructions.slice(0, 10_000);
+          await area.fill(instructions);
           const saveBtn = dialog.locator('button[aria-label="Save custom instructions"]').first();
           if (await saveBtn.isVisible().catch(() => false)) {
             await saveBtn.click();
             await page.waitForTimeout(400);
           }
+        } else {
+          instructions = await area.inputValue();
         }
-        instructions = await area.inputValue();
       }
     }
   } finally {
