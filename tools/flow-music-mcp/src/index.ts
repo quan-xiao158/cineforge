@@ -5,7 +5,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { MusicCore, shapes } from "./core.js";
 
 const core = new MusicCore();
-const server = new McpServer({ name: "flow-music-mcp", version: "0.1.0" });
+const server = new McpServer({ name: "flow-music-mcp", version: "0.2.0" });
 
 type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
 const reply = async (work: Promise<unknown>): Promise<ToolResult> => {
@@ -129,7 +129,7 @@ server.registerTool(
   {
     title: "Queue a Flow Music generation",
     description:
-      "Queue a music generation in Google Flow Music using optional dedicated Style dialog, Lyrics dialog, Seed, Instrumental toggle, reference Audio/Image upload, and Producer chat prompt. Returns a job_id immediately; use flow_music_wait to poll and collect tracks/files.",
+      "Queue a music generation in Google Flow Music using Style dialog (genre, BPM 50-200, Song length 15-300s, Lyria 4/3.5, Seed), Lyrics dialog (freeform or structured sections with isolated Sound cues), saved Ingredients, reference Audio/Image upload, and Producer chat prompt. Returns a job_id immediately; use flow_music_wait to collect tracks/files.",
     inputSchema: shapes.generate,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   },
@@ -153,11 +153,94 @@ server.registerTool(
   {
     title: "Remix an existing Flow Music track",
     description:
-      "Queue a remix of an existing track in the current Flow Music session with updated style, lyrics, references, or prompt. Returns a job_id immediately; use flow_music_wait for results.",
+      "Queue a remix of an existing track in the current Flow Music session with updated style, BPM, duration, sections, ingredients, references, or prompt. Returns a job_id immediately; use flow_music_wait for results.",
     inputSchema: shapes.remix,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   },
   (args) => reply(core.remix(args)),
+);
+
+server.registerTool(
+  "flow_music_extend",
+  {
+    title: "Extend an existing track in Editor BETA",
+    description:
+      "Open an existing track in Flow Music Editor BETA and queue a seamless Extend continuation (+15s to +120s in 15s steps) with optional Vocal/Sound ingredients, structured sections, BPM, duration, and prompt. Returns a job_id immediately.",
+    inputSchema: shapes.extend,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  (args) => reply(core.extend(args)),
+);
+
+server.registerTool(
+  "flow_music_edit",
+  {
+    title: "Edit a section of a track in Editor BETA",
+    description:
+      "Open an existing track in Flow Music Editor BETA and queue a targeted time-window edit (optional waveform comment pin) to rewrite lyrics, swap vocals, or fix a moment without regenerating the full song. Returns a job_id immediately.",
+    inputSchema: shapes.edit,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  (args) => reply(core.edit(args)),
+);
+
+server.registerTool(
+  "flow_music_ingredients",
+  {
+    title: "List saved Flow Music ingredients",
+    description: "List reusable Sound, Vocal, and Lyrics ingredients in the Library drawer.",
+    inputSchema: shapes.ingredients,
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  },
+  (args) => reply(patient("flow_music_ingredients", core.ingredients(args))),
+);
+
+server.registerTool(
+  "flow_music_save_ingredient",
+  {
+    title: "Save a Sound, Vocal, or Lyrics ingredient",
+    description:
+      "Save an existing track (or upload a local audio sample for sound/vocal) into Flow Music Library Ingredients, optionally trimming the saved sound/vocal clip.",
+    inputSchema: shapes.save_ingredient,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  (args) => reply(patient("flow_music_save_ingredient", core.save_ingredient(args))),
+);
+
+server.registerTool(
+  "flow_music_trim",
+  {
+    title: "Trim a track or ingredient",
+    description:
+      "Use Flow Music's native Trim waveform dialog to cut start/end seconds on a library track (saves a new trimmed version) or a saved sound/vocal ingredient.",
+    inputSchema: shapes.trim,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  (args) => reply(patient("flow_music_trim", core.trim(args))),
+);
+
+server.registerTool(
+  "flow_music_split_stems",
+  {
+    title: "Split a track into stems in the cloud",
+    description:
+      "Trigger Flow Music's native Split stems cloud action on a track, and optionally download the stems ZIP immediately afterward.",
+    inputSchema: shapes.split_stems,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  (args) => reply(patient("flow_music_split_stems", core.split_stems(args))),
+);
+
+server.registerTool(
+  "flow_music_producer_settings",
+  {
+    title: "Read or update Producer settings",
+    description:
+      "Read or update the active music model (Lyria 4 / Lyria 3.5) and global Producer custom Instructions (up to 10,000 chars, auto-enabled in new sessions).",
+    inputSchema: shapes.producer_settings,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
+  (args) => reply(patient("flow_music_producer_settings", core.producer_settings(args))),
 );
 
 server.registerTool(

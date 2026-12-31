@@ -3,7 +3,17 @@ import { homedir } from "node:os";
 import { extname, join } from "node:path";
 import type { Page } from "playwright-core";
 import { FLOW_MUSIC_HOST_RE, FLOW_MUSIC_URL, HOME_DIR } from "./chrome.js";
-import type { DownloadedTrack, DownloadFormat, MusicJobParams, MusicJobResult, TrackInfo } from "./queue.js";
+import type {
+  DownloadedTrack,
+  DownloadFormat,
+  IngredientInfo,
+  IngredientKind,
+  LyricSection,
+  MusicJobParams,
+  MusicJobResult,
+  MusicModel,
+  TrackInfo,
+} from "./queue.js";
 
 const DOWNLOAD_DIR = join(HOME_DIR, "downloads");
 const SYSTEM_DOWNLOADS = join(homedir(), "Downloads");
@@ -87,6 +97,30 @@ export function composePrompt(opts: {
     parts.push(`Lyrics:\n${opts.lyrics.trim()}`);
   }
   return parts.join("\n\n").trim();
+}
+
+export function formatLyricsSections(sections: LyricSection[], trailingLyrics?: string): string {
+  const blocks: string[] = [];
+  for (const s of sections) {
+    const secName = s.section.trim().replace(/^\[|\]$/g, "").trim() || "Verse";
+    const cue = s.sound_cue?.replace(/[\r\n\]]+/g, " ").trim() ?? "";
+    const dur = s.duration_seconds !== undefined ? Math.max(4, Math.round(s.duration_seconds)) : undefined;
+    let header = secName;
+    if (cue && dur !== undefined) header = `${secName} · ${cue} (${dur}s)`;
+    else if (cue) header = `${secName} · ${cue}`;
+    else if (dur !== undefined) header = `${secName} (${dur}s)`;
+    const body = s.lyrics?.trim();
+    blocks.push(body ? `[${header}]\n${body}` : `[${header}]`);
+  }
+  if (trailingLyrics?.trim()) blocks.push(trailingLyrics.trim());
+  return blocks.join("\n\n").trim();
+}
+
+export function formatTimecode(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
 export function pickDownloadLabel(format: DownloadFormat, availableLabels: string[]): string | null {
@@ -314,6 +348,65 @@ async function checkUploadErrorDialog(page: Page, filePath: string): Promise<voi
   throw new Error(`Flow Music rejected uploaded file (${filePath}): ${text || "dialog appeared"}`);
 }
 
+const INGREDIENT_TAB_PATTERNS: Record<IngredientKind, RegExp> = {
+  sound: /^(声音|Sounds?)$/i,
+  vocal: /^(人声|Vocals?)$/i,
+  lyrics: /^(歌词|Lyrics)$/i,
+};
+
+async function ensureLibraryDrawerOpen(page: Page, tabPattern: RegExp = /^(歌曲|Songs)$/i): Promise<void> {
+  const anyDrawerTab = page.locator('[role="tab"]', { hasText: /^(歌曲|Songs|素材|Ingredients)$/i }).first();
+  if (!(await anyDrawerTab.isVisible().catch(() => false))) {
+    const toggleBtn = page.locator("main button", { hasText: /^(库|Library)$/i }).first();
+    if (await toggleBtn.isVisible().catch(() => false)) {
+      await toggleBtn.click();
+      await anyDrawerTab.waitFor({ state: "visible", timeout: 3000 }).catch(() => undefined);
+    }
+  }
+  const targetTab = page.locator('[role="tab"]', { hasText: tabPattern }).first();
+  if (await targetTab.isVisible().catch(() => false)) {
+    const selected = (await targetTab.getAttribute("aria-selected").catch(() => null)) === "true";
+    if (!selected) {
+      await targetTab.click();
+      await page.waitForTimeout(250);
+    }
+  }
+}
+
+async function selectIngredientSubTab(page: Page, kind: IngredientKind): Promise<void> {
+  const btn = page.locator("button", { hasText: INGREDIENT_TAB_PATTERNS[kind] }).first();
+  await btn.waitFor({ state: "visible", timeout: 5000 });
+  await btn.click();
+  await page.waitForTimeout(250);
+}
+
+async function resetComposerMode(page: Page): Promise<void> {
+  await dismissStaleDialogs(page);
+  for (const sel of ['button[aria-label="Cancel remix"]', 'button[aria-label="Remove extension"]']) {
+    const btn = page.locator(sel).first();
+    if (await btn.isVisible().catch(() => false)) {
+      await btn.click().catch(() => undefined);
+      await page.waitForTimeout(200);
+    }
+  }
+}
+
+async function setReactRangeValue(page: Page, ariaLabel: string, value: number): Promise<boolean> {
+  return page.evaluate(
+    ({ label, val }) => {
+      const slider = document.querySelector(`input[type="range"][aria-label="${label}"]`) as HTMLInputElement | null;
+      if (!slider) return false;
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+      if (!setter) return false;
+      setter.call(slider, String(val));
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+      slider.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    },
+    { label: ariaLabel, val: value },
+  );
+}
+
 async function closeEditorDialog(page: Page, dialog: ReturnType<Page["locator"]>): Promise<boolean> {
   const doneBtn = dialog.locator('button[aria-label="Done"]').first();
   if ((await doneBtn.count()) > 0 && (await doneBtn.isVisible().catch(() => false))) {
@@ -325,49 +418,448 @@ async function closeEditorDialog(page: Page, dialog: ReturnType<Page["locator"]>
   if ((await closeBtn.count()) > 0 && (await closeBtn.isVisible().catch(() => false))) {
     await closeBtn.click();
     await dialog.waitFor({ state: "hidden", timeout: 4000 }).catch(() => undefined);
-    return false;
+    return true;
   }
   await page.keyboard.press("Escape").catch(() => undefined);
   return false;
 }
 
-async function fillStyleDialog(page: Page, style?: string, seed?: string): Promise<boolean> {
-  if (!style?.trim() && !seed?.trim()) return false;
+async function fillStyleDialog(
+  page: Page,
+  opts: {
+    style?: string;
+    seed?: string;
+    bpm?: number | "auto";
+    duration_seconds?: number | "auto";
+    model?: MusicModel;
+  },
+): Promise<boolean> {
+  const hasAny =
+    Boolean(opts.style?.trim()) ||
+    Boolean(opts.seed?.trim()) ||
+    opts.bpm !== undefined ||
+    opts.duration_seconds !== undefined ||
+    opts.model !== undefined;
+  if (!hasAny) return false;
   const opened = await openComposerMenuItem(page, /^style$/i);
   if (!opened) return false;
   const dialog = page.locator('[role="dialog"]').first();
   await dialog.waitFor({ state: "visible", timeout: 5000 });
-  if (style?.trim()) {
+  if (opts.style?.trim()) {
     const box = dialog.locator('textarea[placeholder*="Describe the instruments"], textarea').first();
-    await box.fill(style.trim());
+    await box.fill(opts.style.trim());
   }
-  if (seed?.trim()) {
+  if (opts.model) {
+    const modelBtn = dialog.locator("button", { hasText: /^(Model|Lyria)/i }).first();
+    if (await modelBtn.isVisible().catch(() => false)) {
+      await modelBtn.click();
+      await page.waitForTimeout(200);
+      const modelRe = new RegExp(`^${opts.model.replace(".", "\\.")}$`, "i");
+      const choice = page.locator('[role="dialog"] button', { hasText: modelRe }).last();
+      if (await choice.isVisible().catch(() => false)) {
+        await choice.click();
+        await page.waitForTimeout(150);
+      }
+      if ((await page.locator('[role="dialog"]').count()) > 1) {
+        await page.keyboard.press("Escape").catch(() => undefined);
+        await page.waitForTimeout(150);
+      }
+    }
+  }
+  if (opts.bpm !== undefined) {
+    const bpmBtn = dialog.locator("button", { hasText: /BPM/i }).first();
+    if (await bpmBtn.isVisible().catch(() => false)) {
+      await bpmBtn.click();
+      await page.waitForTimeout(200);
+      if (opts.bpm === "auto") {
+        const autoBtn = page.locator('[role="dialog"] button', { hasText: /^Auto$/i }).last();
+        if (await autoBtn.isVisible().catch(() => false)) await autoBtn.click();
+      } else {
+        const clamped = Math.min(200, Math.max(50, Math.round(opts.bpm)));
+        await setReactRangeValue(page, "BPM", clamped);
+      }
+      await page.waitForTimeout(150);
+      if ((await page.locator('[role="dialog"]').count()) > 1) {
+        await page.keyboard.press("Escape").catch(() => undefined);
+        await page.waitForTimeout(150);
+      }
+    }
+  }
+  if (opts.duration_seconds !== undefined) {
+    const durBtn = dialog.locator("button", { hasText: /Duration|时长/i }).first();
+    if (await durBtn.isVisible().catch(() => false)) {
+      await durBtn.click();
+      await page.waitForTimeout(200);
+      if (opts.duration_seconds === "auto") {
+        const autoBtn = page.locator('[role="dialog"] button', { hasText: /^Auto$/i }).last();
+        if (await autoBtn.isVisible().catch(() => false)) await autoBtn.click();
+      } else {
+        const clamped = Math.min(300, Math.max(15, Math.round(opts.duration_seconds)));
+        await setReactRangeValue(page, "Song length", clamped);
+      }
+      await page.waitForTimeout(150);
+      if ((await page.locator('[role="dialog"]').count()) > 1) {
+        await page.keyboard.press("Escape").catch(() => undefined);
+        await page.waitForTimeout(150);
+      }
+    }
+  }
+  if (opts.seed?.trim()) {
     const seedInput = dialog.locator('input[aria-label="Seed"]').first();
-    if ((await seedInput.count()) > 0) await seedInput.fill(seed.trim());
+    if ((await seedInput.count()) > 0) await seedInput.fill(opts.seed.trim());
   }
   await page.waitForTimeout(200);
   return closeEditorDialog(page, dialog);
 }
 
-async function fillLyricsDialog(page: Page, lyrics?: string, instrumental?: boolean): Promise<boolean> {
-  if (!lyrics?.trim() && instrumental === undefined) return false;
+async function fillLyricsDialog(
+  page: Page,
+  opts: { lyrics?: string; sections?: LyricSection[]; instrumental?: boolean },
+): Promise<boolean> {
+  const combinedLyrics = opts.sections?.length
+    ? formatLyricsSections(opts.sections, opts.lyrics)
+    : opts.lyrics?.trim();
+  if (!combinedLyrics && opts.instrumental === undefined) return false;
   const opened = await openComposerMenuItem(page, /^lyrics$/i);
   if (!opened) return false;
   const dialog = page.locator('[role="dialog"]').first();
   await dialog.waitFor({ state: "visible", timeout: 5000 });
-  if (instrumental !== undefined) {
+  if (opts.instrumental !== undefined) {
     const sw = dialog.locator('button[role="switch"][aria-label="Toggle instrumental mode"]').first();
     if ((await sw.count()) > 0) {
       const checked = (await sw.getAttribute("aria-checked")) === "true";
-      if (checked !== instrumental) await sw.click();
+      if (checked !== opts.instrumental) await sw.click();
     }
   }
-  if (lyrics?.trim()) {
+  if (combinedLyrics) {
+    const freeformBtn = dialog.locator("button", { hasText: /^Freeform$/i }).first();
+    if (await freeformBtn.isVisible().catch(() => false)) {
+      const pressed = (await freeformBtn.getAttribute("aria-pressed").catch(() => null)) === "true";
+      if (!pressed) {
+        await freeformBtn.click();
+        await page.waitForTimeout(150);
+      }
+    }
     const box = dialog.locator('textarea[placeholder*="Write your lyrics here"], textarea').first();
-    await box.fill(lyrics.trim());
+    await box.fill(combinedLyrics);
   }
   await page.waitForTimeout(200);
   return closeEditorDialog(page, dialog);
+}
+
+export async function listIngredients(
+  page: Page,
+  kind: IngredientKind | "all" = "all",
+): Promise<IngredientInfo[]> {
+  const kinds: IngredientKind[] = kind === "all" ? ["sound", "vocal", "lyrics"] : [kind];
+  const results: IngredientInfo[] = [];
+  await ensureLibraryDrawerOpen(page, /^(素材|Ingredients)$/i);
+  try {
+    for (const k of kinds) {
+      await selectIngredientSubTab(page, k);
+      const labels = await page.evaluate(() => {
+        return [...document.querySelectorAll('button[aria-label^="Add "][aria-label$=" to prompt"]')].map(
+          (b) => b.getAttribute("aria-label") ?? "",
+        );
+      });
+      for (const lbl of labels) {
+        const m = lbl.match(/^Add (.+) to prompt$/i);
+        if (m) results.push({ kind: k, name: m[1].trim() });
+      }
+    }
+  } finally {
+    await ensureLibraryDrawerOpen(page, /^(歌曲|Songs)$/i).catch(() => undefined);
+  }
+  return results;
+}
+
+async function attachIngredients(page: Page, names?: string[]): Promise<string[]> {
+  if (!names?.length) return [];
+  const attached: string[] = [];
+  await ensureLibraryDrawerOpen(page, /^(素材|Ingredients)$/i);
+  try {
+    const catalog: { kind: IngredientKind; name: string }[] = [];
+    for (const k of ["vocal", "sound", "lyrics"] as IngredientKind[]) {
+      await selectIngredientSubTab(page, k);
+      const labels = await page.evaluate(() => {
+        return [...document.querySelectorAll('button[aria-label^="Add "][aria-label$=" to prompt"]')].map(
+          (b) => b.getAttribute("aria-label") ?? "",
+        );
+      });
+      for (const lbl of labels) {
+        const m = lbl.match(/^Add (.+) to prompt$/i);
+        if (m) catalog.push({ kind: k, name: m[1].trim() });
+      }
+    }
+
+    for (const query of names) {
+      const ql = query.trim().toLowerCase();
+      if (!ql) continue;
+      const hit =
+        catalog.find((c) => c.name.toLowerCase() === ql) ??
+        catalog.find((c) => c.name.toLowerCase().startsWith(ql));
+      if (!hit) {
+        const avail = catalog.map((c) => `${c.kind}:${c.name}`).join(", ") || "(none)";
+        throw new Error(`Ingredient not found: "${query}". Available: ${avail}`);
+      }
+      await selectIngredientSubTab(page, hit.kind);
+      const btn = page.getByRole("button", { name: `Add ${hit.name} to prompt`, exact: true }).first();
+      await btn.click();
+      await page.waitForTimeout(200);
+      attached.push(hit.name);
+    }
+  } finally {
+    await ensureLibraryDrawerOpen(page, /^(歌曲|Songs)$/i).catch(() => undefined);
+  }
+  return attached;
+}
+
+async function moveTrimHandle(
+  page: Page,
+  slider: ReturnType<Page["locator"]>,
+  targetSeconds: number,
+): Promise<number> {
+  const valMax = Number((await slider.getAttribute("aria-valuemax")) ?? 0);
+  if (valMax <= 0) return Number((await slider.getAttribute("aria-valuenow")) ?? 0);
+  const clamped = Math.min(valMax, Math.max(0, targetSeconds));
+  const geom = await slider.evaluate((el) => {
+    const sr = el.getBoundingClientRect();
+    const pr = el.parentElement?.getBoundingClientRect() ?? sr;
+    return {
+      startX: sr.x + sr.width / 2,
+      startY: sr.y + sr.height / 2,
+      trackLeft: pr.x + 14,
+      trackWidth: Math.max(1, pr.width - 28),
+    };
+  });
+  const targetX = geom.trackLeft + (clamped / valMax) * geom.trackWidth;
+  await page.mouse.move(geom.startX, geom.startY);
+  await page.mouse.down();
+  await page.mouse.move(targetX, geom.startY, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+  return Number((await slider.getAttribute("aria-valuenow")) ?? clamped);
+}
+
+export async function trimAudioItem(
+  page: Page,
+  opts: {
+    target_type: "track" | "ingredient";
+    target: string;
+    ingredient_kind?: "sound" | "vocal";
+    start_seconds?: number;
+    end_seconds?: number;
+  },
+): Promise<{ target: string; start_seconds: number; end_seconds: number }> {
+  let resolvedName = opts.target;
+  if (opts.target_type === "track") {
+    await ensureLibraryDrawerOpen(page, /^(歌曲|Songs)$/i);
+    const tracks = await listTracks(page);
+    const target = matchTrack(tracks, opts.target);
+    if (!target) {
+      throw new Error(`Track not found for trim: "${opts.target}". Available: ${tracks.map((t) => t.title).join(", ") || "(none)"}`);
+    }
+    resolvedName = target.title;
+    const moreBtn = page.getByRole("button", { name: `More options for ${target.title}`, exact: true }).first();
+    await moreBtn.click();
+    const trimItem = page.getByRole("menuitem", { name: /^(Trim|裁剪)$/i }).first();
+    await trimItem.waitFor({ state: "visible", timeout: 5000 });
+    await trimItem.click();
+  } else {
+    const kind = opts.ingredient_kind ?? "vocal";
+    await ensureLibraryDrawerOpen(page, /^(素材|Ingredients)$/i);
+    await selectIngredientSubTab(page, kind);
+    const trimButtons = await page.evaluate(() =>
+      [...document.querySelectorAll('button[aria-label^="Trim "]')].map((b) => b.getAttribute("aria-label") ?? ""),
+    );
+    const names = trimButtons
+      .map((l) => l.match(/^Trim (.+)$/)?.[1]?.trim() ?? "")
+      .filter(Boolean);
+    const ql = opts.target.trim().toLowerCase();
+    const hit = names.find((n) => n.toLowerCase() === ql) ?? names.find((n) => n.toLowerCase().startsWith(ql));
+    if (!hit) {
+      throw new Error(`Ingredient not found for trim (${kind}): "${opts.target}". Available: ${names.join(", ") || "(none)"}`);
+    }
+    resolvedName = hit;
+    await page.getByRole("button", { name: `Trim ${hit}`, exact: true }).first().click();
+  }
+
+  const dialog = page.locator('[role="dialog"]').first();
+  await dialog.waitFor({ state: "visible", timeout: 5000 });
+  const startSlider = dialog.locator('[role="slider"][aria-label="Trim start"]').first();
+  const endSlider = dialog.locator('[role="slider"][aria-label="Trim end"]').first();
+  await startSlider.waitFor({ state: "visible", timeout: 5000 });
+
+  let actualStart = Number((await startSlider.getAttribute("aria-valuenow")) ?? 0);
+  let actualEnd = Number((await endSlider.getAttribute("aria-valuenow")) ?? 0);
+  if (opts.start_seconds !== undefined) {
+    actualStart = await moveTrimHandle(page, startSlider, opts.start_seconds);
+  }
+  if (opts.end_seconds !== undefined) {
+    actualEnd = await moveTrimHandle(page, endSlider, opts.end_seconds);
+  }
+  await dialog.locator('button[aria-label="Save trim"]').first().click();
+  await dialog.waitFor({ state: "hidden", timeout: 10_000 }).catch(() => undefined);
+  if (opts.target_type === "ingredient") {
+    await ensureLibraryDrawerOpen(page, /^(歌曲|Songs)$/i).catch(() => undefined);
+  }
+  return { target: resolvedName, start_seconds: actualStart, end_seconds: actualEnd };
+}
+
+export async function saveIngredient(
+  page: Page,
+  opts: {
+    kind: IngredientKind;
+    track?: string;
+    sample_file?: string;
+    trim_start_seconds?: number;
+    trim_end_seconds?: number;
+  },
+): Promise<{ saved: string; kind: IngredientKind; ingredients: IngredientInfo[] }> {
+  if (Boolean(opts.track) === Boolean(opts.sample_file)) {
+    throw new Error("Provide exactly one of track or sample_file.");
+  }
+  let targetName = "";
+  if (opts.track) {
+    await ensureLibraryDrawerOpen(page, /^(歌曲|Songs)$/i);
+    const tracks = await listTracks(page);
+    const target = matchTrack(tracks, opts.track);
+    if (!target) {
+      throw new Error(`Track not found: "${opts.track}". Available: ${tracks.map((t) => t.title).join(", ") || "(none)"}`);
+    }
+    targetName = target.title;
+    const moreBtn = page.getByRole("button", { name: `More options for ${target.title}`, exact: true }).first();
+    await moreBtn.click();
+    const saveItem = page.getByRole("menuitem", { name: /Save as ingredient/i }).first();
+    await saveItem.waitFor({ state: "visible", timeout: 5000 });
+    await saveItem.click();
+    const kindRe =
+      opts.kind === "sound" ? /^Sound$/i : opts.kind === "vocal" ? /^Vocal$/i : /^Lyrics$/i;
+    const subItem = page.getByRole("menuitem", { name: kindRe }).first();
+    await subItem.waitFor({ state: "visible", timeout: 4000 });
+    await subItem.click();
+    await page.waitForTimeout(500);
+  } else if (opts.sample_file) {
+    if (opts.kind === "lyrics") {
+      throw new Error('sample_file only supports kind "sound" or "vocal".');
+    }
+    if (!existsSync(opts.sample_file)) {
+      throw new Error(`Sample audio file not found: ${opts.sample_file}`);
+    }
+    await ensureLibraryDrawerOpen(page, /^(素材|Ingredients)$/i);
+    await selectIngredientSubTab(page, opts.kind);
+    const input = page.locator('input[type="file"][aria-label="Upload a sample"]').first();
+    await input.setInputFiles(opts.sample_file);
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline) {
+      await checkUploadErrorDialog(page, opts.sample_file);
+      await page.waitForTimeout(500);
+    }
+    targetName = opts.sample_file.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "sample";
+    await ensureLibraryDrawerOpen(page, /^(歌曲|Songs)$/i).catch(() => undefined);
+  }
+
+  if ((opts.trim_start_seconds !== undefined || opts.trim_end_seconds !== undefined) && opts.kind !== "lyrics") {
+    await trimAudioItem(page, {
+      target_type: "ingredient",
+      target: targetName,
+      ingredient_kind: opts.kind,
+      start_seconds: opts.trim_start_seconds,
+      end_seconds: opts.trim_end_seconds,
+    });
+  }
+
+  const ingredients = await listIngredients(page, opts.kind);
+  return { saved: targetName, kind: opts.kind, ingredients };
+}
+
+export async function splitTrackStems(
+  page: Page,
+  opts: { track: string; download?: boolean; output_dir?: string },
+): Promise<{ song_id: string | null; title: string; triggered: boolean; file?: DownloadedTrack }> {
+  await ensureLibraryDrawerOpen(page, /^(歌曲|Songs)$/i);
+  const tracks = await listTracks(page);
+  const target = matchTrack(tracks, opts.track);
+  if (!target) {
+    throw new Error(`Track not found: "${opts.track}". Available: ${tracks.map((t) => t.title).join(", ") || "(none)"}`);
+  }
+  const moreBtn = page.getByRole("button", { name: `More options for ${target.title}`, exact: true }).first();
+  await moreBtn.click();
+  const splitItem = page.getByRole("menuitem", { name: /Split stems/i }).first();
+  await splitItem.waitFor({ state: "visible", timeout: 5000 });
+  await splitItem.click();
+  await page.waitForTimeout(2000);
+  if (opts.download && opts.output_dir) {
+    const file = await downloadTrack(page, {
+      track_query: target.song_id ?? target.title,
+      output_dir: opts.output_dir,
+      format: "stems",
+    });
+    return { song_id: target.song_id, title: target.title, triggered: true, file };
+  }
+  return { song_id: target.song_id, title: target.title, triggered: true };
+}
+
+export async function configureProducer(
+  page: Page,
+  opts: { model?: MusicModel; instructions?: string },
+): Promise<{ model: string | null; instructions: string }> {
+  await dismissStaleDialogs(page);
+  const producerBtn = page.locator('button[aria-label="Producer settings"]').first();
+  await producerBtn.waitFor({ state: "visible", timeout: 5000 });
+  await producerBtn.click();
+  const dialog = page.locator('[role="dialog"]').first();
+  await dialog.waitFor({ state: "visible", timeout: 5000 });
+
+  let model: string | null = null;
+  let instructions = "";
+  try {
+    const combo = dialog.locator('[role="combobox"]').first();
+    if ((await combo.count()) > 0) {
+      model = ((await combo.inputValue().catch(() => "")) || (await combo.innerText().catch(() => ""))).trim() || null;
+      if (opts.model && model?.toLowerCase() !== opts.model.toLowerCase()) {
+        await combo.click();
+        await page.waitForTimeout(200);
+        const opt = page.locator('[role="option"]', { hasText: new RegExp(`^${opts.model.replace(".", "\\.")}$`, "i") }).first();
+        if (await opt.isVisible().catch(() => false)) {
+          await opt.click();
+          await page.waitForTimeout(250);
+          model = opts.model;
+        } else {
+          await page.keyboard.press("Escape").catch(() => undefined);
+        }
+      }
+    }
+
+    const instrBtn = dialog.locator("button", { hasText: /^Instructions$/i }).first();
+    if (await instrBtn.isVisible().catch(() => false)) {
+      await instrBtn.click();
+      await page.waitForTimeout(300);
+      const area = dialog.locator("textarea").first();
+      if (await area.isVisible().catch(() => false)) {
+        if (opts.instructions !== undefined) {
+          await area.fill(opts.instructions.slice(0, 10_000));
+          const saveBtn = dialog.locator('button[aria-label="Save custom instructions"]').first();
+          if (await saveBtn.isVisible().catch(() => false)) {
+            await saveBtn.click();
+            await page.waitForTimeout(400);
+          }
+        }
+        instructions = await area.inputValue();
+      }
+    }
+  } finally {
+    const closeBtn = page
+      .locator('[role="dialog"] button[aria-label="Close dialog"], [role="dialog"] button[aria-label="Close"]')
+      .first();
+    if ((await closeBtn.count()) > 0 && (await closeBtn.isVisible().catch(() => false))) {
+      await closeBtn.click().catch(() => undefined);
+    } else {
+      await page.keyboard.press("Escape").catch(() => undefined);
+    }
+    await dialog.waitFor({ state: "hidden", timeout: 4000 }).catch(() => undefined);
+  }
+  return { model, instructions };
 }
 
 async function attachFiles(page: Page, opts: { audio_file?: string; image_file?: string }): Promise<void> {
@@ -413,6 +905,7 @@ async function latestAssistantReply(page: Page): Promise<string | null> {
 
 async function trackReady(page: Page, track: TrackInfo): Promise<boolean> {
   if (!track.duration || !track.title) return false;
+  await ensureLibraryDrawerOpen(page, /^(歌曲|Songs)$/i);
   const moreBtn = page.getByRole("button", { name: `More options for ${track.title}`, exact: true }).first();
   if ((await moreBtn.count()) === 0) return false;
   return moreBtn.isEnabled().catch(() => false);
@@ -478,6 +971,7 @@ export async function downloadTrack(
   page: Page,
   opts: { track_query: string; output_dir: string; format: DownloadFormat },
 ): Promise<DownloadedTrack> {
+  await ensureLibraryDrawerOpen(page, /^(歌曲|Songs)$/i);
   const tracks = await listTracks(page);
   const target = matchTrack(tracks, opts.track_query);
   if (!target) {
@@ -616,17 +1110,33 @@ async function submitAndCollect(
   priorIds: Set<string>,
   fallbackText: string,
   onProgress?: (msg: string) => void,
+  overridePrompt?: string,
 ): Promise<MusicJobResult> {
   onProgress?.("attaching references and configuring style/lyrics...");
   await dismissStaleDialogs(page);
+  await attachIngredients(page, params.ingredients);
   await attachFiles(page, { audio_file: params.audio_file, image_file: params.image_file });
-  const usedStylePanel = await fillStyleDialog(page, params.style, params.seed);
-  const usedLyricsPanel = await fillLyricsDialog(page, params.lyrics, params.instrumental);
+  const usedStylePanel = await fillStyleDialog(page, {
+    style: params.style,
+    seed: params.seed,
+    bpm: params.bpm,
+    duration_seconds: params.duration_seconds,
+    model: params.model,
+  });
+  const usedLyricsPanel = await fillLyricsDialog(page, {
+    lyrics: params.lyrics,
+    sections: params.sections,
+    instrumental: params.instrumental,
+  });
+
+  const combinedLyricsText = params.sections?.length
+    ? formatLyricsSections(params.sections, params.lyrics)
+    : params.lyrics;
 
   let message = composePrompt({
-    prompt: params.prompt,
+    prompt: overridePrompt ?? params.prompt,
     style: params.style,
-    lyrics: params.lyrics,
+    lyrics: combinedLyricsText,
     usedStylePanel,
     usedLyricsPanel,
   });
@@ -667,6 +1177,29 @@ async function submitAndCollect(
   return { tracks, files, reply_text };
 }
 
+async function openTrackInEditor(page: Page, trackQuery: string): Promise<{ target: TrackInfo; returnUrl: string }> {
+  const returnUrl = page.url();
+  await ensureLibraryDrawerOpen(page, /^(歌曲|Songs)$/i);
+  const existing = await listTracks(page);
+  const target = matchTrack(existing, trackQuery);
+  if (!target) {
+    throw new Error(`Track not found for editor: "${trackQuery}". Available: ${existing.map((t) => t.title).join(", ") || "(none)"}`);
+  }
+  const moreBtn = page.getByRole("button", { name: `More options for ${target.title}`, exact: true }).first();
+  await moreBtn.click();
+  const editorItem = page.getByRole("menuitem", { name: /Open in editor/i }).first();
+  await editorItem.waitFor({ state: "visible", timeout: 5000 });
+  await editorItem.click();
+  const backBtn = page.locator('button[aria-label="Back to chat"], button:has-text("Extend")').first();
+  await backBtn.waitFor({ state: "visible", timeout: 8000 });
+  const gotIt = page.locator('[role="dialog"] button', { hasText: /^Got it$/i }).first();
+  if (await gotIt.isVisible().catch(() => false)) {
+    await gotIt.click().catch(() => undefined);
+    await page.waitForTimeout(250);
+  }
+  return { target, returnUrl };
+}
+
 function trackKeySet(tracks: TrackInfo[]): Set<string> {
   return new Set(tracks.map((t) => t.song_id ?? t.title).filter(Boolean));
 }
@@ -687,6 +1220,7 @@ export async function runGenerate(
       session_id: params.session_id,
     });
   }
+  await resetComposerMode(page);
   const priorIds = trackKeySet(await listTracks(page));
   return submitAndCollect(page, params, priorIds, "Generate a track using the attached style, lyrics, and references.", onProgress);
 }
@@ -706,6 +1240,8 @@ export async function runRemix(
   if (params.session_url || params.session_id) {
     await openSession(page, { session_url: params.session_url, session_id: params.session_id });
   }
+  await resetComposerMode(page);
+  await ensureLibraryDrawerOpen(page, /^(歌曲|Songs)$/i);
   const existing = await listTracks(page);
   const target = matchTrack(existing, params.track);
   if (!target) {
@@ -713,7 +1249,134 @@ export async function runRemix(
   }
   const priorIds = trackKeySet(existing);
   const remixBtn = page.getByRole("button", { name: `Remix ${target.title}`, exact: true }).first();
-  await remixBtn.click();
+  if (await remixBtn.isVisible().catch(() => false)) {
+    await remixBtn.click();
+  } else {
+    const moreBtn = page.getByRole("button", { name: `More options for ${target.title}`, exact: true }).first();
+    await moreBtn.click();
+    const remixMenu = page.getByRole("menuitem", { name: /^Remix$/i }).first();
+    await remixMenu.waitFor({ state: "visible", timeout: 5000 });
+    await remixMenu.click();
+  }
   await page.waitForTimeout(500);
   return submitAndCollect(page, params, priorIds, `Remix "${target.title}" with higher energy and updated production.`, onProgress);
+}
+
+export async function runExtend(
+  page: Page,
+  params: MusicJobParams,
+  onProgress?: (msg: string) => void,
+): Promise<MusicJobResult> {
+  const state = await getMusicState(page, false);
+  if (!state.signed_in) {
+    throw new Error(state.note ?? "Not signed in to Google Flow Music.");
+  }
+  if (!params.track) {
+    throw new Error("track is required for extend.");
+  }
+  if (params.session_url || params.session_id) {
+    await openSession(page, { session_url: params.session_url, session_id: params.session_id });
+  }
+  await resetComposerMode(page);
+  const priorIds = trackKeySet(await listTracks(page));
+  await openTrackInEditor(page, params.track);
+  try {
+    const extendBtn = page.locator("button", { hasText: /^Extend$/i }).first();
+    await extendBtn.waitFor({ state: "visible", timeout: 5000 });
+    await extendBtn.click();
+    await page.waitForTimeout(300);
+
+    if (params.extend_seconds !== undefined) {
+      const desired = Math.min(120, Math.max(15, Math.round(params.extend_seconds / 15) * 15));
+      const steps = Math.round((desired - 30) / 15);
+      const stepBtn = page
+        .locator(steps > 0 ? 'button[aria-label="Extend 15 seconds more"]' : 'button[aria-label="Extend 15 seconds less"]')
+        .first();
+      for (let i = 0; i < Math.abs(steps); i++) {
+        if (await stepBtn.isEnabled().catch(() => false)) {
+          await stepBtn.click();
+          await page.waitForTimeout(100);
+        }
+      }
+    }
+
+    return await submitAndCollect(
+      page,
+      params,
+      priorIds,
+      "Extend seamlessly maintaining tempo, mix, and energy.",
+      onProgress,
+    );
+  } finally {
+    const backBtn = page.locator('button[aria-label="Back to chat"]').first();
+    if (await backBtn.isVisible().catch(() => false)) {
+      await backBtn.click().catch(() => undefined);
+    }
+  }
+}
+
+export async function runEdit(
+  page: Page,
+  params: MusicJobParams,
+  onProgress?: (msg: string) => void,
+): Promise<MusicJobResult> {
+  const state = await getMusicState(page, false);
+  if (!state.signed_in) {
+    throw new Error(state.note ?? "Not signed in to Google Flow Music.");
+  }
+  if (!params.track) {
+    throw new Error("track is required for edit.");
+  }
+  if (params.session_url || params.session_id) {
+    await openSession(page, { session_url: params.session_url, session_id: params.session_id });
+  }
+  await resetComposerMode(page);
+  const priorIds = trackKeySet(await listTracks(page));
+  await openTrackInEditor(page, params.track);
+  try {
+    let promptText = params.prompt?.trim() ?? "";
+    if (params.start_seconds !== undefined || params.end_seconds !== undefined) {
+      const startLabel = formatTimecode(params.start_seconds ?? 0);
+      const endLabel = params.end_seconds !== undefined ? formatTimecode(params.end_seconds) : "end";
+      const prefix = `[Target window: ${startLabel}–${endLabel}]`;
+      promptText = promptText ? `${prefix} ${promptText}` : prefix;
+    }
+
+    if (params.add_waveform_comment && params.prompt?.trim()) {
+      if (params.start_seconds !== undefined) {
+        const playhead = page.locator('[role="slider"][aria-label="Playhead"]').first();
+        if (await playhead.isVisible().catch(() => false)) {
+          await moveTrimHandle(page, playhead, params.start_seconds).catch(() => undefined);
+        }
+      }
+      const addCommentBtn = page.locator("button", { hasText: /^Add comment$/i }).first();
+      if (await addCommentBtn.isVisible().catch(() => false)) {
+        await addCommentBtn.click();
+        await page.waitForTimeout(300);
+        const commentInput = page.locator('input[aria-label^="What should change in part"]').first();
+        if (await commentInput.isVisible().catch(() => false)) {
+          await commentInput.fill(params.prompt.trim().slice(0, 240));
+          const addToPromptBtn = page.locator("button", { hasText: /^Add to prompt$/i }).first();
+          if (await addToPromptBtn.isVisible().catch(() => false)) {
+            await addToPromptBtn.click();
+            await page.waitForTimeout(250);
+          }
+        }
+      }
+    }
+
+    return await submitAndCollect(
+      page,
+      params,
+      priorIds,
+      "Edit the selected section while preserving the rest of the track.",
+      onProgress,
+      promptText || undefined,
+    );
+  } finally {
+    const backBtn = page.locator('button[aria-label="Back to chat"]').first();
+    if (await backBtn.isVisible().catch(() => false)) {
+      await backBtn.click().catch(() => undefined);
+    }
+  }
 }

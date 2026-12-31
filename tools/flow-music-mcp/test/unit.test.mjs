@@ -12,6 +12,8 @@ const {
   dedupeTracks,
   extractSessionId,
   extractSongId,
+  formatLyricsSections,
+  formatTimecode,
   matchTrack,
   parseClipRowText,
   pickDownloadLabel,
@@ -118,7 +120,50 @@ test("pickDownloadLabel resolves exact formats and best preference", () => {
   assert.equal(pickDownloadLabel("wav", ["M4A", "MP3"]), null);
 });
 
-test("MusicJobQueue runs jobs serially, handles failure, and cancels queued jobs", async () => {
+test("formatLyricsSections builds native Flow Music section syntax", () => {
+  const out = formatLyricsSections(
+    [
+      {
+        section: "[Verse 1]",
+        sound_cue: "sharp high-pitched male battle rap,\nsuona horn",
+        duration_seconds: 48,
+        lyrics: "第一句\n第二句",
+      },
+      {
+        section: "Chorus",
+        sound_cue: "crowd chant",
+        lyrics: "第三句",
+      },
+      {
+        section: "Drop",
+        duration_seconds: 12,
+      },
+      {
+        section: "Bridge",
+      },
+    ],
+    "收尾一句",
+  );
+  assert.equal(
+    out,
+    [
+      "[Verse 1 · sharp high-pitched male battle rap, suona horn (48s)]\n第一句\n第二句",
+      "[Chorus · crowd chant]\n第三句",
+      "[Drop (12s)]",
+      "[Bridge]",
+      "收尾一句",
+    ].join("\n\n"),
+  );
+});
+
+test("formatTimecode converts seconds to M:SS", () => {
+  assert.equal(formatTimecode(0), "0:00");
+  assert.equal(formatTimecode(50), "0:50");
+  assert.equal(formatTimecode(114.6), "1:55");
+  assert.equal(formatTimecode(-3), "0:00");
+});
+
+test("MusicJobQueue runs generate, remix, extend, and edit serially and cancels queued jobs", async () => {
   const order = [];
   let releaseFirst;
   const gate = new Promise((resolve) => {
@@ -126,22 +171,29 @@ test("MusicJobQueue runs jobs serially, handles failure, and cancels queued jobs
   });
 
   const queue = new MusicJobQueue(async (job) => {
-    order.push(`start:${job.id}`);
+    order.push(`start:${job.kind}:${job.id}`);
     if (job.params.prompt === "first") await gate;
     if (job.params.prompt === "fail") throw new Error("boom");
-    order.push(`end:${job.id}`);
+    order.push(`end:${job.kind}:${job.id}`);
     return { tracks: [], files: [], reply_text: "ok" };
   });
 
   const j1 = queue.add("generate", { prompt: "first", output_dir: "/tmp/a" });
   const j2 = queue.add("generate", { prompt: "cancel-me", output_dir: "/tmp/b" });
   const j3 = queue.add("remix", { prompt: "fail", track: "t1", output_dir: "/tmp/c" });
+  const j4 = queue.add("extend", { prompt: "ext", track: "t1", extend_seconds: 45, output_dir: "/tmp/d" });
+  const j5 = queue.add("edit", { prompt: "fix", track: "t1", start_seconds: 10, end_seconds: 20, output_dir: "/tmp/e" });
 
   assert.equal(queue.cancel(j2.id)?.status, "cancelled");
   releaseFirst();
 
-  for (let i = 0; i < 40; i++) {
-    if (["done", "failed", "cancelled"].includes(queue.get(j1.id).status) && queue.get(j3.id).status === "failed") {
+  for (let i = 0; i < 60; i++) {
+    if (
+      ["done", "failed", "cancelled"].includes(queue.get(j1.id).status) &&
+      queue.get(j3.id).status === "failed" &&
+      queue.get(j4.id).status === "done" &&
+      queue.get(j5.id).status === "done"
+    ) {
       break;
     }
     await new Promise((r) => setTimeout(r, 25));
@@ -151,10 +203,20 @@ test("MusicJobQueue runs jobs serially, handles failure, and cancels queued jobs
   assert.equal(queue.get(j2.id)?.status, "cancelled");
   assert.equal(queue.get(j3.id)?.status, "failed");
   assert.equal(queue.get(j3.id)?.error, "boom");
-  assert.deepEqual(order, [`start:${j1.id}`, `end:${j1.id}`, `start:${j3.id}`]);
+  assert.equal(queue.get(j4.id)?.status, "done");
+  assert.equal(queue.get(j5.id)?.status, "done");
+  assert.deepEqual(order, [
+    `start:generate:${j1.id}`,
+    `end:generate:${j1.id}`,
+    `start:remix:${j3.id}`,
+    `start:extend:${j4.id}`,
+    `end:extend:${j4.id}`,
+    `start:edit:${j5.id}`,
+    `end:edit:${j5.id}`,
+  ]);
 });
 
-test("stdio MCP server initializes and exposes all 9 flow_music_* tools", async () => {
+test("stdio MCP server initializes and exposes all 16 flow_music_* tools and studio params", async () => {
   const child = spawn(process.execPath, [DIST_INDEX], {
     stdio: ["pipe", "pipe", "pipe"],
   });
@@ -204,18 +266,31 @@ test("stdio MCP server initializes and exposes all 9 flow_music_* tools", async 
     send({ jsonrpc: "2.0", method: "notifications/initialized" });
 
     const listed = await request(2, "tools/list", {});
-    const names = (listed.result?.tools ?? []).map((t) => t.name).sort();
+    const tools = listed.result?.tools ?? [];
+    const names = tools.map((t) => t.name).sort();
     assert.deepEqual(names, [
       "flow_music_cancel",
       "flow_music_download",
+      "flow_music_edit",
+      "flow_music_extend",
       "flow_music_generate",
+      "flow_music_ingredients",
       "flow_music_open_session",
+      "flow_music_producer_settings",
       "flow_music_remix",
+      "flow_music_save_ingredient",
       "flow_music_sessions",
+      "flow_music_split_stems",
       "flow_music_status",
       "flow_music_tracks",
+      "flow_music_trim",
       "flow_music_wait",
     ]);
+    const genTool = tools.find((t) => t.name === "flow_music_generate");
+    const genProps = Object.keys(genTool?.inputSchema?.properties ?? {});
+    for (const field of ["bpm", "duration_seconds", "model", "sections", "ingredients"]) {
+      assert.ok(genProps.includes(field), `flow_music_generate missing property: ${field}`);
+    }
   } finally {
     child.kill("SIGTERM");
     await new Promise((resolve) => child.once("exit", resolve));

@@ -1,6 +1,6 @@
 {
   "name": "flow-music-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local MCP server that drives Google Flow Music (www.flowmusic.app) in a dedicated Chrome profile",
   "main": "dist/index.js",
   "type": "module",

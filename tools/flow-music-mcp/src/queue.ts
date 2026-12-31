@@ -2,6 +2,20 @@ import { randomUUID } from "node:crypto";
 
 export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled";
 export type DownloadFormat = "m4a" | "mp3" | "wav" | "stems" | "best";
+export type MusicModel = "Lyria 4" | "Lyria 3.5";
+export type IngredientKind = "sound" | "vocal" | "lyrics";
+
+export interface LyricSection {
+  section: string;
+  sound_cue?: string;
+  duration_seconds?: number;
+  lyrics?: string;
+}
+
+export interface IngredientInfo {
+  kind: IngredientKind;
+  name: string;
+}
 
 export interface TrackInfo {
   song_id: string | null;
@@ -24,14 +38,23 @@ export interface MusicJobParams {
   prompt?: string;
   style?: string;
   lyrics?: string;
+  sections?: LyricSection[];
   seed?: string;
+  bpm?: number | "auto";
+  duration_seconds?: number | "auto";
+  model?: MusicModel;
   instrumental?: boolean;
+  ingredients?: string[];
   audio_file?: string;
   image_file?: string;
   session_url?: string;
   session_id?: string;
   new_session?: boolean;
   track?: string;
+  extend_seconds?: number;
+  start_seconds?: number;
+  end_seconds?: number;
+  add_waveform_comment?: boolean;
   auto_download?: boolean;
   download_format?: DownloadFormat;
   timeout_seconds?: number;
@@ -44,9 +67,11 @@ export interface MusicJobResult {
   reply_text: string | null;
 }
 
+export type MusicJobKind = "generate" | "remix" | "extend" | "edit";
+
 export interface MusicJob {
   id: string;
-  kind: "generate" | "remix";
+  kind: MusicJobKind;
   status: JobStatus;
   params: MusicJobParams;
   tracks: TrackInfo[];
@@ -71,7 +96,7 @@ export class MusicJobQueue {
 
   constructor(private runner: MusicJobRunner) {}
 
-  add(kind: "generate" | "remix", params: MusicJobParams): MusicJob {
+  add(kind: MusicJobKind, params: MusicJobParams): MusicJob {
     const job: MusicJob = {
       id: randomUUID().slice(0, 8),
       kind,
