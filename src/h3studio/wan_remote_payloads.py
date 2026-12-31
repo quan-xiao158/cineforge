@@ -12,10 +12,11 @@ def generate_wan_bootstrap_script(
     requested_quant: str,
     weights_by_quant: dict[str, list[dict[str, str]]],
     *,
+    engine: str = "animate1",
     need_sam2: bool = True,
     mask_only: bool = False,
 ) -> str:
-    """Generate a self-contained Colab bootstrap script for Wan2.2-Animate-14B or SAM2-only mask preview."""
+    """Generate a self-contained Colab bootstrap script for Wan2.2-Animate (v1/v2) or SAM2-only mask preview."""
     if mask_only:
         custom_nodes = [
             {
@@ -27,6 +28,10 @@ def generate_wan_bootstrap_script(
                 "repo": "https://github.com/kijai/ComfyUI-segment-anything-2.git",
             },
         ]
+        need_sam2 = True
+    elif engine == "animate2":
+        custom_nodes = []
+        need_sam2 = False
     else:
         custom_nodes = [
             {
@@ -49,11 +54,12 @@ def generate_wan_bootstrap_script(
             )
 
     payload = {
+        "engine": engine,
         "requested_quant": requested_quant,
         "weights_by_quant": weights_by_quant,
         "custom_nodes": custom_nodes,
-        "face_detector": None if mask_only else dict(WAN_FACE_DETECTOR_WEIGHT),
-        "need_sam2": bool(need_sam2 or mask_only),
+        "face_detector": None if (mask_only or engine == "animate2") else dict(WAN_FACE_DETECTOR_WEIGHT),
+        "need_sam2": bool(need_sam2),
         "mask_only": bool(mask_only),
     }
     payload_json = json.dumps(payload, indent=2)
@@ -171,7 +177,25 @@ def main():
     print(f"[wan-bootstrap] GPU={{torch_info['gpu']}} VRAM={{vram_gb}}GB torch_cuda={{torch_info['cuda']}} driver_cuda={{driver_cuda}}")
 
     requested_quant = CONFIG["requested_quant"]
-    if requested_quant == "bf16":
+    engine = CONFIG.get("engine", "animate1")
+    if engine == "animate2":
+        if requested_quant == "bf16":
+            effective_quant = "bf16" if vram_gb >= 64.0 else "int8"
+            if effective_quant != "bf16":
+                print(f"[wan-bootstrap] Requested bf16 needs >=64GB VRAM (detected {{vram_gb}}GB); falling back to int8.")
+        elif requested_quant == "fp8":
+            print("[wan-bootstrap] Wan2.2-Animate-2 has no fp8 checkpoint; selecting int8_convrot.")
+            effective_quant = "int8"
+        elif requested_quant == "int8":
+            effective_quant = "int8"
+        else:
+            if vram_gb >= 64.0:
+                print(f"[wan-bootstrap] Auto quant (animate2): VRAM={{vram_gb}}GB >= 64GB -> selecting bf16.")
+                effective_quant = "bf16"
+            else:
+                print(f"[wan-bootstrap] Auto quant (animate2): VRAM={{vram_gb}}GB -> selecting int8.")
+                effective_quant = "int8"
+    elif requested_quant == "bf16":
         effective_quant = "bf16" if vram_gb >= 64.0 else "fp8"
         if effective_quant != "bf16":
             print(f"[wan-bootstrap] Requested bf16 needs >=64GB VRAM (detected {{vram_gb}}GB); falling back to fp8.")
@@ -210,10 +234,14 @@ def main():
             nodes_changed = True
         else:
             nodes_wan = COMFY_DIR / "comfy_extras" / "nodes_wan.py"
-            has_animate = nodes_wan.is_file() and "WanAnimateToVideo" in nodes_wan.read_text(encoding="utf-8", errors="replace")
+            required_symbol = "WanAnimate2ToVideo" if engine == "animate2" else "WanAnimateToVideo"
+            has_animate = nodes_wan.is_file() and required_symbol in nodes_wan.read_text(encoding="utf-8", errors="replace")
             if not has_animate:
-                print("[wan-bootstrap] Updating ComfyUI for WanAnimateToVideo...")
+                print(f"[wan-bootstrap] Updating ComfyUI for {{required_symbol}}...")
                 run(["git", "-C", str(COMFY_DIR), "pull", "--ff-only"])
+                comfy_deps_marker = STATE_DIR / "comfy_deps.ok"
+                if comfy_deps_marker.is_file():
+                    comfy_deps_marker.unlink()
                 nodes_changed = True
 
         cn_root = COMFY_DIR / "custom_nodes"
@@ -393,6 +421,17 @@ def main():
             "CreateVideo",
             "SaveVideo",
         ]
+    elif engine == "animate2":
+        required_nodes = [
+            "WanAnimate2ToVideo",
+            "WanAnimate2Cache",
+            "SamplerCustom",
+            "BasicScheduler",
+            "KSamplerSelect",
+            "ModelSamplingSD3",
+            "TrimVideoLatent",
+            "SaveVideo",
+        ]
     else:
         required_nodes = ["WanAnimateToVideo", "DWPreprocessor", "SaveVideo"]
         if CONFIG["need_sam2"]:
@@ -501,7 +540,12 @@ def _comfy_progress_summary(log_offset=0):
             data = f.read().decode("utf-8", errors="replace")
         if not data:
             return ""
-        chunk_count = data.count("Model WAN22_Animate prepared for dynamic VRAM loading")
+        chunk_count = (
+            data.count("Model WAN22_Animate prepared for dynamic VRAM loading")
+            + data.count("Model WanAnimate2 prepared for dynamic VRAM loading")
+        )
+        if chunk_count == 0:
+            chunk_count = data.count("prepared for dynamic VRAM loading")
         parts = [p.strip() for p in data.replace("\\r", "\\n").splitlines() if p.strip()]
         import re
         prog_pat = re.compile(r"\\d+%\\|[^|]*\\|\\s*\\d+/\\d+\\s*\\[[^\\]]*\\]")

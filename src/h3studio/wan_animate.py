@@ -80,6 +80,56 @@ WAN_UNET_WEIGHTS: dict[str, dict[str, str]] = {
     },
 }
 
+WAN_ANIMATE2_COMMON_WEIGHTS: dict[str, dict[str, str]] = {
+    "clip": {
+        "repo_id": "Comfy-Org/Wan-Animate-2",
+        "filename": "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+        "comfy_path": "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+    },
+    "clip_vision": {
+        "repo_id": "Comfy-Org/Wan-Animate-2",
+        "filename": "clip_vision/clip_vision_h.safetensors",
+        "comfy_path": "clip_vision/clip_vision_h.safetensors",
+    },
+    "vae": {
+        "repo_id": "Comfy-Org/Wan-Animate-2",
+        "filename": "vae/Wan2_1_VAE_bf16.safetensors",
+        "comfy_path": "vae/Wan2_1_VAE_bf16.safetensors",
+    },
+    "lightx2v_lora": {
+        "repo_id": "Comfy-Org/Wan-Animate-2",
+        "filename": "loras/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+        "comfy_path": "loras/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+    },
+}
+
+WAN_ANIMATE2_UNET_WEIGHTS: dict[str, dict[str, dict[str, str]]] = {
+    "distill": {
+        "bf16": {
+            "repo_id": "Comfy-Org/Wan-Animate-2",
+            "filename": "diffusion_models/wan_animate_2_distill_bf16.safetensors",
+            "comfy_path": "diffusion_models/wan_animate_2_distill_bf16.safetensors",
+        },
+        "int8": {
+            "repo_id": "Comfy-Org/Wan-Animate-2",
+            "filename": "diffusion_models/wan_animate_2_distill_int8_convrot.safetensors",
+            "comfy_path": "diffusion_models/wan_animate_2_distill_int8_convrot.safetensors",
+        },
+    },
+    "base": {
+        "bf16": {
+            "repo_id": "Comfy-Org/Wan-Animate-2",
+            "filename": "diffusion_models/wan_animate_2_bf16.safetensors",
+            "comfy_path": "diffusion_models/wan_animate_2_bf16.safetensors",
+        },
+        "int8": {
+            "repo_id": "Comfy-Org/Wan-Animate-2",
+            "filename": "diffusion_models/wan_animate_2_int8_convrot.safetensors",
+            "comfy_path": "diffusion_models/wan_animate_2_int8_convrot.safetensors",
+        },
+    },
+}
+
 
 def _basename(path_str: str) -> str:
     return path_str.rsplit("/", 1)[-1]
@@ -192,9 +242,18 @@ class CharacterSwapJob(BaseModel):
     job_id: str = Field(..., min_length=1, pattern=r"^[a-zA-Z0-9_-]+$")
     video: str = Field(..., min_length=1)
     character: str = Field(..., min_length=1)
+    engine: Literal["animate1", "animate2"] = "animate1"
+    animate2_variant: Literal["distill", "base"] = "distill"
     mode: Literal["replace", "move"] = "replace"
-    prompt: str = Field(default=DEFAULT_WAN_PROMPT, min_length=1)
+    prompt: str = Field(default=DEFAULT_WAN_PROMPT)
     negative_prompt: str = Field(default=DEFAULT_WAN_NEGATIVE_PROMPT)
+    pose_prompt: Optional[str] = None
+    pose_strength: float = Field(default=1.0, ge=0.0, le=10.0)
+    pose_start_percent: float = Field(default=0.0, ge=0.0, le=1.0)
+    pose_end_percent: float = Field(default=1.0, ge=0.0, le=1.0)
+    reference_image_strength: float = Field(default=1.0, ge=0.0, le=10.0)
+    animate2_cache_device: Literal["cpu", "gpu", "none"] = "cpu"
+    animate2_cache_dtype: Literal["default", "int8", "int4"] = "int8"
 
     width: Optional[int] = None
     height: Optional[int] = None
@@ -236,6 +295,36 @@ class CharacterSwapJob(BaseModel):
 
     @model_validator(mode="after")
     def _validate_job(self) -> "CharacterSwapJob":
+        if self.pose_start_percent > self.pose_end_percent:
+            raise ValueError(
+                f"pose_start_percent ({self.pose_start_percent}) must not be greater than "
+                f"pose_end_percent ({self.pose_end_percent})."
+            )
+        if self.engine == "animate2":
+            if "mode" not in self.model_fields_set:
+                self.mode = "move"
+            if self.mode != "move":
+                raise ValueError(
+                    "Wan2.2-Animate-2 (engine='animate2') supports end-to-end motion transfer (mode='move') "
+                    "without background_video/character_mask; use mode='move' or switch to engine='animate1' "
+                    "for SAM2 replace mode."
+                )
+            if "chunk_frames" not in self.model_fields_set:
+                self.chunk_frames = 81
+            if "overlap_frames" not in self.model_fields_set:
+                self.overlap_frames = 1
+            if self.overlap_frames != 1:
+                raise ValueError(
+                    "Wan2.2-Animate-2 (WanAnimate2ToVideo) uses a fixed 1-frame continue_motion overlap; "
+                    "omit overlap_frames or set overlap_frames=1."
+                )
+            if "shift" not in self.model_fields_set:
+                self.shift = 5.0
+            if "prompt" not in self.model_fields_set:
+                self.prompt = ""
+        elif len(self.prompt.strip()) < 1:
+            raise ValueError("prompt must be non-empty for engine='animate1'.")
+
         if (self.width is None) != (self.height is None):
             raise ValueError("Specify both width and height, or omit both to auto-scale from source video.")
         if self.width is not None and self.height is not None:
@@ -269,8 +358,16 @@ class CharacterSwapJob(BaseModel):
                 merged.append(pt)
         return merged
 
+    def effective_animate2_variant(self) -> Literal["distill", "base"]:
+        """Return active Wan2.2-Animate-2 UNET variant ('distill' or 'base')."""
+        if not self.turbo:
+            return "base"
+        return self.animate2_variant
+
     def effective_relight(self) -> bool:
-        """Use Relighting LoRA by default in replace mode, off by default in move mode."""
+        """Use Relighting LoRA by default in animate1 replace mode; disabled in animate2/move."""
+        if self.engine == "animate2":
+            return False
         if self.relight is not None:
             return bool(self.relight)
         return self.mode == "replace"
@@ -278,7 +375,16 @@ class CharacterSwapJob(BaseModel):
     def effective_steps(self) -> int:
         if self.steps is not None:
             return int(self.steps)
+        if self.engine == "animate2":
+            if self.effective_animate2_variant() == "distill":
+                return 10
+            return 6 if self.turbo else 20
         return 6 if self.turbo else 20
+
+    def effective_sampler(self) -> str:
+        if self.engine == "animate2":
+            return "lcm" if self.turbo else "euler"
+        return "euler"
 
     def effective_cfg(self) -> float:
         if self.cfg is not None:
@@ -292,14 +398,29 @@ class CharacterSwapJob(BaseModel):
         return p if p.is_absolute() else (base_dir / p).resolve()
 
 
-def resolve_wan_quant_key(quant: str) -> str:
+def resolve_wan_quant_key(quant: str, *, engine: str = "animate1") -> str:
+    if engine == "animate2":
+        return "bf16" if quant == "bf16" else "int8"
     return quant if quant in WAN_UNET_WEIGHTS else "fp8"
 
 
 def required_wan_weights(job: CharacterSwapJob, quant: str) -> list[dict[str, str]]:
     """Return deduplicated HuggingFace weight specs required for this Wan2.2-Animate job."""
-    q_key = resolve_wan_quant_key(quant)
-    specs: list[dict[str, str]] = [
+    if job.engine == "animate2":
+        variant = job.effective_animate2_variant()
+        q_key = resolve_wan_quant_key(quant, engine="animate2")
+        specs: list[dict[str, str]] = [
+            WAN_ANIMATE2_UNET_WEIGHTS[variant][q_key],
+            WAN_ANIMATE2_COMMON_WEIGHTS["clip"],
+            WAN_ANIMATE2_COMMON_WEIGHTS["clip_vision"],
+            WAN_ANIMATE2_COMMON_WEIGHTS["vae"],
+        ]
+        if variant == "base" and job.turbo and job.lightx2v_strength > 0:
+            specs.append(WAN_ANIMATE2_COMMON_WEIGHTS["lightx2v_lora"])
+        return [dict(s) for s in specs]
+
+    q_key = resolve_wan_quant_key(quant, engine="animate1")
+    specs = [
         WAN_UNET_WEIGHTS[q_key],
         WAN_COMMON_WEIGHTS["clip"],
         WAN_COMMON_WEIGHTS["clip_vision"],
@@ -401,6 +522,287 @@ def _add_sam2_mask_nodes(
     return block_mask_id, draw_bg_id
 
 
+def build_wan_animate2_comfy_prompt(
+    job: CharacterSwapJob,
+    *,
+    quant: str,
+    remote_video: str,
+    remote_character: str,
+    width: int,
+    height: int,
+    total_frames: int,
+    has_audio: bool = True,
+    clip_vision_crop: Literal["none", "center"] = "none",
+    remote_character_lora: Optional[str] = None,
+    object_info: Optional[dict[str, Any]] = None,
+) -> dict[str, dict[str, Any]]:
+    """Compile a CharacterSwapJob into a native ComfyUI /prompt API graph using WanAnimate2ToVideo."""
+    if total_frames <= 0 or total_frames > 4096:
+        raise ValueError(
+            f"total_frames must be in [1, 4096] for ComfyUI Wan2.2-Animate-2 (got {total_frames}); "
+            "trim the clip with --duration or lower --fps."
+        )
+    variant = job.effective_animate2_variant()
+    q_key = resolve_wan_quant_key(quant, engine="animate2")
+    unet_name = _basename(WAN_ANIMATE2_UNET_WEIGHTS[variant][q_key]["comfy_path"])
+    clip_name = _basename(WAN_ANIMATE2_COMMON_WEIGHTS["clip"]["comfy_path"])
+    clip_vision_name = _basename(WAN_ANIMATE2_COMMON_WEIGHTS["clip_vision"]["comfy_path"])
+    vae_name = _basename(WAN_ANIMATE2_COMMON_WEIGHTS["vae"]["comfy_path"])
+    lightx2v_name = _basename(WAN_ANIMATE2_COMMON_WEIGHTS["lightx2v_lora"]["comfy_path"])
+
+    steps = job.effective_steps()
+    cfg = job.effective_cfg()
+    sampler_name = job.effective_sampler()
+    chunks = plan_wan_chunks(
+        total_frames,
+        chunk_frames=job.chunk_frames,
+        overlap_frames=1,
+    )
+
+    graph: dict[str, dict[str, Any]] = {}
+    next_id = 1
+
+    def alloc(class_type: str, inputs: dict[str, Any]) -> str:
+        nonlocal next_id
+        nid = str(next_id)
+        next_id += 1
+        graph[nid] = {"class_type": class_type, "inputs": inputs}
+        return nid
+
+    # 1. Core model loaders (Wan2.2-Animate-2-14B + UMT5 + CLIP Vision + Wan VAE)
+    unet_id = alloc(
+        "UNETLoader",
+        {
+            "unet_name": unet_name,
+            "weight_dtype": "default",
+        },
+    )
+    clip_id = alloc(
+        "CLIPLoader",
+        {
+            "clip_name": clip_name,
+            "type": "wan",
+            "device": "default",
+        },
+    )
+    vae_id = alloc("VAELoader", {"vae_name": vae_name})
+    clip_vision_id = alloc("CLIPVisionLoader", {"clip_name": clip_vision_name})
+
+    model_ref: list[Any] = [unet_id, 0]
+    if variant == "base" and job.turbo and job.lightx2v_strength > 0:
+        lora_fast_id = alloc(
+            "LoraLoaderModelOnly",
+            {
+                "model": model_ref,
+                "lora_name": lightx2v_name,
+                "strength_model": float(job.lightx2v_strength),
+            },
+        )
+        model_ref = [lora_fast_id, 0]
+
+    if remote_character_lora and job.character_lora_strength > 0:
+        lora_char_id = alloc(
+            "LoraLoaderModelOnly",
+            {
+                "model": model_ref,
+                "lora_name": _basename(remote_character_lora),
+                "strength_model": float(job.character_lora_strength),
+            },
+        )
+        model_ref = [lora_char_id, 0]
+
+    if job.animate2_cache_device != "none":
+        cache_id = alloc(
+            "WanAnimate2Cache",
+            {
+                "model": model_ref,
+                "device": job.animate2_cache_device,
+                "dtype": job.animate2_cache_dtype,
+            },
+        )
+        model_ref = [cache_id, 0]
+
+    # Wire ModelSamplingSD3 BEFORE BasicScheduler so shift governs sigma calculation.
+    sd3_id = alloc(
+        "ModelSamplingSD3",
+        {
+            "model": model_ref,
+            "shift": float(job.shift),
+        },
+    )
+    model_ref = [sd3_id, 0]
+
+    # 2. Text conditioning & reference/pose image encodings (no DWPose, face crop, or SAM2)
+    pos_id = alloc("CLIPTextEncode", {"clip": [clip_id, 0], "text": job.prompt})
+    neg_id = alloc("CLIPTextEncode", {"clip": [clip_id, 0], "text": job.negative_prompt})
+    pos_pose_id: Optional[str] = None
+    if job.pose_prompt is not None and job.pose_prompt.strip():
+        pos_pose_id = alloc("CLIPTextEncode", {"clip": [clip_id, 0], "text": job.pose_prompt})
+
+    char_loader_id = alloc("LoadImage", {"image": remote_character})
+    clip_vis_enc_id = alloc(
+        "CLIPVisionEncode",
+        {
+            "clip_vision": [clip_vision_id, 0],
+            "image": [char_loader_id, 0],
+            "crop": clip_vision_crop,
+        },
+    )
+
+    vid_loader_id = alloc("LoadVideo", {"file": remote_video})
+    vid_comp_id = alloc("GetVideoComponents", {"video": [vid_loader_id, 0]})
+    scaled_vid_id = alloc(
+        "ImageScale",
+        {
+            "image": [vid_comp_id, 0],
+            "upscale_method": "lanczos",
+            "width": int(width),
+            "height": int(height),
+            "crop": "center",
+        },
+    )
+    pose_f0_id = alloc(
+        "ImageFromBatch",
+        {
+            "image": [scaled_vid_id, 0],
+            "batch_index": 0,
+            "length": 1,
+        },
+    )
+    pose_clip_vis_enc_id = alloc(
+        "CLIPVisionEncode",
+        {
+            "clip_vision": [clip_vision_id, 0],
+            "image": [pose_f0_id, 0],
+            "crop": "none",
+        },
+    )
+
+    # 3. Shared sampler & sigma schedule
+    sampler_select_id = alloc("KSamplerSelect", {"sampler_name": sampler_name})
+    scheduler_id = alloc(
+        "BasicScheduler",
+        {
+            "model": model_ref,
+            "scheduler": "simple",
+            "steps": int(steps),
+            "denoise": 1.0,
+        },
+    )
+
+    # 4. Native WanAnimate2ToVideo sliding-window chunk chain (fixed 1-frame continue_motion overlap)
+    accumulated_images_ref: Optional[list[Any]] = None
+    prev_wan_id: Optional[str] = None
+
+    for chunk in chunks:
+        c_idx = chunk["chunk_index"]
+        wan_inputs: dict[str, Any] = {
+            "positive": [pos_id, 0],
+            "negative": [neg_id, 0],
+            "vae": [vae_id, 0],
+            "width": int(width),
+            "height": int(height),
+            "length": int(chunk["length"]),
+            "batch_size": 1,
+            "reference_image": [char_loader_id, 0],
+            "pose_video": [scaled_vid_id, 0],
+            "clip_vision_output": [clip_vis_enc_id, 0],
+            "clip_vision_output_pose": [pose_clip_vis_enc_id, 0],
+            "video_frame_offset": 0 if prev_wan_id is None else [prev_wan_id, 5],
+            "pose_strength": float(job.pose_strength),
+            "pose_start_percent": float(job.pose_start_percent),
+            "pose_end_percent": float(job.pose_end_percent),
+            "reference_image_strength": float(job.reference_image_strength),
+        }
+        if pos_pose_id is not None:
+            wan_inputs["positive_pose"] = [pos_pose_id, 0]
+        if accumulated_images_ref is not None:
+            wan_inputs["continue_motion"] = accumulated_images_ref
+
+        wan_id = alloc("WanAnimate2ToVideo", wan_inputs)
+        sampler_id = alloc(
+            "SamplerCustom",
+            {
+                "model": model_ref,
+                "add_noise": True,
+                "noise_seed": int(job.seed + c_idx),
+                "cfg": float(cfg),
+                "positive": [wan_id, 0],
+                "negative": [wan_id, 1],
+                "sampler": [sampler_select_id, 0],
+                "sigmas": [scheduler_id, 0],
+                "latent_image": [wan_id, 2],
+            },
+        )
+        trim_lat_id = alloc(
+            "TrimVideoLatent",
+            {
+                "samples": [sampler_id, 0],
+                "trim_amount": [wan_id, 3],
+            },
+        )
+        vae_dec_id = alloc(
+            "VAEDecode",
+            {
+                "samples": [trim_lat_id, 0],
+                "vae": [vae_id, 0],
+            },
+        )
+        trim_img_id = alloc(
+            "ImageFromBatch",
+            {
+                "image": [vae_dec_id, 0],
+                "batch_index": [wan_id, 4],
+                "length": 4096,
+            },
+        )
+
+        if accumulated_images_ref is None:
+            accumulated_images_ref = [trim_img_id, 0]
+        else:
+            batch_id = alloc(
+                "ImageBatch",
+                {
+                    "image1": accumulated_images_ref,
+                    "image2": [trim_img_id, 0],
+                },
+            )
+            accumulated_images_ref = [batch_id, 0]
+        prev_wan_id = wan_id
+
+    assert accumulated_images_ref is not None
+
+    # 5. Trim any trailing padded frames to exact source frame count & encode MP4
+    final_images_ref = accumulated_images_ref
+    if chunks[-1]["covered_end"] != total_frames:
+        final_slice_id = alloc(
+            "ImageFromBatch",
+            {
+                "image": accumulated_images_ref,
+                "batch_index": 0,
+                "length": int(total_frames),
+            },
+        )
+        final_images_ref = [final_slice_id, 0]
+    create_inputs: dict[str, Any] = {
+        "images": final_images_ref,
+        "fps": float(job.fps),
+    }
+    if has_audio:
+        create_inputs["audio"] = [vid_comp_id, 1]
+    create_vid_id = alloc("CreateVideo", create_inputs)
+    alloc(
+        "SaveVideo",
+        _save_video_inputs(
+            [create_vid_id, 0],
+            filename_prefix=f"wan_swap/{job.job_id}",
+            object_info=object_info,
+        ),
+    )
+
+    return graph
+
+
 def build_wan_animate_comfy_prompt(
     job: CharacterSwapJob,
     *,
@@ -416,13 +818,27 @@ def build_wan_animate_comfy_prompt(
     remote_character_lora: Optional[str] = None,
     object_info: Optional[dict[str, Any]] = None,
 ) -> dict[str, dict[str, Any]]:
-    """Compile a CharacterSwapJob into a ComfyUI /prompt API graph using native WanAnimateToVideo."""
+    """Compile a CharacterSwapJob into a ComfyUI /prompt API graph for Wan2.2-Animate (v1 or v2)."""
+    if job.engine == "animate2":
+        return build_wan_animate2_comfy_prompt(
+            job,
+            quant=quant,
+            remote_video=remote_video,
+            remote_character=remote_character,
+            width=width,
+            height=height,
+            total_frames=total_frames,
+            has_audio=has_audio,
+            clip_vision_crop=clip_vision_crop,
+            remote_character_lora=remote_character_lora,
+            object_info=object_info,
+        )
     if total_frames <= 0 or total_frames > 4096:
         raise ValueError(
             f"total_frames must be in [1, 4096] for ComfyUI Wan2.2-Animate (got {total_frames}); "
             "trim the clip with --duration or lower --fps."
         )
-    q_key = resolve_wan_quant_key(quant)
+    q_key = resolve_wan_quant_key(quant, engine="animate1")
     unet_name = _basename(WAN_UNET_WEIGHTS[q_key]["comfy_path"])
     clip_name = _basename(WAN_COMMON_WEIGHTS["clip"]["comfy_path"])
     clip_vision_name = _basename(WAN_COMMON_WEIGHTS["clip_vision"]["comfy_path"])

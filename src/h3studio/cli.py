@@ -176,7 +176,7 @@ def models() -> None:
     console.print(
         "\n[bold]Colab GPU Backends:[/bold]\n"
         "  • [cyan]MiniMax-H3[/cyan] (--backend colab_h3): t2va / fl2va / ref2va + Blender Depth ControlNet on G4/A100/H100.\n"
-        "  • [cyan]Wan2.2-Animate-14B[/cyan] (`cineforge char-swap`): standalone video character replacement (replace / move + SAM2 + DWPose + Relighting LoRA + LightX2V) on G4/A100/H100."
+        "  • [cyan]Wan2.2-Animate-14B / Animate-2-14B[/cyan] (`cineforge char-swap --engine animate1|animate2`): standalone video character replacement & end-to-end motion transfer on G4/A100/H100."
     )
 
 
@@ -1212,12 +1212,29 @@ def char_swap_init_cmd(
     video: Path = typer.Option(..., "--video", "-v", help="Source reference video (.mp4/.mov)."),
     character: Path = typer.Option(..., "--character", "-c", help="Target replacement character image (.png/.jpg/.webp)."),
     job_id: Optional[str] = typer.Option(None, "--job-id", help="Optional job directory identifier under swaps/."),
-    mode: Literal["replace", "move"] = typer.Option(
-        "replace",
-        "--mode",
-        help="replace = swap character while preserving original background (SAM2 + Relight); move = drive character image with source motion.",
+    engine: Literal["animate1", "animate2"] = typer.Option(
+        "animate1",
+        "--engine",
+        help="animate1 = Wan2.2-Animate-14B (SAM2 + DWPose + Relight); animate2 = Wan2.2-Animate-2-14B (end-to-end motion transfer).",
     ),
-    prompt: Optional[str] = typer.Option(None, "--prompt", "-p", help="Optional positive motion/style guidance prompt."),
+    animate2_variant: Literal["distill", "base"] = typer.Option(
+        "distill",
+        "--animate2-variant",
+        help="Wan2.2-Animate-2 UNET variant: distill (10-step lcm, no LightX2V) or base (LightX2V 6-step / 20-step euler).",
+    ),
+    mode: Optional[Literal["replace", "move"]] = typer.Option(
+        None,
+        "--mode",
+        help="replace = keep original background (animate1 default, SAM2 + Relight); move = motion transfer (animate2 default).",
+    ),
+    prompt: Optional[str] = typer.Option(None, "--prompt", "-p", help="Optional positive appearance/background/motion guidance prompt."),
+    pose_prompt: Optional[str] = typer.Option(None, "--pose-prompt", help="Optional animate2 pose-branch prompt describing motion only."),
+    pose_strength: float = typer.Option(1.0, "--pose-strength", min=0.0, max=10.0, help="Wan2.2-Animate-2 pose video influence strength."),
+    pose_start: float = typer.Option(0.0, "--pose-start", min=0.0, max=1.0, help="Wan2.2-Animate-2 sampling percent where pose influence starts."),
+    pose_end: float = typer.Option(1.0, "--pose-end", min=0.0, max=1.0, help="Wan2.2-Animate-2 sampling percent where pose influence ends."),
+    ref_strength: float = typer.Option(1.0, "--ref-strength", min=0.0, max=10.0, help="Wan2.2-Animate-2 reference image attention strength."),
+    cache_device: Literal["cpu", "gpu", "none"] = typer.Option("cpu", "--cache-device", help="WanAnimate2Cache storage device (cpu recommended, gpu, or none)."),
+    cache_dtype: Literal["default", "int8", "int4"] = typer.Option("int8", "--cache-dtype", help="WanAnimate2Cache precision (default, int8, or int4)."),
     max_side: int = typer.Option(832, "--max-side", help="Max width/height in pixels (auto-aligned to multiples of 16)."),
     fps: int = typer.Option(16, "--fps", help="Working FPS for Wan2.2-Animate (default 16)."),
     start: float = typer.Option(0.0, "--start", help="Optional trim start time in seconds."),
@@ -1276,37 +1293,51 @@ def char_swap_init_cmd(
         neg_pts = [parse_point_option(p) for p in negative_point]
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc
-    job, job_dir = init_character_swap_job(
-        swaps_dir or _default_swaps_root(),
-        video_path=video,
-        character_path=character,
-        job_id=job_id,
-        mode=mode,
-        prompt=prompt,
-        max_side=max_side,
-        fps=fps,
-        start_sec=start,
-        duration_sec=duration,
-        quant=quant,
-        turbo=turbo,
-        relight=relight,
-        relight_strength=relight_strength,
-        character_lora=_normalize_character_lora_arg(character_lora),
-        character_lora_strength=character_lora_strength,
-        seed=seed,
-        target_point=pos_pts[0] if pos_pts else None,
-        positive_points=pos_pts[1:],
-        negative_points=neg_pts,
-        keep_audio=keep_audio,
-        voice_ref=voice_ref,
-        voice_keep_bg=voice_keep_bg,
-        voice_steps=voice_steps,
-        voice_pitch_shift=voice_pitch,
-        voice_f0_condition=voice_singing,
-        side_by_side=side_by_side,
-    )
-    console.print(f"[green]Initialized Wan2.2-Animate swap workspace:[/green] {job_dir}")
-    console.print(f"  Job config: {job_dir / 'swap_job.json'} (mode={job.mode}, turbo={job.turbo})")
+    try:
+        job, job_dir = init_character_swap_job(
+            swaps_dir or _default_swaps_root(),
+            video_path=video,
+            character_path=character,
+            job_id=job_id,
+            engine=engine,
+            animate2_variant=animate2_variant,
+            mode=mode,
+            prompt=prompt,
+            pose_prompt=pose_prompt,
+            pose_strength=pose_strength,
+            pose_start_percent=pose_start,
+            pose_end_percent=pose_end,
+            reference_image_strength=ref_strength,
+            animate2_cache_device=cache_device,
+            animate2_cache_dtype=cache_dtype,
+            max_side=max_side,
+            fps=fps,
+            start_sec=start,
+            duration_sec=duration,
+            quant=quant,
+            turbo=turbo,
+            relight=relight,
+            relight_strength=relight_strength,
+            character_lora=_normalize_character_lora_arg(character_lora),
+            character_lora_strength=character_lora_strength,
+            seed=seed,
+            target_point=pos_pts[0] if pos_pts else None,
+            positive_points=pos_pts[1:],
+            negative_points=neg_pts,
+            keep_audio=keep_audio,
+            voice_ref=voice_ref,
+            voice_keep_bg=voice_keep_bg,
+            voice_steps=voice_steps,
+            voice_pitch_shift=voice_pitch,
+            voice_f0_condition=voice_singing,
+            side_by_side=side_by_side,
+        )
+    except ValueError as exc:
+        console.print(f"[red]ERROR:[/red] {exc}")
+        raise typer.Exit(code=2)
+    label = "Wan2.2-Animate-2" if job.engine == "animate2" else "Wan2.2-Animate"
+    console.print(f"[green]Initialized {label} swap workspace:[/green] {job_dir}")
+    console.print(f"  Job config: {job_dir / 'swap_job.json'} (engine={job.engine}, mode={job.mode}, turbo={job.turbo})")
 
 
 @app.command("char-swap")
@@ -1315,12 +1346,29 @@ def char_swap_cmd(
     video: Optional[Path] = typer.Option(None, "--video", "-v", help="Source reference video (.mp4/.mov)."),
     character: Optional[Path] = typer.Option(None, "--character", "-c", help="Target replacement character image (.png/.jpg/.webp)."),
     job_id: Optional[str] = typer.Option(None, "--job-id", help="Optional job identifier under swaps/."),
+    engine: Optional[Literal["animate1", "animate2"]] = typer.Option(
+        None,
+        "--engine",
+        help="animate1 = Wan2.2-Animate-14B (default); animate2 = Wan2.2-Animate-2-14B (end-to-end motion transfer).",
+    ),
+    animate2_variant: Optional[Literal["distill", "base"]] = typer.Option(
+        None,
+        "--animate2-variant",
+        help="Override Wan2.2-Animate-2 UNET variant: distill (10-step lcm) or base (LightX2V 6-step / 20-step euler).",
+    ),
     mode: Optional[Literal["replace", "move"]] = typer.Option(
         None,
         "--mode",
-        help="replace = keep original background (SAM2 + Relight); move = motion transfer to target character image (default: replace).",
+        help="replace = keep original background (animate1 default, SAM2 + Relight); move = motion transfer (animate2 default).",
     ),
-    prompt: Optional[str] = typer.Option(None, "--prompt", "-p", help="Optional positive motion/style guidance prompt."),
+    prompt: Optional[str] = typer.Option(None, "--prompt", "-p", help="Optional positive appearance/background/motion guidance prompt."),
+    pose_prompt: Optional[str] = typer.Option(None, "--pose-prompt", help="Optional animate2 pose-branch prompt describing motion only."),
+    pose_strength: Optional[float] = typer.Option(None, "--pose-strength", min=0.0, max=10.0, help="Override Wan2.2-Animate-2 pose strength."),
+    pose_start: Optional[float] = typer.Option(None, "--pose-start", min=0.0, max=1.0, help="Override Wan2.2-Animate-2 pose start percent."),
+    pose_end: Optional[float] = typer.Option(None, "--pose-end", min=0.0, max=1.0, help="Override Wan2.2-Animate-2 pose end percent."),
+    ref_strength: Optional[float] = typer.Option(None, "--ref-strength", min=0.0, max=10.0, help="Override Wan2.2-Animate-2 reference image strength."),
+    cache_device: Optional[Literal["cpu", "gpu", "none"]] = typer.Option(None, "--cache-device", help="Override WanAnimate2Cache storage device (cpu, gpu, none)."),
+    cache_dtype: Optional[Literal["default", "int8", "int4"]] = typer.Option(None, "--cache-dtype", help="Override WanAnimate2Cache precision (default, int8, int4)."),
     max_side: Optional[int] = typer.Option(None, "--max-side", help="Max width/height in pixels (auto-aligned to multiples of 16, default: 832)."),
     fps: Optional[int] = typer.Option(None, "--fps", help="Working FPS for Wan2.2-Animate (default: 16)."),
     start: Optional[float] = typer.Option(None, "--start", help="Optional trim start time in seconds."),
@@ -1405,7 +1453,7 @@ def char_swap_cmd(
     dry_run: bool = typer.Option(False, "--dry-run", help="Validate inputs and emit ComfyUI graph + Colab scripts locally without allocating GPU."),
     swaps_dir: Optional[Path] = typer.Option(None, "--swaps-dir", help="Root directory for character swap workspaces (default ./swaps)."),
 ) -> None:
-    """Run standalone Wan2.2-Animate-14B video character replacement on Colab GPU (G4 / A100 / H100)."""
+    """Run standalone Wan2.2-Animate (v1/v2) video character replacement on Colab GPU (G4 / A100 / H100)."""
     if sum((bool(preview_points), bool(preview_mask), bool(refine_face))) > 1:
         raise typer.BadParameter("Cannot combine --preview-points, --preview-mask, and --refine-face.")
     try:
@@ -1418,8 +1466,17 @@ def char_swap_cmd(
         job, job_dir = load_character_swap_job(job_file)
         overrides: dict[str, object] = {}
         for field_name, val in (
+            ("engine", engine),
+            ("animate2_variant", animate2_variant),
             ("mode", mode),
             ("prompt", prompt),
+            ("pose_prompt", pose_prompt),
+            ("pose_strength", pose_strength),
+            ("pose_start_percent", pose_start),
+            ("pose_end_percent", pose_end),
+            ("reference_image_strength", ref_strength),
+            ("animate2_cache_device", cache_device),
+            ("animate2_cache_dtype", cache_dtype),
             ("max_side", max_side),
             ("fps", fps),
             ("start_sec", start),
@@ -1447,40 +1504,57 @@ def char_swap_cmd(
         if neg_pts:
             overrides["negative_points"] = neg_pts
         if overrides:
-            job = CharacterSwapJob.model_validate({**job.model_dump(mode="python"), **overrides})
+            try:
+                job = CharacterSwapJob.model_validate({**job.model_dump(mode="python"), **overrides})
+            except ValueError as exc:
+                console.print(f"[red]ERROR:[/red] {exc}")
+                raise typer.Exit(code=2)
     else:
         if video is None or character is None:
             console.print("[red]ERROR:[/red] Provide either --job <swap_job.json> OR both --video and --character.")
             raise typer.Exit(code=2)
-        job, job_dir = init_character_swap_job(
-            swaps_dir or _default_swaps_root(),
-            video_path=video,
-            character_path=character,
-            job_id=job_id,
-            mode=mode or "replace",
-            prompt=prompt,
-            max_side=max_side if max_side is not None else 832,
-            fps=fps if fps is not None else 16,
-            start_sec=start if start is not None else 0.0,
-            duration_sec=duration,
-            quant=quant or "auto",
-            turbo=True if turbo is None else turbo,
-            relight=relight,
-            relight_strength=relight_strength if relight_strength is not None else 0.8,
-            character_lora=_normalize_character_lora_arg(character_lora),
-            character_lora_strength=character_lora_strength if character_lora_strength is not None else 0.65,
-            seed=seed if seed is not None else 42,
-            target_point=pos_pts[0] if pos_pts else None,
-            positive_points=pos_pts[1:],
-            negative_points=neg_pts,
-            keep_audio=True if keep_audio is None else keep_audio,
-            voice_ref=voice_ref,
-            voice_keep_bg=True if voice_keep_bg is None else voice_keep_bg,
-            voice_steps=voice_steps if voice_steps is not None else 25,
-            voice_pitch_shift=voice_pitch if voice_pitch is not None else 0,
-            voice_f0_condition=False if voice_singing is None else voice_singing,
-            side_by_side=True if side_by_side is None else side_by_side,
-        )
+        try:
+            job, job_dir = init_character_swap_job(
+                swaps_dir or _default_swaps_root(),
+                video_path=video,
+                character_path=character,
+                job_id=job_id,
+                engine=engine or "animate1",
+                animate2_variant=animate2_variant or "distill",
+                mode=mode,
+                prompt=prompt,
+                pose_prompt=pose_prompt,
+                pose_strength=1.0 if pose_strength is None else pose_strength,
+                pose_start_percent=0.0 if pose_start is None else pose_start,
+                pose_end_percent=1.0 if pose_end is None else pose_end,
+                reference_image_strength=1.0 if ref_strength is None else ref_strength,
+                animate2_cache_device="cpu" if cache_device is None else cache_device,
+                animate2_cache_dtype="int8" if cache_dtype is None else cache_dtype,
+                max_side=max_side if max_side is not None else 832,
+                fps=fps if fps is not None else 16,
+                start_sec=start if start is not None else 0.0,
+                duration_sec=duration,
+                quant=quant or "auto",
+                turbo=True if turbo is None else turbo,
+                relight=relight,
+                relight_strength=relight_strength if relight_strength is not None else 0.8,
+                character_lora=_normalize_character_lora_arg(character_lora),
+                character_lora_strength=character_lora_strength if character_lora_strength is not None else 0.65,
+                seed=seed if seed is not None else 42,
+                target_point=pos_pts[0] if pos_pts else None,
+                positive_points=pos_pts[1:],
+                negative_points=neg_pts,
+                keep_audio=True if keep_audio is None else keep_audio,
+                voice_ref=voice_ref,
+                voice_keep_bg=True if voice_keep_bg is None else voice_keep_bg,
+                voice_steps=voice_steps if voice_steps is not None else 25,
+                voice_pitch_shift=voice_pitch if voice_pitch is not None else 0,
+                voice_f0_condition=False if voice_singing is None else voice_singing,
+                side_by_side=True if side_by_side is None else side_by_side,
+            )
+        except ValueError as exc:
+            console.print(f"[red]ERROR:[/red] {exc}")
+            raise typer.Exit(code=2)
 
     if preview_points:
         try:

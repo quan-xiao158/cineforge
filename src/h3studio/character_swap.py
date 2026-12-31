@@ -90,8 +90,17 @@ def init_character_swap_job(
     video_path: Path,
     character_path: Path,
     job_id: Optional[str] = None,
-    mode: str = "replace",
+    engine: str = "animate1",
+    animate2_variant: str = "distill",
+    mode: Optional[str] = None,
     prompt: Optional[str] = None,
+    pose_prompt: Optional[str] = None,
+    pose_strength: float = 1.0,
+    pose_start_percent: float = 0.0,
+    pose_end_percent: float = 1.0,
+    reference_image_strength: float = 1.0,
+    animate2_cache_device: str = "cpu",
+    animate2_cache_dtype: str = "int8",
     max_side: int = 832,
     fps: int = 16,
     start_sec: float = 0.0,
@@ -137,12 +146,22 @@ def init_character_swap_job(
                 raise FileNotFoundError(f"Character LoRA file not found: {resolved_char_lora}")
             char_lora_value = str(resolved_char_lora)
 
+    resolved_mode = mode if mode is not None else ("move" if engine == "animate2" else "replace")
     jid = job_id or slugify_job_id(resolved_video, resolved_char)
     kwargs: dict[str, Any] = {
         "job_id": jid,
         "video": str(resolved_video),
         "character": str(resolved_char),
-        "mode": mode,
+        "engine": engine,
+        "animate2_variant": animate2_variant,
+        "mode": resolved_mode,
+        "pose_prompt": pose_prompt,
+        "pose_strength": pose_strength,
+        "pose_start_percent": pose_start_percent,
+        "pose_end_percent": pose_end_percent,
+        "reference_image_strength": reference_image_strength,
+        "animate2_cache_device": animate2_cache_device,
+        "animate2_cache_dtype": animate2_cache_dtype,
         "max_side": max_side,
         "fps": fps,
         "start_sec": start_sec,
@@ -895,30 +914,62 @@ def print_character_swap_summary(
     has_audio: bool,
     gpu: str,
 ) -> None:
-    """Print a concise Rich summary table for a Wan2.2-Animate character swap job."""
+    """Print a concise Rich summary table for a Wan2.2-Animate (v1/v2) character swap job."""
+    is_v2 = job.engine == "animate2"
+    engine_label = (
+        f"Wan2.2-Animate-2-14B ({job.effective_animate2_variant()})"
+        if is_v2
+        else "Wan2.2-Animate-14B"
+    )
     chunks = plan_wan_chunks(
         total_frames,
         chunk_frames=job.chunk_frames,
-        overlap_frames=job.overlap_frames,
+        overlap_frames=1 if is_v2 else job.overlap_frames,
     )
-    table = Table(title=f"Wan2.2-Animate Character Swap: {job.job_id}")
+    table = Table(title=f"{engine_label} Character Swap: {job.job_id}")
     table.add_column("Field", style="cyan", no_wrap=True)
     table.add_column("Value", style="green")
-    table.add_row("Mode", f"{job.mode} ({'keep background + SAM2' if job.mode == 'replace' else 'motion transfer / new scene'})")
+    table.add_row("Engine", engine_label)
+    if is_v2:
+        table.add_row("Mode", f"{job.mode} (end-to-end motion transfer / prompt-guided scene)")
+    else:
+        table.add_row("Mode", f"{job.mode} ({'keep background + SAM2' if job.mode == 'replace' else 'motion transfer / new scene'})")
     table.add_row("GPU / Quant", f"{gpu.upper()} / {job.quant}")
     table.add_row("Resolution & FPS", f"{width}x{height} @ {job.fps}fps ({duration_sec:.2f}s, {total_frames} frames)")
-    table.add_row("Sliding Window Chunks", f"{len(chunks)} chunk(s) (chunk={job.chunk_frames}f, overlap={job.overlap_frames}f)")
-    table.add_row("Sampling", f"turbo={job.turbo} (steps={job.effective_steps()}, cfg={job.effective_cfg()}, shift={job.shift})")
     table.add_row(
-        "Relighting LoRA",
-        f"{'enabled' if job.effective_relight() else 'disabled'} (strength={job.relight_strength:.2f})",
+        "Sliding Window Chunks",
+        f"{len(chunks)} chunk(s) (chunk={job.chunk_frames}f, overlap={1 if is_v2 else job.overlap_frames}f)",
     )
+    table.add_row(
+        "Sampling",
+        f"turbo={job.turbo} (sampler={job.effective_sampler()}, steps={job.effective_steps()}, "
+        f"cfg={job.effective_cfg()}, shift={job.shift})",
+    )
+    if is_v2:
+        cache_desc = (
+            "disabled"
+            if job.animate2_cache_device == "none"
+            else f"{job.animate2_cache_device} / {job.animate2_cache_dtype}"
+        )
+        table.add_row("WanAnimate2Cache", cache_desc)
+        table.add_row(
+            "Pose / Ref Strength",
+            f"pose={job.pose_strength:.2f} ({job.pose_start_percent:.2f}..{job.pose_end_percent:.2f}), "
+            f"ref={job.reference_image_strength:.2f}",
+        )
+        if job.pose_prompt and job.pose_prompt.strip():
+            table.add_row("Pose Prompt", job.pose_prompt.strip())
+    else:
+        table.add_row(
+            "Relighting LoRA",
+            f"{'enabled' if job.effective_relight() else 'disabled'} (strength={job.relight_strength:.2f})",
+        )
     if job.character_lora is not None:
         table.add_row(
             "Character LoRA",
             f"{Path(job.character_lora).name} (strength={job.character_lora_strength:.2f})",
         )
-    if job.mode == "replace":
+    if not is_v2 and job.mode == "replace":
         pos_pts = job.effective_positive_points()
         pt_desc = (
             f"normalized {pos_pts}"
@@ -1058,7 +1109,8 @@ def _stage_character_lora_remote(
 
 
 def _weights_by_quant(job: CharacterSwapJob) -> dict[str, list[dict[str, str]]]:
-    return {q: required_wan_weights(job, q) for q in ("fp8", "bf16", "int8")}
+    quants = ("bf16", "int8") if job.engine == "animate2" else ("fp8", "bf16", "int8")
+    return {q: required_wan_weights(job, q) for q in quants}
 
 
 def dry_run_character_swap(
@@ -1068,25 +1120,31 @@ def dry_run_character_swap(
     gpu: str = "G4",
 ) -> dict[str, Any]:
     """Validate inputs, resolve dimensions & chunks, and emit .build/ scripts without allocating GPU."""
+    is_v2 = job.engine == "animate2"
     meta = _estimate_source_clip(job, job_dir)
     char_lora_path = _resolve_character_lora(job, job_dir)
     remote_char_lora_src = _resolve_remote_character_lora(job)
     build_dir = job_dir / ".build"
     build_dir.mkdir(parents=True, exist_ok=True)
 
-    preview_quant = "bf16" if job.quant == "auto" and gpu.upper() in ("G4", "A100", "H100") else resolve_wan_quant_key(job.quant)
+    preview_quant = (
+        "bf16"
+        if job.quant == "auto" and gpu.upper() in ("G4", "A100", "H100")
+        else resolve_wan_quant_key(job.quant, engine=job.engine)
+    )
     bootstrap_py = build_dir / "wan_bootstrap.py"
     bootstrap_py.write_text(
         generate_wan_bootstrap_script(
             job.quant,
             _weights_by_quant(job),
-            need_sam2=(job.mode == "replace"),
+            engine=job.engine,
+            need_sam2=(not is_v2 and job.mode == "replace"),
         ),
         encoding="utf-8",
     )
 
     remote_vid = f"{job.job_id}_source.mp4"
-    remote_face = face_video_name_for(remote_vid)
+    remote_face = None if is_v2 else face_video_name_for(remote_vid)
     remote_char = f"{job.job_id}_character.png"
     char_lora_name_for_graph = (
         Path(remote_char_lora_src).name
@@ -1097,7 +1155,7 @@ def dry_run_character_swap(
     pos_pts = job.effective_positive_points()
     anchor_px = (
         normalized_point_to_pixel(pos_pts[0][0], pos_pts[0][1], meta["width"], meta["height"])
-        if pos_pts
+        if (not is_v2 and pos_pts)
         else None
     )
     will_swap_voice = bool(job.voice_ref is not None and meta["has_audio"])
@@ -1128,7 +1186,7 @@ def dry_run_character_swap(
             height=meta["height"],
             fps=job.fps,
             anchor_point_px=anchor_px,
-            auto_detect_target=(job.mode == "replace" and not pos_pts),
+            auto_detect_target=(not is_v2 and job.mode == "replace" and not pos_pts),
             attempt_id="dryrun",
         ),
         encoding="utf-8",
@@ -1177,11 +1235,13 @@ def dry_run_character_swap(
     chunks = plan_wan_chunks(
         meta["total_frames"],
         chunk_frames=job.chunk_frames,
-        overlap_frames=job.overlap_frames,
+        overlap_frames=1 if is_v2 else job.overlap_frames,
     )
     return {
         "job_id": job.job_id,
         "job_dir": str(job_dir),
+        "engine": job.engine,
+        "animate2_variant": job.effective_animate2_variant() if is_v2 else None,
         "mode": job.mode,
         "width": meta["width"],
         "height": meta["height"],
@@ -1567,12 +1627,15 @@ def run_character_swap(
         gpu=gpu,
     )
 
+    is_v2 = effective_job.engine == "animate2"
+    engine_label = "Wan2.2-Animate-2-14B" if is_v2 else "Wan2.2-Animate-14B"
     bootstrap_py = build_dir / "wan_bootstrap.py"
     bootstrap_py.write_text(
         generate_wan_bootstrap_script(
             effective_job.quant,
             _weights_by_quant(effective_job),
-            need_sam2=(effective_job.mode == "replace"),
+            engine=effective_job.engine,
+            need_sam2=(not is_v2 and effective_job.mode == "replace"),
         ),
         encoding="utf-8",
     )
@@ -1592,7 +1655,7 @@ def run_character_swap(
         console.print(
             f"[green]Colab GPU session ready:[/green] '{session_name}' ({guard.allocated_gpu or gpu}) | auto_stop={auto_stop}"
         )
-        console.print("[cyan]Bootstrapping ComfyUI + Wan2.2-Animate-14B weights & custom nodes...[/cyan]")
+        console.print(f"[cyan]Bootstrapping ComfyUI + {engine_label} weights...[/cyan]")
         boot_res = exec_python_file(session_name, bootstrap_py, timeout=2400)
         boot_state = _parse_marker_json(boot_res.stdout, "WAN_BOOTSTRAP_STATE=")
         if not boot_state:
@@ -1603,17 +1666,17 @@ def run_character_swap(
         effective_quant = str(boot_state["effective_quant"])
         save_video_info = boot_state.get("save_video_info") or {}
         console.print(
-            f"[green]Remote Wan2.2-Animate ready:[/green] {boot_state.get('gpu_name')} "
+            f"[green]Remote {engine_label} ready:[/green] {boot_state.get('gpu_name')} "
             f"({boot_state.get('vram_gb')}GB) | quant={effective_quant}"
         )
 
         remote_vid_name = f"wan_{effective_job.job_id}_source.mp4"
-        remote_face_name = face_video_name_for(remote_vid_name)
+        remote_face_name = None if is_v2 else face_video_name_for(remote_vid_name)
         remote_char_name = f"wan_{effective_job.job_id}_char.png"
         pos_pts = effective_job.effective_positive_points()
         anchor_px = (
             normalized_point_to_pixel(pos_pts[0][0], pos_pts[0][1], prep["width"], prep["height"])
-            if pos_pts
+            if (not is_v2 and pos_pts)
             else None
         )
         upload_file(session_name, prepared_video_path, f"/content/ComfyUI/input/{remote_vid_name}")
@@ -1673,14 +1736,14 @@ def run_character_swap(
                 height=prep["height"],
                 fps=effective_job.fps,
                 anchor_point_px=anchor_px,
-                auto_detect_target=(effective_job.mode == "replace" and not pos_pts),
+                auto_detect_target=(not is_v2 and effective_job.mode == "replace" and not pos_pts),
                 attempt_id=attempt_id,
                 poll_window_sec=90,
             ),
             encoding="utf-8",
         )
 
-        console.print("[cyan]Submitting Wan2.2-Animate job to ComfyUI (reconnect-safe polling)...[/cyan]")
+        console.print(f"[cyan]Submitting {engine_label} job to ComfyUI (reconnect-safe polling)...[/cyan]")
         deadline = time.time() + max_wait_sec
         remote_out_path: Optional[str] = None
         while time.time() < deadline:
@@ -1699,7 +1762,7 @@ def run_character_swap(
                 break
             running_val = _parse_marker_value(r_res.stdout, "WAN_RENDER_RUNNING=")
             if running_val:
-                console.print(f"[dim]Wan2.2-Animate running: {running_val}[/dim]")
+                console.print(f"[dim]{engine_label} running: {running_val}[/dim]")
                 continue
             raise ColabCommandError(
                 f"Unexpected Wan render output (no DONE/RUNNING marker).\nSTDOUT:\n{r_res.stdout}\nSTDERR:\n{r_res.stderr}"
@@ -1707,7 +1770,7 @@ def run_character_swap(
 
         if not remote_out_path:
             raise ColabCommandError(
-                f"Wan2.2-Animate job '{effective_job.job_id}' exceeded max_wait_sec={max_wait_sec}s."
+                f"{engine_label} job '{effective_job.job_id}' exceeded max_wait_sec={max_wait_sec}s."
             )
 
         console.print(f"[cyan]Downloading rendered video from {remote_out_path}...[/cyan]")
@@ -1760,11 +1823,12 @@ def run_character_swap(
     chunks = plan_wan_chunks(
         prep["total_frames"],
         chunk_frames=effective_job.chunk_frames,
-        overlap_frames=effective_job.overlap_frames,
+        overlap_frames=1 if is_v2 else effective_job.overlap_frames,
     )
     manifest: dict[str, Any] = {
         "job_id": effective_job.job_id,
-        "engine": "wan2.2-animate-14b",
+        "engine": "wan2.2-animate-2-14b" if is_v2 else "wan2.2-animate-14b",
+        "animate2_variant": effective_job.effective_animate2_variant() if is_v2 else None,
         "mode": effective_job.mode,
         "gpu_requested": gpu,
         "gpu_allocated": guard.allocated_gpu or gpu,

@@ -1299,3 +1299,294 @@ def test_remote_character_lora_dryrun_and_reuse(tmp_path: Path) -> None:
     assert mock_exec.call_count == 1
     script_text = (build_dir / "stage_char_lora.py").read_text(encoding="utf-8")
     assert "/content/drive/MyDrive/cineforge" in script_text
+
+
+def test_animate2_schema_defaults_validation_and_weights() -> None:
+    from h3studio.wan_animate import resolve_wan_quant_key
+
+    job = CharacterSwapJob(job_id="a2_default", video="in.mp4", character="char.png", engine="animate2")
+    assert job.mode == "move"
+    assert job.chunk_frames == 81
+    assert job.overlap_frames == 1
+    assert job.shift == 5.0
+    assert job.prompt == ""
+    assert job.effective_relight() is False
+    assert job.effective_animate2_variant() == "distill"
+    assert job.effective_steps() == 10
+    assert job.effective_sampler() == "lcm"
+
+    # Base + turbo uses LightX2V 6-step lcm; no-turbo forces base 20-step euler
+    j_base_turbo = CharacterSwapJob(
+        job_id="a2_base_turbo",
+        video="in.mp4",
+        character="char.png",
+        engine="animate2",
+        animate2_variant="base",
+        turbo=True,
+    )
+    assert j_base_turbo.effective_animate2_variant() == "base"
+    assert j_base_turbo.effective_steps() == 6
+    assert j_base_turbo.effective_sampler() == "lcm"
+
+    j_base_full = CharacterSwapJob(
+        job_id="a2_base_full",
+        video="in.mp4",
+        character="char.png",
+        engine="animate2",
+        turbo=False,
+    )
+    assert j_base_full.effective_animate2_variant() == "base"
+    assert j_base_full.effective_steps() == 20
+    assert j_base_full.effective_sampler() == "euler"
+
+    # Quant resolution maps fp8 / auto / int8 -> int8 for animate2
+    assert resolve_wan_quant_key("bf16", engine="animate2") == "bf16"
+    assert resolve_wan_quant_key("int8", engine="animate2") == "int8"
+    assert resolve_wan_quant_key("fp8", engine="animate2") == "int8"
+    assert resolve_wan_quant_key("auto", engine="animate2") == "int8"
+
+    # Weight lists per variant
+    w_distill_bf16 = [w["comfy_path"] for w in required_wan_weights(job, "bf16")]
+    assert "diffusion_models/wan_animate_2_distill_bf16.safetensors" in w_distill_bf16
+    assert "vae/Wan2_1_VAE_bf16.safetensors" in w_distill_bf16
+    assert all("lightx2v" not in p for p in w_distill_bf16)
+
+    w_distill_fp8 = [w["comfy_path"] for w in required_wan_weights(job, "fp8")]
+    assert "diffusion_models/wan_animate_2_distill_int8_convrot.safetensors" in w_distill_fp8
+
+    w_base_turbo = [w["comfy_path"] for w in required_wan_weights(j_base_turbo, "int8")]
+    assert "diffusion_models/wan_animate_2_int8_convrot.safetensors" in w_base_turbo
+    assert "loras/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors" in w_base_turbo
+
+    w_base_full = [w["comfy_path"] for w in required_wan_weights(j_base_full, "bf16")]
+    assert "diffusion_models/wan_animate_2_bf16.safetensors" in w_base_full
+    assert all("lightx2v" not in p for p in w_base_full)
+
+    # Validation guards
+    with pytest.raises(ValueError, match="mode='move'"):
+        CharacterSwapJob(job_id="bad_mode", video="in.mp4", character="char.png", engine="animate2", mode="replace")
+    with pytest.raises(ValueError, match="overlap_frames=1"):
+        CharacterSwapJob(job_id="bad_ov", video="in.mp4", character="char.png", engine="animate2", overlap_frames=5)
+    with pytest.raises(ValueError, match="pose_start_percent"):
+        CharacterSwapJob(
+            job_id="bad_pct",
+            video="in.mp4",
+            character="char.png",
+            engine="animate2",
+            pose_start_percent=0.8,
+            pose_end_percent=0.2,
+        )
+    with pytest.raises(ValueError, match="prompt must be non-empty"):
+        CharacterSwapJob(job_id="empty_v1_prompt", video="in.mp4", character="char.png", engine="animate1", prompt="   ")
+
+
+def test_animate2_comfy_graph_single_multichunk_and_options() -> None:
+    # 1. Short single chunk (40f -> length=41) with distill + cache + pose_prompt
+    job_short = CharacterSwapJob(
+        job_id="a2_short",
+        video="src.mp4",
+        character="char.png",
+        engine="animate2",
+        prompt="人物外观描述：红衣少女。背景描述：纯白色。",
+        pose_prompt="a person dancing happily",
+    )
+    g_short = build_wan_animate_comfy_prompt(
+        job_short,
+        quant="int8",
+        remote_video="src.mp4",
+        remote_character="char.png",
+        width=480,
+        height=832,
+        total_frames=40,
+        has_audio=True,
+    )
+    classes = [n["class_type"] for n in g_short.values()]
+    assert "WanAnimate2ToVideo" in classes
+    assert "WanAnimate2Cache" in classes
+    assert "SamplerCustom" in classes
+    assert "BasicScheduler" in classes
+    assert "KSamplerSelect" in classes
+    assert "ModelSamplingSD3" in classes
+    assert classes.count("CLIPVisionEncode") == 2
+    assert classes.count("LoadVideo") == 1
+    assert "DWPreprocessor" not in classes
+    assert "Sam2Segmentation" not in classes
+    assert "WanAnimateToVideo" not in classes
+    assert "LoraLoaderModelOnly" not in classes
+
+    cache_in = next(n["inputs"] for n in g_short.values() if n["class_type"] == "WanAnimate2Cache")
+    assert cache_in["device"] == "cpu" and cache_in["dtype"] == "int8"
+
+    sd3_id, sd3_node = next((nid, n) for nid, n in g_short.items() if n["class_type"] == "ModelSamplingSD3")
+    assert sd3_node["inputs"]["shift"] == 5.0
+    sched_in = next(n["inputs"] for n in g_short.values() if n["class_type"] == "BasicScheduler")
+    assert sched_in["model"] == [sd3_id, 0]
+    assert sched_in["steps"] == 10
+    assert sched_in["scheduler"] == "simple"
+    ksel_in = next(n["inputs"] for n in g_short.values() if n["class_type"] == "KSamplerSelect")
+    assert ksel_in["sampler_name"] == "lcm"
+
+    wan_in = next(n["inputs"] for n in g_short.values() if n["class_type"] == "WanAnimate2ToVideo")
+    assert wan_in["length"] == 41
+    assert "positive_pose" in wan_in
+    assert "clip_vision_output_pose" in wan_in
+    assert "background_video" not in wan_in
+    assert "character_mask" not in wan_in
+    assert "continue_motion" not in wan_in
+
+    # 2. 22-second one-take @ 16fps (352 frames -> 5 chunks: 81, 81, 81, 81, 33)
+    job_22s = CharacterSwapJob(
+        job_id="a2_22s",
+        video="long.mp4",
+        character="char.png",
+        engine="animate2",
+        animate2_cache_device="none",
+    )
+    g_22s = build_wan_animate_comfy_prompt(
+        job_22s,
+        quant="bf16",
+        remote_video="long.mp4",
+        remote_character="char.png",
+        width=480,
+        height=832,
+        total_frames=352,
+        has_audio=False,
+    )
+    c22 = [n["class_type"] for n in g_22s.values()]
+    assert "WanAnimate2Cache" not in c22
+    assert c22.count("WanAnimate2ToVideo") == 5
+    assert c22.count("ImageBatch") == 4
+
+    wan_nodes = [(nid, n["inputs"]) for nid, n in g_22s.items() if n["class_type"] == "WanAnimate2ToVideo"]
+    assert [inp["length"] for _, inp in wan_nodes] == [81, 81, 81, 81, 33]
+    assert wan_nodes[0][1]["video_frame_offset"] == 0
+    assert "continue_motion" not in wan_nodes[0][1]
+    for idx in range(1, 5):
+        prev_id = wan_nodes[idx - 1][0]
+        assert wan_nodes[idx][1]["video_frame_offset"] == [prev_id, 5]
+        assert "continue_motion" in wan_nodes[idx][1]
+    # Trim batch_index references WanAnimate2ToVideo output slot 4 (trim_image)
+    trim_batches = [
+        n["inputs"]
+        for n in g_22s.values()
+        if n["class_type"] == "ImageFromBatch" and isinstance(n["inputs"]["batch_index"], list)
+    ]
+    assert len(trim_batches) == 5
+    assert all(b["batch_index"][1] == 4 for b in trim_batches)
+    # Final slice trims 353 -> 352 exact frames
+    final_slice = [n["inputs"] for n in g_22s.values() if n["class_type"] == "ImageFromBatch"][-1]
+    assert final_slice["batch_index"] == 0 and final_slice["length"] == 352
+
+    # 3. turbo=False uses base bf16 + euler + 20 steps + no LoraLoaderModelOnly
+    job_full = CharacterSwapJob(
+        job_id="a2_full",
+        video="src.mp4",
+        character="char.png",
+        engine="animate2",
+        turbo=False,
+    )
+    g_full = build_wan_animate_comfy_prompt(
+        job_full,
+        quant="bf16",
+        remote_video="src.mp4",
+        remote_character="char.png",
+        width=480,
+        height=832,
+        total_frames=81,
+    )
+    unet_in = next(n["inputs"] for n in g_full.values() if n["class_type"] == "UNETLoader")
+    assert unet_in["unet_name"] == "wan_animate_2_bf16.safetensors"
+    assert next(n["inputs"] for n in g_full.values() if n["class_type"] == "KSamplerSelect")["sampler_name"] == "euler"
+    assert next(n["inputs"] for n in g_full.values() if n["class_type"] == "BasicScheduler")["steps"] == 20
+    assert all(n["class_type"] != "LoraLoaderModelOnly" for n in g_full.values())
+
+
+def test_animate2_remote_scripts_and_cli_dry_run(tmp_path: Path) -> None:
+    src_video = _make_sample_video(tmp_path / "dance.mp4", width=360, height=640, duration=2.0, with_audio=True)
+    src_char = _make_sample_image(tmp_path / "hero.png")
+    swaps_root = tmp_path / "swaps"
+
+    # 1. Bootstrap & render scripts compile cleanly with zero custom nodes and no YOLO face crop
+    job = CharacterSwapJob(job_id="a2_scr", video="v.mp4", character="c.png", engine="animate2")
+    boot_src = generate_wan_bootstrap_script(
+        "auto",
+        {q: required_wan_weights(job, q) for q in ("bf16", "int8")},
+        engine="animate2",
+        need_sam2=False,
+    )
+    compile(boot_src, "wan_bootstrap_v2.py", "exec")
+    assert "WanAnimate2ToVideo" in boot_src
+    assert "ComfyUI-segment-anything-2" not in boot_src
+    assert "comfyui_controlnet_aux" not in boot_src
+    assert "yoloface_8n.onnx" not in boot_src
+
+    graph = build_wan_animate_comfy_prompt(
+        job,
+        quant="bf16",
+        remote_video="v.mp4",
+        remote_character="c.png",
+        width=480,
+        height=832,
+        total_frames=32,
+    )
+    render_src = generate_wan_render_script(
+        job.job_id,
+        graph,
+        remote_video_name="v.mp4",
+        remote_face_video_name=None,
+        width=480,
+        height=832,
+        fps=16,
+        auto_detect_target=False,
+        attempt_id="v2test",
+    )
+    compile(render_src, "wan_render_v2.py", "exec")
+    assert "REMOTE_FACE_VIDEO_NAME = None" in render_src
+    assert "WanAnimate2 prepared for dynamic VRAM loading" in render_src
+
+    # 2. CLI char-swap-init --engine animate2 auto-selects mode=move
+    runner = CliRunner()
+    r_init = runner.invoke(
+        app,
+        [
+            "char-swap-init",
+            "--video", str(src_video),
+            "--character", str(src_char),
+            "--job-id", "a2_cli",
+            "--engine", "animate2",
+            "--swaps-dir", str(swaps_root),
+        ],
+    )
+    assert r_init.exit_code == 0, r_init.output
+    job_json = swaps_root / "a2_cli" / "swap_job.json"
+    saved = json.loads(job_json.read_text(encoding="utf-8"))
+    assert saved["engine"] == "animate2"
+    assert saved["mode"] == "move"
+    assert saved["chunk_frames"] == 81
+    assert saved["overlap_frames"] == 1
+    assert saved["shift"] == 5.0
+
+    # 3. CLI char-swap --job ... --dry-run emits valid v2 graph + scripts
+    r_dry = runner.invoke(app, ["char-swap", "--job", str(job_json), "--gpu", "G4", "--dry-run"])
+    assert r_dry.exit_code == 0, r_dry.output
+    g_out = json.loads((swaps_root / "a2_cli" / ".build" / "wan_graph.json").read_text(encoding="utf-8"))
+    assert any(n["class_type"] == "WanAnimate2ToVideo" for n in g_out.values())
+    assert all(n["class_type"] != "DWPreprocessor" for n in g_out.values())
+    render_disk = (swaps_root / "a2_cli" / ".build" / "wan_render.py").read_text(encoding="utf-8")
+    assert "REMOTE_FACE_VIDEO_NAME = None" in render_disk
+
+    # 4. CLI char-swap --engine animate2 --mode replace fails cleanly with helpful error
+    r_bad = runner.invoke(
+        app,
+        [
+            "char-swap",
+            "--video", str(src_video),
+            "--character", str(src_char),
+            "--engine", "animate2",
+            "--mode", "replace",
+            "--dry-run",
+            "--swaps-dir", str(swaps_root),
+        ],
+    )
+    assert r_bad.exit_code != 0
+    assert "mode='move'" in r_bad.output
