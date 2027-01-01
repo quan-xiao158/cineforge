@@ -1,0 +1,604 @@
+{
+  "story_id": "xiyou_diss_battle",
+  "version": "v4.0-dark-zhuge-style",
+  "master_audio_path": "flow_outputs/music/xiyou_reboot_v1/西游Cypher_新说唱雾化转场_四人完整母带.wav",
+  "master_duration_sec": 233.279,
+  "total_shots": 31,
+  "total_lipsync_sec": 207.11,
+  "support_stills": {
+    "arena_wide": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_01_dark_arena_wide.png",
+    "crowd_hype": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_02_dark_crowd_hype_3pack.png",
+    "four_crew_finale": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_03_dark_four_crew_finale.png"
+  },
+  "shots": [
+    {
+      "shot_id": "WK_01",
+      "character": "wukong",
+      "character_name": "孙悟空",
+      "line_range": [
+        1,
+        2
+      ],
+      "lyrics": "齐天大圣早死在出山那一天！ / 所谓西天取真经，全是神佛做局的假表演！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_04_wukong_face2face_tang.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/WK_01_wukong_L01-02.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/WK_01.mp4",
+      "single_start": 0.15,
+      "single_end": 6.14,
+      "master_start": 5.944,
+      "master_end": 11.934,
+      "duration_sec": 5.99,
+      "infinitetalk_prompt": "Aggressive gritty underground Chinese rap battle performance, Sun Wukong leans forward rapping fiercely into the wired silver microphone inches from Tang Sanzang's face, sharp head nods on beat, dark smoky low-key cinema lighting, realistic lip-sync, subtle handheld breathing."
+    },
+    {
+      "shot_id": "WK_02",
+      "character": "wukong",
+      "character_name": "孙悟空",
+      "line_range": [
+        3,
+        4
+      ],
+      "lyrics": "有后台，接上天，没后台的打死算我罪滔天！ / 拿我齐天大圣当猴耍一遍！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_05_wukong_solo_closeup.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/WK_02_wukong_L03-04.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/WK_02.mp4",
+      "single_start": 6.0,
+      "single_end": 12.62,
+      "master_start": 11.794,
+      "master_end": 18.414,
+      "duration_sec": 6.62,
+      "infinitetalk_prompt": "Intense 3/4 close-up rap battle delivery, Sun Wukong raps angrily with fierce narrowed eyes and subtle scoffing head tilts to the 156 BPM beat, holding wired silver mic below chin, gritty 35mm dark smoky concert lighting."
+    },
+    {
+      "shot_id": "WK_03",
+      "character": "wukong",
+      "character_name": "孙悟空",
+      "line_range": [
+        5,
+        6
+      ],
+      "lyrics": "铁箍勒碎我傲骨，给个佛号就想让我跪佛前？ / 我拼命，你成仙，你们仨的功德全靠我拿命填！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_04_wukong_face2face_tang.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/WK_03_wukong_L05-06.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/WK_03.mp4",
+      "single_start": 12.52,
+      "single_end": 18.42,
+      "master_start": 18.314,
+      "master_end": 24.214,
+      "duration_sec": 5.9,
+      "infinitetalk_prompt": "Face-to-face rap battle roast, Sun Wukong glares directly into Tang Sanzang's eyes spitting aggressive bitter verses into the microphone while Tang remains tense and guarded, dark smoky low-key cinema."
+    },
+    {
+      "shot_id": "WK_04",
+      "character": "wukong",
+      "character_name": "孙悟空",
+      "line_range": [
+        7,
+        8
+      ],
+      "lyrics": "这破佛我不当，撕了经卷！ / 散伙之前把账全算清，你们三个老底扒个遍！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_06_wukong_direct_lens_roar.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/WK_04_wukong_L07-08.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/WK_04.mp4",
+      "single_start": 18.48,
+      "single_end": 24.56,
+      "master_start": 24.274,
+      "master_end": 30.354,
+      "duration_sec": 6.08,
+      "infinitetalk_prompt": "Direct-to-camera fierce rap battle close-up, Sun Wukong stares dead into the lens roaring defiant lyrics with energetic head nods and intense brow tension, shadowy ancient crowd bouncing slightly behind in dark bokeh."
+    },
+    {
+      "shot_id": "WK_05",
+      "character": "wukong",
+      "character_name": "孙悟空",
+      "line_range": [
+        9,
+        10
+      ],
+      "lyrics": "念经老板纯纯恋爱脑，白骨精变姑娘你就发慌！ / 妖精刚喊声哥哥，你眼直得想当场入洞房！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_04_wukong_face2face_tang.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/WK_05_wukong_L09-10.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/WK_05.mp4",
+      "single_start": 24.36,
+      "single_end": 31.08,
+      "master_start": 30.154,
+      "master_end": 36.874,
+      "duration_sec": 6.72,
+      "infinitetalk_prompt": "Mocking sarcastic rap battle roast inches from Tang Sanzang's face, Sun Wukong smirks tauntingly delivering fast sharp lyrics while Tang stiffens awkwardly, low-key dark smoky 35mm film."
+    },
+    {
+      "shot_id": "WK_06",
+      "character": "wukong",
+      "character_name": "孙悟空",
+      "line_range": [
+        11,
+        12
+      ],
+      "lyrics": "嘴上慈悲心肠，转头念咒把老孙脑仁烫！ / 没我替你挡，你早下锅熬成汤！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_05_wukong_solo_closeup.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/WK_06_wukong_L11-12.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/WK_06.mp4",
+      "single_start": 30.88,
+      "single_end": 36.94,
+      "master_start": 36.674,
+      "master_end": 42.734,
+      "duration_sec": 6.06,
+      "infinitetalk_prompt": "Fiery aggressive rap battle close-up, Sun Wukong spits bitter fast Chinese rap lines with gritty neck and shoulder bounce on the beat, holding wired silver mic steady below chin, dark smoky bokeh."
+    },
+    {
+      "shot_id": "WK_07",
+      "character": "wukong",
+      "character_name": "孙悟空",
+      "line_range": [
+        13,
+        14
+      ],
+      "lyrics": "喊分家，抢饭吃，八戒打架腿软第一个往草里躺！ / 沙师弟就像尊雕像，喊句大师兄就能领全勤奖！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_07_wukong_diss_bajie_shaseng.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/WK_07_wukong_L13-14.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/WK_07.mp4",
+      "single_start": 36.74,
+      "single_end": 43.08,
+      "master_start": 42.534,
+      "master_end": 48.874,
+      "duration_sec": 6.34,
+      "infinitetalk_prompt": "Face-to-face rap battle roast, Sun Wukong leans menacingly close mocking a nervous wide-eyed Zhu Bajie nose-to-nose, fast rhythmic lip-sync and fierce brow expression, dark smoky low-key cinema."
+    },
+    {
+      "shot_id": "WK_08",
+      "character": "wukong",
+      "character_name": "孙悟空",
+      "line_range": [
+        15,
+        16
+      ],
+      "lyrics": "灵山画的饼再大，也换不回我花果山称大王！ / 灵山画的饼再大，也换不回我花果山称大王！(Yeah!)",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_06_wukong_direct_lens_roar.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/WK_08_wukong_L15-16.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/WK_08.mp4",
+      "single_start": 42.88,
+      "single_end": 49.24,
+      "master_start": 48.674,
+      "master_end": 55.034,
+      "duration_sec": 6.36,
+      "infinitetalk_prompt": "Explosive hook direct-to-camera rap climax, Sun Wukong bellows fierce triumphant lyrics straight into the camera lens with strong rhythmic head bounce, shadowy ancient crowd fists pumping behind in dark smoke."
+    },
+    {
+      "shot_id": "BJ_01",
+      "character": "bajie",
+      "character_name": "猪八戒",
+      "line_range": [
+        1,
+        2
+      ],
+      "lyrics": "弼马温吹得挺花哨！ / 老猪统领八万水军，你在天宫喂马铲草料！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_08_bajie_face2face_wukong.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/BJ_01_bajie_L01-02.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/BJ_01.mp4",
+      "single_start": 2.86,
+      "single_end": 9.02,
+      "master_start": 61.089,
+      "master_end": 67.249,
+      "duration_sec": 6.16,
+      "infinitetalk_prompt": "Cocky street-swagger underground rap battle, boar-faced Zhu Bajie leans forward grinning tauntingly spitting fast rhythmic verses inches from Sun Wukong's irritated face, gritty dark smoky 35mm lighting."
+    },
+    {
+      "shot_id": "BJ_02",
+      "character": "bajie",
+      "character_name": "猪八戒",
+      "line_range": [
+        3,
+        4
+      ],
+      "lyrics": "一打不过就往天上跑！ / 搬救兵，找大佬，没神仙撑腰你连小妖都干不倒！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_09_bajie_solo_closeup.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/BJ_02_bajie_L03-04.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/BJ_02.mp4",
+      "single_start": 9.18,
+      "single_end": 15.26,
+      "master_start": 67.409,
+      "master_end": 73.489,
+      "duration_sec": 6.08,
+      "infinitetalk_prompt": "Energetic cheeky rap battle close-up, Zhu Bajie bobs his head to the 156 BPM beat mocking Sun Wukong with sly grinning brow lifts and crisp lip-sync, holding wired silver mic below chin, dark smoky bokeh."
+    },
+    {
+      "shot_id": "BJ_03",
+      "character": "bajie",
+      "character_name": "猪八戒",
+      "line_range": [
+        5,
+        6
+      ],
+      "lyrics": "天天拼命当卷王讨好，换来紧箍咒勒得满地叫！ / 笑我见美女走不动道，钻铁扇肚里你倒逍遥！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_08_bajie_face2face_wukong.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/BJ_03_bajie_L05-06.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/BJ_03.mp4",
+      "single_start": 15.4,
+      "single_end": 21.68,
+      "master_start": 73.629,
+      "master_end": 79.909,
+      "duration_sec": 6.28,
+      "infinitetalk_prompt": "Nose-to-nose rap battle diss, Zhu Bajie smirks arrogantly delivering teasing Chinese rap bars right in Sun Wukong's face with rhythmic shoulder groove, low-key dark smoky cinema."
+    },
+    {
+      "shot_id": "BJ_04",
+      "character": "bajie",
+      "character_name": "猪八戒",
+      "line_range": [
+        7,
+        8
+      ],
+      "lyrics": "没工钱拼啥命，睡饱才最重要！ / 我躺平摸鱼照样分功劳，你累死累活纯属没大脑！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_09_bajie_solo_closeup.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/BJ_04_bajie_L07-08.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/BJ_04.mp4",
+      "single_start": 21.6,
+      "single_end": 27.86,
+      "master_start": 79.829,
+      "master_end": 86.089,
+      "duration_sec": 6.26,
+      "infinitetalk_prompt": "Laid-back cocky rap battle close-up, Zhu Bajie grins smugly rapping relaxed bragging lines with bouncy head nods, wired silver mic cleanly below chin, dark smoky 35mm film."
+    },
+    {
+      "shot_id": "BJ_05",
+      "character": "bajie",
+      "character_name": "猪八戒",
+      "line_range": [
+        9,
+        10
+      ],
+      "lyrics": "师父你也少装正派，进了女儿国看美女看到发呆！ / 嘴上念经戒色戒爱，一声御弟哥哥哄得你心花开！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_10_bajie_face2face_tang.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/BJ_05_bajie_L09-10.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/BJ_05.mp4",
+      "single_start": 27.66,
+      "single_end": 34.1,
+      "master_start": 85.889,
+      "master_end": 92.329,
+      "duration_sec": 6.44,
+      "infinitetalk_prompt": "Mischievous face-to-face rap battle roast, Zhu Bajie leans close mocking a stiff awkward Tang Sanzang nose-to-nose with expressive raised eyebrows and fast sharp lip-sync, dark smoky low-key cinema."
+    },
+    {
+      "shot_id": "BJ_06",
+      "character": "bajie",
+      "character_name": "猪八戒",
+      "line_range": [
+        11,
+        13
+      ],
+      "lyrics": "啃干粮，喝凉水，连顿热斋饭都化不来！ / 满山妖怪都拿你当下酒菜！ / 沙老三更是个死脑袋，白干苦力还替老板把命卖！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_10_bajie_face2face_tang.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/BJ_06_bajie_L11-13.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/BJ_06.mp4",
+      "single_start": 34.16,
+      "single_end": 43.3,
+      "master_start": 92.389,
+      "master_end": 101.529,
+      "duration_sec": 9.14,
+      "infinitetalk_prompt": "Relentless teasing rap battle volley, Zhu Bajie laughs wickedly spitting rapid rhythmic bars right into Tang Sanzang's face while Tang frowns stiffly, dark smoky 35mm cinema."
+    },
+    {
+      "shot_id": "BJ_07",
+      "character": "bajie",
+      "character_name": "猪八戒",
+      "line_range": [
+        14,
+        15
+      ],
+      "lyrics": "破西天谁爱去谁去，趁早把这破行李一拆！ / 你们去灵山当牛马，老猪回高老庄——发大财！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_09_bajie_solo_closeup.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/BJ_07_bajie_L14-15.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/BJ_07.mp4",
+      "single_start": 43.24,
+      "single_end": 50.44,
+      "master_start": 101.469,
+      "master_end": 108.669,
+      "duration_sec": 7.2,
+      "infinitetalk_prompt": "Rowdy confident hook rap battle close-up, Zhu Bajie delivers loud bragging lyrics with bouncy rhythm and energetic brow lifts, holding wired silver mic cleanly below chin, dark smoky bokeh."
+    },
+    {
+      "shot_id": "BJ_08",
+      "character": "bajie",
+      "character_name": "猪八戒",
+      "line_range": [
+        16,
+        16
+      ],
+      "lyrics": "你们去灵山当牛马，老猪回高老庄——发！大！财！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_09_bajie_solo_closeup.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/BJ_08_bajie_L16-16.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/BJ_08.mp4",
+      "single_start": 50.24,
+      "single_end": 54.26,
+      "master_start": 108.469,
+      "master_end": 112.489,
+      "duration_sec": 4.02,
+      "infinitetalk_prompt": "Triumphant celebratory hook climax close-up, Zhu Bajie belts closing bragging bar with booming energy and hard head bounce on beat, holding wired silver mic steady, dark smoky bokeh."
+    },
+    {
+      "shot_id": "TG_01",
+      "character": "tang",
+      "character_name": "唐僧",
+      "line_range": [
+        1,
+        2
+      ],
+      "lyrics": "贫僧一拿麦，逆徒全跪下！ / 还吹十万天兵都不怕，如来翻手把你一掌压！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_11_tang_face2face_wukong.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/TG_01_tang_L01-02.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/TG_01.mp4",
+      "single_start": 2.92,
+      "single_end": 9.32,
+      "master_start": 117.765,
+      "master_end": 124.165,
+      "duration_sec": 6.4,
+      "infinitetalk_prompt": "Cold dominant boss-level underground rap battle, Tang Sanzang leans forward past blurred Sun Wukong's shoulder, staring sharply while pointing and delivering icy authoritative Chinese rap bars, gritty dark smoky 35mm cinema."
+    },
+    {
+      "shot_id": "TG_02",
+      "character": "tang",
+      "character_name": "唐僧",
+      "line_range": [
+        3,
+        4
+      ],
+      "lyrics": "困在山底五百年啃泥巴！ / 淋冷雨，长青苔，没我救你还在山缝爬！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_12_tang_solo_menacing_closeup.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/TG_02_tang_L03-04.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/TG_02.mp4",
+      "single_start": 9.28,
+      "single_end": 15.46,
+      "master_start": 124.125,
+      "master_end": 130.305,
+      "duration_sec": 6.18,
+      "infinitetalk_prompt": "Oppressive low-key Sima Yi style rap close-up, Tang Sanzang hunches forward staring intensely cold under harsh overhead spotlight, spitting sharp razor-edged bars with fierce controlled head nods, dark murky smoke."
+    },
+    {
+      "shot_id": "TG_03",
+      "character": "tang",
+      "character_name": "唐僧",
+      "line_range": [
+        5,
+        6
+      ],
+      "lyrics": "嘴上狂喊齐天大圣，紧箍咒一响你就满地爬！ / 抱脑壳，撞山石，疼得你跪地磕头直喊妈！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_11_tang_face2face_wukong.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/TG_03_tang_L05-06.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/TG_03.mp4",
+      "single_start": 15.4,
+      "single_end": 21.64,
+      "master_start": 130.245,
+      "master_end": 136.485,
+      "duration_sec": 6.24,
+      "infinitetalk_prompt": "Menacing counter-attack rap battle over Wukong's shoulder, Tang Sanzang sneers coldly delivering piercing fast diss lyrics with intimidating pointing posture and crisp lip-sync, dark smoky low-key film."
+    },
+    {
+      "shot_id": "TG_04",
+      "character": "tang",
+      "character_name": "唐僧",
+      "line_range": [
+        7,
+        8
+      ],
+      "lyrics": "没我保释你，早被天庭杀！ / 还想回花果山称霸，没我罩着你就是野猴渣！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_12_tang_solo_menacing_closeup.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/TG_04_tang_L07-08.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/TG_04.mp4",
+      "single_start": 21.58,
+      "single_end": 27.8,
+      "master_start": 136.425,
+      "master_end": 142.645,
+      "duration_sec": 6.22,
+      "infinitetalk_prompt": "Chilling authoritative rap battle close-up, Tang Sanzang stares icily past lens spitting relentless commanding bars with minimal fierce head tilts, harsh Rembrandt overhead spotlight through swirling smoke."
+    },
+    {
+      "shot_id": "TG_05",
+      "character": "tang",
+      "character_name": "唐僧",
+      "line_range": [
+        9,
+        10
+      ],
+      "lyrics": "八戒少吹八万水军，调戏嫦娥踹你去拱猪栏！ / 少笑贫僧动凡心，撞见女妖精你口水淌成滩！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_13_tang_face2face_bajie.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/TG_05_tang_L09-10.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/TG_05.mp4",
+      "single_start": 27.66,
+      "single_end": 33.94,
+      "master_start": 142.505,
+      "master_end": 148.785,
+      "duration_sec": 6.28,
+      "infinitetalk_prompt": "Cold arrogant face-to-face rap roast, Tang Sanzang leans nose-to-nose mocking a startled shrinking Zhu Bajie with calm superior smirk and sharp fast Chinese lip-sync, gritty dark smoky 35mm cinema."
+    },
+    {
+      "shot_id": "TG_06",
+      "character": "tang",
+      "character_name": "唐僧",
+      "line_range": [
+        11,
+        13
+      ],
+      "lyrics": "偷西瓜，抢斋饭，见了妖怪第一个喊散摊！ / 回高老庄？屠夫一刀把你斩！ / 沙僧，少装老实汉，脖子九颗骷髅血债还没算！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_13_tang_face2face_bajie.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/TG_06_tang_L11-13.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/TG_06.mp4",
+      "single_start": 33.88,
+      "single_end": 43.14,
+      "master_start": 148.725,
+      "master_end": 157.985,
+      "duration_sec": 9.26,
+      "infinitetalk_prompt": "Relentless superior rap battle roast, Tang Sanzang calmly tears into a sweating nervous Zhu Bajie inches apart with cutting rhythm and razor-sharp eye contact, low-key dark smoky bokeh."
+    },
+    {
+      "shot_id": "TG_07",
+      "character": "tang",
+      "character_name": "唐僧",
+      "line_range": [
+        14,
+        15
+      ],
+      "lyrics": "你们仨全是死刑犯，狗链子攥在贫僧手里拴！ / 敢造反把你脑仁念穿，全都老实给我——跪着干！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_12_tang_solo_menacing_closeup.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/TG_07_tang_L14-15.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/TG_07.mp4",
+      "single_start": 43.16,
+      "single_end": 52.22,
+      "master_start": 158.005,
+      "master_end": 167.065,
+      "duration_sec": 9.06,
+      "infinitetalk_prompt": "Dominant authoritative rap battle climax, Tang Sanzang commands the dark underground pit delivering cold cutting bars directly past camera with icy glare, harsh overhead spotlight in smoke."
+    },
+    {
+      "shot_id": "TG_08",
+      "character": "tang",
+      "character_name": "唐僧",
+      "line_range": [
+        16,
+        16
+      ],
+      "lyrics": "敢造反把你脑仁念穿，全都老实给我，跪着——干！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_12_tang_solo_menacing_closeup.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/TG_08_tang_L16-16.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/TG_08.mp4",
+      "single_start": 52.62,
+      "single_end": 58.24,
+      "master_start": 167.465,
+      "master_end": 173.085,
+      "duration_sec": 5.62,
+      "infinitetalk_prompt": "Ruthless finale command close-up, Tang Sanzang delivers booming final closing line directly past lens with regal cold fury, harsh overhead spotlight through swirling smoke."
+    },
+    {
+      "shot_id": "SS_01",
+      "character": "shaseng",
+      "character_name": "沙僧",
+      "line_range": [
+        1,
+        2
+      ],
+      "lyrics": "三个蠢货，刚把老子骂够？ / 泼猴笑我混全勤，一句师兄骗你替老子动手！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_14_shaseng_solo_snap_closeup.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/SS_01_shaseng_L01-02.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/SS_01.mp4",
+      "single_start": 1.34,
+      "single_end": 7.8,
+      "master_start": 180.219,
+      "master_end": 186.679,
+      "duration_sec": 6.46,
+      "infinitetalk_prompt": "Quiet man snaps underground rap battle, Sha Wujing leans menacingly forward glaring dead-cold under harsh overhead spotlight, spitting deep gritty furious Chinese rap bars with crisp lip-sync, dark smoky bokeh."
+    },
+    {
+      "shot_id": "SS_02",
+      "character": "shaseng",
+      "character_name": "沙僧",
+      "line_range": [
+        3,
+        5
+      ],
+      "lyrics": "被赶走三次磕头真出丑！ / 抢锅碗，往后溜，肥猪骂我死脑筋纯属欠揍！ / 没我扛行李喂你，早躺妖怪案板吓发抖！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_14_shaseng_solo_snap_closeup.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/SS_02_shaseng_L03-05.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/SS_02.mp4",
+      "single_start": 7.84,
+      "single_end": 16.9,
+      "master_start": 186.719,
+      "master_end": 195.779,
+      "duration_sec": 9.06,
+      "infinitetalk_prompt": "Raw pent-up rage rap battle close-up, Sha Wujing delivers relentless gravelly fast verses with tight jaw tension and hard rhythmic head nods on the 156 BPM beat, dark murky smoke."
+    },
+    {
+      "shot_id": "SS_03",
+      "character": "shaseng",
+      "character_name": "沙僧",
+      "line_range": [
+        6,
+        8
+      ],
+      "lyrics": "撕袈裟，啃骨肉，唐僧你前九世全被我一口收！ / 第十世细皮嫩肉，还敢拿根狗链对我吼？ / 再敢装腔瞎念咒，当场摘下凑齐你十颗头！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_15_shaseng_face2face_tang.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/SS_03_shaseng_L06-08.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/SS_03.mp4",
+      "single_start": 16.9,
+      "single_end": 26.26,
+      "master_start": 195.779,
+      "master_end": 205.139,
+      "duration_sec": 9.36,
+      "infinitetalk_prompt": "Terrifying nose-to-nose rap battle confrontation, cold furious Sha Wujing leans menacingly over a wide-eyed terrified sweating Tang Sanzang spitting ruthless threats inches from his face, dark smoky low-key 35mm cinema."
+    },
+    {
+      "shot_id": "SS_04",
+      "character": "shaseng",
+      "character_name": "沙僧",
+      "line_range": [
+        9,
+        10
+      ],
+      "lyrics": "四个人行李我一人扛，十万八千里走断腿！ / 劝住泼猴又去哄和尚，天天当保姆老子崩溃！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_14_shaseng_solo_snap_closeup.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/SS_04_shaseng_L09-10.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/SS_04.mp4",
+      "single_start": 27.42,
+      "single_end": 33.9,
+      "master_start": 206.299,
+      "master_end": 212.779,
+      "duration_sec": 6.48,
+      "infinitetalk_prompt": "Bitter exhausted rage rap battle close-up, Sha Wujing vents fierce angry bars into the wired silver mic with tense furrowed brows and strong beat bounce, harsh overhead spotlight through drifting smoke."
+    },
+    {
+      "shot_id": "SS_05",
+      "character": "shaseng",
+      "character_name": "沙僧",
+      "line_range": [
+        11,
+        13
+      ],
+      "lyrics": "瞎慈悲，信魔鬼，和尚往坑里跳还嫌我多嘴！ / 肥猪一天喊八百遍散伙撤退！ / 泼猴赌气往天飞，全队就我一个正常人受罪！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_14_shaseng_solo_snap_closeup.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/SS_05_shaseng_L11-13.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/SS_05.mp4",
+      "single_start": 33.96,
+      "single_end": 43.14,
+      "master_start": 212.839,
+      "master_end": 222.019,
+      "duration_sec": 9.18,
+      "infinitetalk_prompt": "Relentless explosive rap battle verse, Sha Wujing raps hard and fast with raw emotional intensity and sharp head nods, dark murky brown-black bokeh background."
+    },
+    {
+      "shot_id": "SS_06",
+      "character": "shaseng",
+      "character_name": "沙僧",
+      "line_range": [
+        14,
+        14
+      ],
+      "lyrics": "老实人翻脸绝不奉陪，一脚把这破行李全踢飞！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_16_shaseng_direct_lens_climax.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/SS_06_shaseng_L14-14.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/SS_06.mp4",
+      "single_start": 43.2,
+      "single_end": 46.2,
+      "master_start": 222.079,
+      "master_end": 225.079,
+      "duration_sec": 3.0,
+      "infinitetalk_prompt": "Breaking-the-fourth-wall rage climax close-up, Sha Wujing stares fiercely straight into the camera lens roaring defiant lyrics with raw explosive fury, shadowy ancient crowd bouncing behind in darkness."
+    },
+    {
+      "shot_id": "SS_07",
+      "character": "shaseng",
+      "character_name": "沙僧",
+      "line_range": [
+        15,
+        16
+      ],
+      "lyrics": "什么灵山封赏全是吹，老子把这取经摊——全砸碎！ / 什么灵山封赏全是吹，老子把这取经摊——全！砸！碎！",
+      "image_path": "stories/xiyou_diss_battle/assets/v4_dark_keyframes/v4_16_shaseng_direct_lens_climax.png",
+      "audio_path": "stories/xiyou_diss_battle/colab_lipsync_pack/audio_chunks/SS_07_shaseng_L15-16.wav",
+      "output_render_path": "stories/xiyou_diss_battle/colab_lipsync_pack/renders/SS_07.mp4",
+      "single_start": 46.28,
+      "single_end": 52.94,
+      "master_start": 225.159,
+      "master_end": 231.819,
+      "duration_sec": 6.66,
+      "infinitetalk_prompt": "Final explosive Cypher hook direct-to-camera, Sha Wujing bellows full-power furious closing bars straight into the lens with hard rhythmic nods and swirling smoke, dark underground crowd fists raised behind."
+    }
+  ]
+}
