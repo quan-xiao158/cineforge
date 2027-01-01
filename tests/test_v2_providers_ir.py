@@ -183,13 +183,26 @@ def test_zero_invasion_custom_provider_registration_and_routing() -> None:
         "volcengine",
     }
 
+    base_recs = recommend_providers(
+        RouteQuery(task_type="lip_sync", duration_sec=8.0, aspect="9:16", needs_audio_lip_sync=True),
+        registry=reg,
+    )
+    assert base_recs[0].provider_id == "colab_infinitetalk"
+    assert base_recs[0].eligible is True
+
     mock = MockLipSyncProvider()
     assert isinstance(mock, MediaProvider)
     reg.register(mock)
     assert reg.get("colab_lipsync_mock") is mock
 
     recs = recommend_providers(
-        RouteQuery(task_type="lip_sync", duration_sec=8.0, aspect="9:16", needs_audio_lip_sync=True),
+        RouteQuery(
+            task_type="lip_sync",
+            duration_sec=8.0,
+            aspect="9:16",
+            needs_audio_lip_sync=True,
+            preferred_providers=["colab_lipsync_mock"],
+        ),
         registry=reg,
     )
     assert recs[0].provider_id == "colab_lipsync_mock"
