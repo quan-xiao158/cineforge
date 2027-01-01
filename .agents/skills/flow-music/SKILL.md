@@ -133,8 +133,29 @@ Default production rules:
 
 ---
 
-## 六、多主角说唱音色库与防串声铁律（实测踩坑固化）
+## 六、换音色三通道分工、专业声学词库与防串声铁律（官方指南 + 实测固化）
 
-1. **严禁用 Seed-VC 给高速说唱/强爆发演唱换声**：Seed-VC（零样本语音换声）仅适用于慢速影视对白；对 `120–160 BPM` 快嘴说唱 + Demucs 干声使用 `speech_22k` 会严重压糊高频、破坏爆破音与嘶吼气口并产生电音杂音，`f0_44k` 又锁死原音高曲线换不动声纹。
-2. **勿用慢速 TTS 朗读干声直接硬套高能说唱**：多主角说唱音色库应直接在 Flow Music（Lyria 4）内原生生成 `15s` 清唱说唱（`a cappella rap`）或短说唱样片，通过性别、年龄、音域与唱腔流派拉开反差后再存为 `Vocal` 素材，全程保持 `48 kHz` 原生音质与说唱张力。
+### 1. 换音色三通道决策分工（按场景选，不混用）
+
+| 场景 | 官方首选通道 | 关键操作要点 |
+| :--- | :--- | :--- |
+| **每期全新主角** | **通道 1：`Style` 声学/声乐提示词直控**（主力首选） | 必须 `new_session: true` 开全新空白会话，**不挂无关 `Vocal` 素材**；按公式 **`性别与声部 + 共鸣位置 + 频谱特征 + 发声质感 + 拾音环境 + 显式排除项`** 写透声线。 |
+| **已有成品换主唱** | **通道 2：对话式 `flow_music_remix` 换声** | 基于原曲 `Remix`（确认 `resetComposerMode()` 已清零旧 chip），**不挂旧角色 `Vocal`**，在 `Style` 与 Producer 指令明确写 `"Change ONLY the lead vocalist to ... keeping the exact same BPM, beat, and lyrics"`。 |
+| **老角色跨期返场 / 多人接力** | **通道 3：`Vocal Ingredient` 音色库锚定** | 从 [catalog.json](../../../library/voices/rap_archetypes/catalog.json)（`V01–V10`）挂载单个原生说唱 `Vocal` 素材，**且 `Style` 中的音域/质感描述必须与该素材完全一致**（禁素材沉稳却写 `Explosive/breathless` 导致互相打架飘回默认腔）。 |
+
+### 2. 常用专业声学/声乐术语速查表（直接复用进 `/style` 与 `sound_cue`）
+
+| 目标声线 | 推荐声学 / 声乐描述词（英文直投最稳） |
+| :--- | :--- |
+| **清脆明亮年轻男声** | `bright light lyric male tenor (early 20s), prominent forward mask placement (pharyngeal resonance), ringing singer's formant (~2.8–3.5 kHz), clean modal phonation, crisp plosive/consonant transients, bright upper-frequency sheen, close-mic'd large-diaphragm condenser dry booth; zero vocal fry, zero gravel, zero dark low baritone weight` |
+| **低沉压迫枭雄男低音** | `deep gravelly bass-baritone, heavy chest resonance, dark brooding authority, raspy texture, close-mic'd dry booth` |
+| **冷艳御姐女中音** | `icy commanding female alto-mezzo, cool aristocratic poise, razor-sharp crisp consonants, dry studio booth` |
+| **甜酷脆亮少女** | `bright crisp young female soprano, agile double-time staccato diction, playful fierce edge` |
+| **慵懒气泡音松弛男** | `laid-back low-baritone, heavy vocal fry, behind-the-beat conversational boom-bap cadence, zero shouting` |
+| **沧桑说书老生 / 戏腔青衣** | `weathered raspy elder Lao-Sheng storyteller grit` / `Peking Opera Dan theatrical falsetto-inflected phrasing` |
+
+### 3. 防踩坑与防串声硬红线
+
+1. **严禁用 Seed-VC 给高速说唱/强爆发演唱换声**：Seed-VC 仅适用于慢速影视对白；对 `120–160 BPM` 快嘴说唱 + Demucs 干声使用 `speech_22k` 会严重压糊高频、破坏爆破音与嘶吼气口并产生电音杂音，`f0_44k` 又锁死原音高曲线换不动声纹。
+2. **勿用慢速 TTS 朗读干声直接硬套高能说唱**：如需沉淀 `Vocal` 音色库，统一在 Flow Music（Lyria 4）内原生生成 `15s` 清唱说唱（`a cappella rap`）或从定稿说唱干声提纯，全程保持 `48 kHz` 原生音质与说唱张力。
 3. **切换新主角 / 新曲目防串声硬门禁**：必须开全新会话（`new_session: true`）切断旧歌上下文；发片前由 `resetComposerMode()` 清空输入框残留的所有旧 Ingredient / Audio / Style / Lyrics chips，严禁同段混挂两个 `Vocal` 素材。
