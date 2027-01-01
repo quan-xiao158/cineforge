@@ -1,0 +1,279 @@
+{
+  "story_id": "xiyou_diss_battle",
+  "phase": "phase1_wukong",
+  "version": "v3.0",
+  "bpm": 156.0,
+  "beat_sec": 0.384615,
+  "bar_sec": 1.538462,
+  "master_audio_path": "flow_outputs/music/xiyou_reboot_v1/西游Cypher_新说唱雾化转场_四人完整母带.wav",
+  "single_track_path": "flow_outputs/music/xiyou_reboot_v1/02_孙悟空_定稿单轨.wav",
+  "vocals_stem_path": "flow_outputs/music/xiyou_reboot_v1/stems/02_wukong_vocals.wav",
+  "no_vocals_stem_path": "flow_outputs/music/xiyou_reboot_v1/stems/02_wukong_no_vocals.wav",
+  "master_offset_sec": 5.794,
+  "offset_verification": {
+    "method": "48kHz normalized cross-correlation (scipy.signal.correlate)",
+    "probe_0s_corr": 0.98324,
+    "probe_15s_corr": 1.0,
+    "probe_40s_corr": 0.99986,
+    "vocal_onset_single_sec": 0.25,
+    "vocal_onset_master_sec": 6.044,
+    "single_duration_sec": 50.36,
+    "master_end_sec": 56.154
+  },
+  "poc_clip": {
+    "path": "flow_outputs/music/xiyou_reboot_v1/stems/02_wukong_poc_5s_vocals.wav",
+    "single_start_sec": 0.15,
+    "single_end_sec": 5.15,
+    "master_start_sec": 5.944,
+    "master_end_sec": 10.944,
+    "duration_sec": 5.0,
+    "sample_rate": 48000,
+    "channels": 1,
+    "peak_dbfs": -6.52,
+    "rms_dbfs": -21.61,
+    "covers_lyrics": "L1 full + L2 first 11 chars (神佛作局前)"
+  },
+  "asr_engine": "faster-whisper medium (int8, cpu, word_timestamps=True, vad_filter=False)",
+  "lines": [
+    {
+      "line_no": 1,
+      "lyric": "齐天大圣早死在出山那一天！",
+      "single_start": 0.25,
+      "single_end": 2.94,
+      "master_start": 6.044,
+      "master_end": 8.734,
+      "duration_sec": 2.69,
+      "nearest_beat_master": {
+        "beat_index": 16,
+        "beat_time_sec": 6.154,
+        "delta_ms": -109.8
+      },
+      "asr_matched_text": "齐天大圣早死在出山那一天，"
+    },
+    {
+      "line_no": 2,
+      "lyric": "所谓西天取真经，全是神佛做局的假表演！",
+      "single_start": 2.94,
+      "single_end": 6.04,
+      "master_start": 8.734,
+      "master_end": 11.834,
+      "duration_sec": 3.1,
+      "nearest_beat_master": {
+        "beat_index": 23,
+        "beat_time_sec": 8.846,
+        "delta_ms": -112.2
+      },
+      "asr_matched_text": "所谓西天取真经全是神佛作举的假表演，"
+    },
+    {
+      "line_no": 3,
+      "lyric": "有后台，接上天，没后台的打死算我罪滔天！",
+      "single_start": 6.1,
+      "single_end": 9.88,
+      "master_start": 11.894,
+      "master_end": 15.674,
+      "duration_sec": 3.78,
+      "nearest_beat_master": {
+        "beat_index": 31,
+        "beat_time_sec": 11.923,
+        "delta_ms": -29.1
+      },
+      "asr_matched_text": "有后台接上天，没后台得的打死算我最淘天，"
+    },
+    {
+      "line_no": 4,
+      "lyric": "拿我齐天大圣当猴耍一遍！",
+      "single_start": 9.96,
+      "single_end": 12.52,
+      "master_start": 15.754,
+      "master_end": 18.314,
+      "duration_sec": 2.56,
+      "nearest_beat_master": {
+        "beat_index": 41,
+        "beat_time_sec": 15.769,
+        "delta_ms": -15.2
+      },
+      "asr_matched_text": "拿我齐天大圣当猴耍一遍，"
+    },
+    {
+      "line_no": 5,
+      "lyric": "铁箍勒碎我傲骨，给个佛号就想让我跪佛前？",
+      "single_start": 12.62,
+      "single_end": 15.18,
+      "master_start": 18.414,
+      "master_end": 20.974,
+      "duration_sec": 2.56,
+      "nearest_beat_master": {
+        "beat_index": 48,
+        "beat_time_sec": 18.462,
+        "delta_ms": -47.5
+      },
+      "asr_matched_text": "贴过了碎我傲骨给个佛号就想让我跪佛钱，"
+    },
+    {
+      "line_no": 6,
+      "lyric": "我拼命，你成仙，你们仨的功德全靠我拿命填！",
+      "single_start": 15.32,
+      "single_end": 18.32,
+      "master_start": 21.114,
+      "master_end": 24.114,
+      "duration_sec": 3.0,
+      "nearest_beat_master": {
+        "beat_index": 55,
+        "beat_time_sec": 21.154,
+        "delta_ms": -39.8
+      },
+      "asr_matched_text": "我拼命你成仙你们三的功德全靠我拿命田，"
+    },
+    {
+      "line_no": 7,
+      "lyric": "这破佛我不当，撕了经卷！",
+      "single_start": 18.58,
+      "single_end": 21.28,
+      "master_start": 24.374,
+      "master_end": 27.074,
+      "duration_sec": 2.7,
+      "nearest_beat_master": {
+        "beat_index": 63,
+        "beat_time_sec": 24.231,
+        "delta_ms": 143.2
+      },
+      "asr_matched_text": "这破佛我不当，撕了金券"
+    },
+    {
+      "line_no": 8,
+      "lyric": "散伙之前把账全算清，你们三个老底扒个遍！",
+      "single_start": 21.28,
+      "single_end": 24.46,
+      "master_start": 27.074,
+      "master_end": 30.254,
+      "duration_sec": 3.18,
+      "nearest_beat_master": {
+        "beat_index": 70,
+        "beat_time_sec": 26.923,
+        "delta_ms": 150.9
+      },
+      "asr_matched_text": "散火之前八张全算清，你们三个老底八个变，"
+    },
+    {
+      "line_no": 9,
+      "lyric": "念经老板纯纯恋爱脑，白骨精变姑娘你就发慌！",
+      "single_start": 24.46,
+      "single_end": 27.62,
+      "master_start": 30.254,
+      "master_end": 33.414,
+      "duration_sec": 3.16,
+      "nearest_beat_master": {
+        "beat_index": 79,
+        "beat_time_sec": 30.385,
+        "delta_ms": -130.6
+      },
+      "asr_matched_text": "念经老板纯纯恋爱脑白骨精变姑娘你就发慌"
+    },
+    {
+      "line_no": 10,
+      "lyric": "妖精刚喊声哥哥，你眼直得想当场入洞房！",
+      "single_start": 27.62,
+      "single_end": 30.98,
+      "master_start": 33.414,
+      "master_end": 36.774,
+      "duration_sec": 3.36,
+      "nearest_beat_master": {
+        "beat_index": 87,
+        "beat_time_sec": 33.462,
+        "delta_ms": -47.5
+      },
+      "asr_matched_text": "姚靖刚 汉圣哥哥你眼直得想当场入洞房"
+    },
+    {
+      "line_no": 11,
+      "lyric": "嘴上慈悲心肠，转头念咒把老孙脑仁烫！",
+      "single_start": 30.98,
+      "single_end": 34.12,
+      "master_start": 36.774,
+      "master_end": 39.914,
+      "duration_sec": 3.14,
+      "nearest_beat_master": {
+        "beat_index": 96,
+        "beat_time_sec": 36.923,
+        "delta_ms": -149.1
+      },
+      "asr_matched_text": "嘴上慈悲心肠转头念着把老孙脑仁烫"
+    },
+    {
+      "line_no": 12,
+      "lyric": "没我替你挡，你早下锅熬成汤！",
+      "single_start": 34.12,
+      "single_end": 36.84,
+      "master_start": 39.914,
+      "master_end": 42.634,
+      "duration_sec": 2.72,
+      "nearest_beat_master": {
+        "beat_index": 104,
+        "beat_time_sec": 40.0,
+        "delta_ms": -86.0
+      },
+      "asr_matched_text": "没我替你挡你早下锅熬成汤"
+    },
+    {
+      "line_no": 13,
+      "lyric": "喊分家，抢饭吃，八戒打架腿软第一个往草里躺！",
+      "single_start": 36.84,
+      "single_end": 39.92,
+      "master_start": 42.634,
+      "master_end": 45.714,
+      "duration_sec": 3.08,
+      "nearest_beat_master": {
+        "beat_index": 111,
+        "beat_time_sec": 42.692,
+        "delta_ms": -58.3
+      },
+      "asr_matched_text": "汉分家 抢饭吃八戒大家脱软第一个往槽里躺"
+    },
+    {
+      "line_no": 14,
+      "lyric": "沙师弟就像尊雕像，喊句大师兄就能领全勤奖！",
+      "single_start": 39.92,
+      "single_end": 42.98,
+      "master_start": 45.714,
+      "master_end": 48.774,
+      "duration_sec": 3.06,
+      "nearest_beat_master": {
+        "beat_index": 119,
+        "beat_time_sec": 45.769,
+        "delta_ms": -55.2
+      },
+      "asr_matched_text": "沙师弟就像尊彪相 喊句大师兄就能领全请讲"
+    },
+    {
+      "line_no": 15,
+      "lyric": "灵山画的饼再大，也换不回我花果山称大王！",
+      "single_start": 42.98,
+      "single_end": 46.0,
+      "master_start": 48.774,
+      "master_end": 51.794,
+      "duration_sec": 3.02,
+      "nearest_beat_master": {
+        "beat_index": 127,
+        "beat_time_sec": 48.846,
+        "delta_ms": -72.2
+      },
+      "asr_matched_text": "灵山画的饼再大，也换不回我花果山称大王"
+    },
+    {
+      "line_no": 16,
+      "lyric": "灵山画的饼再大，也换不回我花果山称大王！(Yeah!)",
+      "single_start": 46.0,
+      "single_end": 49.14,
+      "master_start": 51.794,
+      "master_end": 54.934,
+      "duration_sec": 3.14,
+      "nearest_beat_master": {
+        "beat_index": 135,
+        "beat_time_sec": 51.923,
+        "delta_ms": -129.1
+      },
+      "asr_matched_text": "灵山画的饼再大，也换不回我花果山称大王"
+    }
+  ]
+}

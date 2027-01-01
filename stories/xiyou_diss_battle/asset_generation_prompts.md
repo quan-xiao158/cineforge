@@ -1,92 +1,55 @@
-# 《西天大散伙》暗黑国潮 3D 赛博擂台 MV — Stage A 生图提示词手册（v2.0）
+# 《西天大散伙》地下古风说唱 Battle MV — Stage A 三平台出图提示词手册（v3.0）
 
-> **执行通道**：Google Flow MCP（`flow_generate(type="image")` / `flow_agent_images`）免费 **`0 积分`** 出图 → `flow_download(quality="upscaled")` 获取 **2K 原生横版 `16:9` PNG**  
-> **兜底规则**：仅当出现清晰汉字牌匾/文字重绘需求或 Flow 单图连续 2 次构图不达标时，切换至 `gemini-media` MCP（`gemini-nano-banana-3`，`2K`）。  
-> **画质铁律**：全部提示词采用**正向物理光学描述**（禁止负向污染词堆砌）；角色眼睛统一写为写实深棕/琥珀瞳孔与细微高光点，**严禁 `starlight / glowing laser eyes`**；需跨多角度复用的场地母版保持 **0 人物纯空镜**；所有角色设定板保持 **`16:9` 横版五格构图**以获得最大单人像素清晰度。
-
----
-
-## 一、7 张核心定调图（第一批次，锁角色 + 锁空间 + 4 张英雄镜首帧）
-
-### 1. `char_wukong_turnaround_16x9.png`（孙悟空五格 3D 设定板）
-- **生成参数**：`aspect_ratio: "16:9"`，纯文生图（定调主角，后续所有悟空镜头均上传此图锁脸锁盔甲）
-- **中文意图**：暗黑国潮《黑神话》级写实 3D CG 孙悟空全身三视图（正、侧、背）+ 右侧两幅情绪特写（冷笑怒目、咬牙沉思），战损玄铁鎏金锁子甲 + 残破赤红战袍披风 + 额头暗金赛博微纹紧箍咒 + 粗糙手握盘龙金箍棒。
-- **Prompt (EN)**:
-  ```text
-  Five-panel horizontal character turnaround design sheet in 16:9 widescreen, dark Chinese mythic 3D CG game cinematic style inspired by realistic Unreal Engine 5 rendering. Neutral dark charcoal studio background with soft rim lighting. Left three panels show full-body front view, side profile view, and full rear view of Sun Wukong, a fierce battle-worn Chinese mythic monkey warrior with realistic dark bronze fur, lean muscular build, battered blackened-iron and antique-gold scale armor, tattered crimson cape flowing to mid-calf, leather combat boots, an intricate dark-gold headband engraved with subtle glowing ember-circuit lines tightly around his brow, and a heavy iron-and-gold ringed staff strapped or held firmly across his hand. Right two panels show sharp chest-up close-ups: upper-right displays a fierce cold defiant sneer with clenched jaw and natural dark-amber irises with crisp tiny pinpoint catchlights; lower-right displays a brooding intense side-glare with slightly furrowed brows and weathered battle scars. Hyper-detailed metal scratches, cloth weave, individual fur strands, dramatic chiaroscuro rim light, consistent proportions across all five panels, clean crisp studio presentation with zero text labels.
-  ```
-
-### 2. `char_crew_cameos_16x9.png`（唐僧 / 猪八戒 / 沙僧三人定妆设定板）
-- **生成参数**：`aspect_ratio: "16:9"`，纯文生图（Phase 1 客串配角 + Phase 2 主角母版预览）
-- **中文意图**：暗黑国潮 3D CG 横版三栏全身定妆照（左：唐僧，中：猪八戒，右：沙僧），保持与悟空完全一致的战损写实金属织锦质感。
-- **Prompt (EN)**:
-  ```text
-  Three-column horizontal character lineup sheet in 16:9 widescreen, dark Chinese mythic 3D CG game cinematic style rendered in Unreal Engine 5 realism, dark matte charcoal studio backdrop with crisp cool-blue and warm-gold rim lights. Left column: Tang Sanzang, a lean pale cold-eyed handsome monk in an ornate weathered dark-crimson and obsidian-gold embroidered kasaya robe draped over modern minimalist dark armored gauntlets, holding a sleek brushed-steel retro battle-rap microphone stand, serene yet calculating expression with natural dark eyes and crisp pinpoint catchlights. Center column: Zhu Bajie, a broad heavy-set boorish boar-warrior with realistic coarse dark-bristle features, rugged scarred leather-and-iron cyberpunk street armor, chunky gold chain accents, oversized dark trousers, carrying a battered nine-toothed iron rake over one shoulder, cocky sly grin. Right column: Sha Wujing, a towering stoic dark-skinned warrior monk with thick braided iron beard, necklace of nine weathered carved stone-and-bronze beads, tattered slate-blue armored cloak, grim unblinking neutral gaze, holding a heavy crescent steel spade and strapped wooden travel chest. Unified realistic PBR fabric, weathered metal, subtle neon edge highlights, balanced head-to-body scale across all three heroes, clean full-body framing with zero text labels.
-  ```
-
-### 3. `loc_cyber_arena_master_16x9.png`（暗黑国潮 3D 赛博擂台空镜母版）
-- **生成参数**：`aspect_ratio: "16:9"`，纯文生图（**0 人物纯空镜**，后续所有室内多机位场景均垫此图锁空间透视）
-- **中文意图**：地下巨大暗黑国潮赛博说唱八角笼擂台，空无一人。中央玄铁金属升降圆台，四周排列巨大青铜兽纹战鼓阵，背景矗立朱红赛博霓虹牌坊与冷青干冰雾气，头顶工业聚光灯架交错冷白/琥珀光束。
-- **Prompt (EN)**:
-  ```text
-  Empty wide-angle establishing photograph in 16:9 widescreen of an enormous underground dark Chinese mythic cyberpunk rap-battle arena, zero people on stage or in the seats. At center sits a circular weathered blackened-iron octagonal fight stage etched with faint glowing gold Taoist runes and wet reflective scuffs. Encircling the arena perimeter are colossal antique bronze Chinese war drums mounted on heavy steel industrial rigs, tangled cables, and rugged concrete columns draped with tattered dark-red silk banners. Towering behind the stage rises a massive futuristic crimson-and-obsidian traditional Chinese paifang archway laced with restrained teal and warm-amber neon light tubes, glowing through swirling low-lying dry-ice mist. Overhead industrial truss rigs beam dramatic crisscrossing volumetric shafts of cool-white and molten-gold spotlights through smoky air. Unreal Engine 5 photorealistic PBR textures, cinematic 24mm wide lens, deep atmospheric contrast, blank clean neon frames with zero text letters or logos.
-  ```
-
-### 4. `kf_01_intro_silhouette_16x9.png`（`S01` 雾化开场动态英雄镜首帧）
-- **生成参数**：`aspect_ratio: "16:9"`，垫图：`char_wukong_turnaround_16x9.png` + `loc_cyber_arena_master_16x9.png`（`[VIDEO · 6s]` 首帧）
-- **中文意图**：大远景正背对镜头，孙悟空背影剪影扛金箍棒站在喷涌干冰雾气的中央升降台边缘，四周青铜战鼓阵列冷青微光，多束强背光打穿烟雾形成极具压迫感的开场剪影。
-- **Prompt (EN)**:
-  ```text
-  Cinematic 16:9 wide shot referencing the exact armored Sun Wukong rear silhouette from <Picture 1> inside the exact dark Chinese mythic cyberpunk arena of <Picture 2>. Framed directly from behind at center stage, Sun Wukong stands on the sunken rising iron platform shrouded in surging dense dry-ice fog, his heavy iron-and-gold ringed staff resting diagonally across his right shoulder, tattered crimson cape billowing subtly in the rising updraft. Blinding cool-white and amber overhead volumetric spotlights pierce straight behind him, carving sharp molten-gold rim light around his battered armor shoulders and headband while leaving his back in moody heroic silhouette. Colossal bronze war drums and the futuristic crimson neon paifang archway loom symmetrically in the smoky background. Unreal Engine 5 dark mythic film still, crisp high-contrast cinematic atmosphere, zero text.
-  ```
-
-### 5. `kf_02_wukong_tableflip_16x9.png`（`S02` 齐天大圣砸棒出山英雄镜首帧）
-- **生成参数**：`aspect_ratio: "16:9"`，垫图：`char_wukong_turnaround_16x9.png` + `loc_cyber_arena_master_16x9.png`（`[VIDEO · 6s]` 首帧）
-- **中文意图**：低机位仰拍微侧中景，孙悟空猛然甩袍转身将金箍棒重重顿砸金属擂台地板，裂纹爆出炽热金色电弧与碎屑火星，暗金紧箍微光凛冽，怒目斜视。
-- **Prompt (EN)**:
-  ```text
-  Dramatic low-angle 3/4 medium-wide action keyframe in 16:9 widescreen featuring the exact Sun Wukong from <Picture 1> standing on the circular blackened-iron stage of <Picture 2>. Mid-turn in a powerful crouched stance, Wukong slams the vertical base of his heavy iron-and-gold staff hard into the scarred metal deck, radiating a cracked web of molten-gold sparks, flying grit, and thin electric arcs across the wet floor. His tattered crimson cape whips violently sideways in motion, forehead dark-gold headband lines glowing faintly ember-hot, mouth set in a fierce clenched defiant grimace in side-3/4 profile with realistic dark-amber irises and pinpoint catchlights. Heavy smoky dry-ice clouds swirl around his boots, towering bronze drums and teal-amber paifang neon beams blazing out of focus behind him. Dark mythic 3D CG blockbuster aesthetic, crisp motion-ready composition, zero text.
-  ```
-
-### 6. `kf_03_scroll_rip_16x9.png`（`S06` 撕烂金光经卷掀桌英雄镜首帧）
-- **生成参数**：`aspect_ratio: "16:9"`，垫图：`char_wukong_turnaround_16x9.png` + `loc_cyber_arena_master_16x9.png`（`[VIDEO · 5s]` 首帧）
-- **中文意图**：近中景充满冲击力，孙悟空双手猛力撕裂一卷散发金焰与青蓝故障符文的赛博佛经卷轴，前方青铜供桌倾覆飞起，碎纸火星满屏炸开。
-- **Prompt (EN)**:
-  ```text
-  High-energy cinematic medium action frame in 16:9 widescreen with the exact Sun Wukong from <Picture 1> inside the dark cyberpunk arena of <Picture 2>. Framed in dramatic 3/4 dynamic angle beside a heavy ornate bronze altar table draped in dark-red silk, Wukong grips an ancient glowing golden parchment scroll tightly with both armored hands, wrenching it apart down the center so burning gold embers, frayed parchment scraps, and flickering cyan holographic rune ribbons burst violently outward into the foreground smoke. Beside his knee, a heavy bronze incense burner begins tipping off the altar in billowing ember sparks. His jaw is set fiercely, brows angled sharply down in rebellious fury, crimson cape flaring backward under blazing fiery-orange key light contrasting against cold teal background spotlights. Unreal Engine 5 photorealistic dark mythic cinema frame, zero legible letters or text.
-  ```
-
-### 7. `kf_04_huaguoshan_finale_16x9.png`（`S12` 花果山烈焰称王英雄镜首帧）
-- **生成参数**：`aspect_ratio: "16:9"`，垫图：`char_wukong_turnaround_16x9.png` + `loc_cyber_arena_master_16x9.png`（`[VIDEO · 5s]` 首帧）
-- **中文意图**：史诗大远景低机位仰拍，孙悟空跃上巨大的赛博青铜战鼓台背对镜头张开双臂，金箍棒斜指穹顶，脚下燃起炽烈橙金花果山焰环与漫天飞舞的绯红桃花瓣，压轴爆燃。
-- **Prompt (EN)**:
-  ```text
-  Epic low-angle ultra-wide climax keyframe in 16:9 widescreen featuring the exact Sun Wukong from <Picture 1> conquering the ruined cyberpunk arena of <Picture 2>. Perched heroically atop a colossal tilted bronze war drum towering above the misty floor, Wukong stands viewed from behind in triumphant victory, arms thrown wide, tattered crimson cape soaring upward, holding his gleaming gold-ringed staff raised diagonally toward the rafters. Massive spiraling ribbons of fierce orange-gold flame and swirling luminous peach-blossom petals erupt from the shattered iron ring around the drum, casting molten fiery light across the colossal red paifang archway and dense smoky cavern behind him. Hyper-detailed dark Chinese mythic 3D CG finale frame, blazing amber-versus-obsidian contrast, zero text.
-  ```
+> **执行状态**：**待用户号令启动 Stage 1 Batch 1**（当前严禁提前调用 Flow / Bella 出图）。  
+> **出图对比协议（三平台 PK 选优）**：每张资产同步在以下 3 个平台各生成 1 张候选，本地拼成带标签三联对比图由用户肉眼拍板选 1 张：
+> 1. **Google Flow**（`flow_generate(type="image")` → `flow_download(quality="upscaled")`，原生 **`16:9` 2K PNG**，`0 积分`）
+> 2. **Bella API — 即梦 Seedream 5.5**（`doubao-seedream-5.5-edits`，`size: "2048x1152"`，`16:9`）
+> 3. **Bella API — GPT Image 2**（`gpt-image-2-edits`，`size: "1536x1024"`，中选后居中无损裁切归一化为 `16:9` RGB `.png`）
+>
+> **前置提醒**：调用 Bella 前须确认本机代理将 `openapi-ait.ke.com` 放直连（Stage 0 自检时出现 `SSLEOFError`）。  
+> **跨平台语法铁律**：所有提示词统一使用**纯自然语言**（已剔除旧版 H3 专用的 `<Picture 1>` 标签），采用**正向电影光学描述**；人物眼睛写实深棕/琥珀瞳孔 + 细微高光点，禁止出现奇幻发光激光眼。
 
 ---
 
-## 二、8 张卡点多机位 2K 静帧批量方案（第二批次，`flow_agent_images` `0 积分`）
+## 一、Batch 1（首批 2 组核心母版图 × 三平台各 1 张 = 6 张图）
 
-首批 7 张通过 `read_file` 逐像素质检后，直接挂载 `char_wukong_turnaround_16x9.png` + `char_crew_cameos_16x9.png` + `loc_cyber_arena_master_16x9.png` 作为 `references`，用 `flow_agent_images` 一次性批量免费产出其余 8 张 `16:9` 2K 静帧：
+### 1. `loc_livehouse_master_16x9`（古风地下 Livehouse 舞台空镜母版）
+- **用途**：锁定全片唯一的地下破庙/客栈 Livehouse 空间透视、木柱红灯笼布局、暖红 vs 冷蓝烟雾光影对冲与后方 DJ 台位置（0 位西游主角，允许模糊围圈的远景氛围群演或纯空场；本版先出纯空场母版，方便后续稳锁所有机位）。
+- **Prompt (EN — 跨三平台通用)**:
+  ```text
+  Photorealistic 35mm live-action cinema wide establishing photograph in 16:9 widescreen, empty stage with zero people standing on the center platform. Interior of an atmospheric ancient Chinese wooden tavern and weathered temple hall transformed into an underground hip-hop rap battle livehouse. Dark aged timber pillars, rough stone walls, worn wooden floorboards, warm glowing red paper lanterns and flickering brass braziers lining the left and right edges, faded dark vertical cloth banners hanging beside the pillars. At the far rear raised platform stands a full modern DJ booth setup with glowing blue dual vinyl turntables, a compact mixing console, heavy matte-black speaker stacks, and microphone stands on the side edge. Piercing cool-blue and cyan volumetric stage spotlights shine forward from behind the DJ booth through drifting theatrical haze, clashing dramatically with warm amber-orange lantern light along the walls. Directly above the center of the empty wooden stage, one stark crisp overhead white spotlight pools onto the scuffed floor. Shot on ARRI Alexa 35mm lens, shallow authentic film grain, naturalistic shadows, cinematic real-world movie set lighting, clean weathered cloth banners with blank fabric and zero readable text.
+  ```
+- **中文核对要点**：① 木柱石墙破庙/客栈地下感（非现代夜店、非赛博霓虹）；② 暖橙红灯笼光 vs 后方冷蓝烟雾 DJ 台强对冲；③ 中央木台一束白色顶光留给主角；④ 现代器材（黑胶台、音箱、麦架）自然融入古建筑；⑤ 旗帜保持无乱码伪字（需要汉字竖旗可在后期或垫图补写）。
 
-| 对应镜号 | 目标文件名 | 核心构图与参考绑定 | 备注 |
-| :--- | :--- | :--- | :--- |
-| `S03` | `still_s03_heaven_hierarchy_16x9.png` | 绑定悟空+空镜；仰拍上方全息神佛阴影俯瞰与青色数据锁链，下方渺小傲立悟空 | 强对比压迫构图 |
-| `S04` | `still_s04_headband_closeup_16x9.png` | 绑定悟空；侧脸 3/4 超近特写，暗金紧箍咒纹路泛熔岩金红微光、双拳紧攥棒柄 | 避开正脸嘴型 |
-| `S05` | `still_s05_crew_contrast_16x9.png` | 绑定悟空+三人定妆+空镜；前景单膝喘息悟空，后景高处三道全息冷光柱内唐/猪/沙剪影 | 叙事反差神镜 |
-| `S07` | `still_s07_tangmonk_mic_16x9.png` | 绑定三人定妆+空镜；冷紫粉霓虹切换，唐僧握老式麦架错愕僵立，脚缠全息红线 | 讽刺开场 |
-| `S08` | `still_s08_baigujing_illusion_16x9.png` | 绑定三人定妆+空镜；暗红纱半妖半骨白骨精全息虚影抬手勾引，唐僧双目发直 | 洋红 glitch 卡点 |
-| `S09` | `still_s09_cauldron_curse_16x9.png` | 绑定悟空+三人定妆+空镜；唐僧合十冷光符文投影 vs 沸腾熔岩青铜汤锅前悟空横棒挡护 | 橙红过曝脉冲 |
-| `S10` | `still_s10_bajie_grass_16x9.png` | 绑定三人定妆+空镜；略俯拍赛博蕨草灯区，八戒抱空钵饭碗与散落包裹躺平装死 | 喜剧三连拍放大 |
-| `S11` | `still_s11_shaseng_statue_16x9.png` | 绑定三人定妆+空镜；青蓝孤灯柱垂直打下，沙僧如青铜雕塑笔直扛扁担行李一动不动 | 头顶绿框与汉字由后期叠字 |
+### 2. `char_wukong_hero_16x9`（孙悟空写实影视特效妆持麦定妆照）
+- **用途**：锁定全片主角孙悟空的面容、毛发质感、服饰、金箍与现代金属动圈麦比例；**同时直接用作 Stage 2 Colab `InfiniteTalk` 5 秒中文快嘴口型 PoC 的测试首帧**！因此采用 **3/4 斜正面胸腰以上中近景、嘴唇自然微闭清晰无遮挡**。
+- **Prompt (EN — 跨三平台通用)**:
+  ```text
+  Photorealistic live-action movie still in 16:9 widescreen, medium chest-up 3/4 front portrait of Sun Wukong inside an ancient Chinese wooden underground rap-battle livehouse. High-budget practical cinematic prosthetic makeup aesthetic: authentic weathered face covered with fine natural dark-gold and russet monkey fur along cheekbones, jaw, and brow, distinct rugged cheekbones, expressive fierce dark-amber eyes with realistic natural dark pupils and tiny pinpoint catchlights, and a clearly sculpted human-proportioned jawline and natural lips held in a confident slight smirk (mouth fully unobstructed for speech). Around his forehead sits a scarred antique dark-gold circlet headband. He wears authentic layered battle-worn ancient warrior attire: textured charcoal-and-ochre monk-warrior tunic, frayed dark-bronze shoulder leather armor, tiger-skin sash waist wrap, and a weathered red scarf. His right hand grips a classic modern brushed-silver mesh-grille handheld dynamic microphone held just below chin level so his entire mouth and jaw remain completely clear; a coiled wire earpiece cable tucks lightly behind his ear. Over his left shoulder peeks the dark iron-and-gold end of his wooden-and-metal Ruyi staff. Background softly out of focus showing warm red paper lanterns on aged wooden pillars, dark crowds raised silhouettes, cool-blue hazy DJ spotlights from behind, and a crisp white overhead key light carving sweat sheen and individual fur strands. Shot on 50mm cinema lens, rich film grain, authentic theatrical lighting, zero text or watermarks.
+  ```
+- **中文核对要点**：① **写实影视特效妆**（不是 3D CG 游戏脸，不是廉价戏服塑料面具）；② **嘴唇与下颌完全无遮挡**（麦克风停在下巴下方，绝对不能挡嘴！）；③ 真实自然深琥珀瞳孔 + 微小高光点（无激光眼）；④ 5 指手指结构正常；⑤ 既有古装战损质感，又有《诸葛亮 VS 司马懿》那种现代金属麦实拍反差。
 
 ---
 
-## 三、逐像素质检清单（Stage A 完成后必查）
+## 二、Batch 2（Batch 1 三平台选定拍板后，再接力垫图启动）
 
-1. **角色一致性**：悟空 5 格板与 4 张首帧的紧箍咒纹路、残破赤红战袍、金箍棒环纹、毛发色泽必须统一；配角唐/猪/沙严禁串色串衣。
-2. **手指与肢体**：特写/抓卷轴/握棒镜逐张核查 5 指结构、无多余手臂或穿模。
-3. **写实眼神**：核查所有近景人物眼珠为写实深棕/琥珀瞳孔 + 微小高光点，无发光激光眼。
-4. **场地无乱码**：所有赛博霓虹牌匾与全息框须保持干净无乱码伪汉字，清晰中文大字（`《西天大散伙》`、`花果山称大王`、`满勤奖`）统一由 Stage C 后期叠加（或必要时走 `gemini-media` 垫图 1:1 精修）。
-5. **归档规范**：定稿图一律转为标准 RGB `.png` 归档至 `stories/xiyou_diss_battle/assets/` 与 `keyframes/`，并按 `AGENTS.md` 执行 `cineforge asset-ingest` 登记血缘。
+> Batch 2 全部上传 Batch 1 中选的 `loc_livehouse_master_16x9`（锁场地与光影）及 `char_wukong_hero_16x9`（锁影视级实拍肤质与特效妆质感）做参考编辑，保证全员严丝合缝像同一部电影剧组实拍：
+
+| 资产名 | 角色 / 场景定位 | 核心妆造与构图要求（`16:9` 写实电影实拍） |
+| :--- | :--- | :--- |
+| `char_tudigong_dj_16x9` | **白胡子土地公古装 DJ** | 慈祥又喜感的白胡子矮小老头，戴素色古装小帽与长袍，头上却架着硕大黑色专业监听耳机，双手扶在冷蓝发光双黑胶打碟机上搓盘，身后是冷蓝舞台逆光与烟雾。 |
+| `char_tangmonk_hero_16x9` | **唐僧定妆照** | 清瘦冷峻的写实古装俊朗和尚，着细腻暗红织金锦斓袈裟、佩戴佛珠，神情隐忍傲慢又略带社死尴尬感；手持现代银色动圈麦停在下巴下方（供 Phase 1 反应镜与 Phase 2 对喷）。 |
+| `char_bajie_hero_16x9` | **猪八戒写实特效妆定妆照** | 敦实粗犷的**写实影视猪脸特效妆**（短硬黑鬃毛、真实粗厚肤质、保留清晰人类下颌与嘴部结构利于后续 Phase 2 口型驱动），敞怀深灰粗布僧衣，斜靠木柱、眼神精明偷瞄、略带心虚喜剧感，手里可捏半块干粮/木碗或动圈麦。 |
+| `char_shaseng_hero_16x9` | **沙僧定妆照** | 高大沉稳冷面古装络腮胡汉子，着暗蓝灰色粗麻战袍、颈挂九颗风化古铜/白骨质佛珠串，面无表情如雕塑般笔直站立，肩扛旧木扁担，眼睛直视前方几乎不眨眼。 |
+| `kf_livehouse_crowd_16x9` | **群演吃瓜起哄底图** | 同一地下 Livehouse 侧面机位，挤满穿古代粗布衣与简易甲胄的小妖/路人观众，贴身围圈举拳欢呼/张嘴“Oohhh!”起哄，暖灯笼打亮边缘、后方冷蓝烟雾缭绕。 |
+| `kf_wukong_vs_crew_ots_16x9` | **3/4 微过肩对峙首帧** | 复刻参考片灵魂机位：前景右侧虚化着唐僧袈裟肩背/侧影，焦点锁死在左侧 3/4 正面持麦前倾怒喷的孙悟空，背后冷蓝顶光与围观举拳群演拉满 Battle 张力。 |
+
+---
+
+## 三、三平台选图质检清单（每批次出图后必查）
+
+1. **实拍真感**：是否真的像《诸葛亮 VS 司马懿》那种电影实拍剧照（肤质、布料褶皱、景深、烟雾体积光），而非 3D 游戏 CG / 插画感？
+2. **嘴部可驱动性**：所有未来要进 Colab `InfiniteTalk` 的角色图，**嘴唇和下颌是否 100% 露全、无麦克风/胡须/手掌遮挡**？
+3. **光线与色温**：暖红灯笼火把 vs 冷蓝烟雾 DJ 逆光的冷暖对冲是否到位？
+4. **手指与文字**：握麦手是否 5 指自然；背景旗帜/灯牌无乱码伪汉字。
+5. **归档规范**：用户拍板选中的原图统一无损归一化为标准 RGB `.png` 归档至 `stories/xiyou_diss_battle/assets/` 与 `keyframes/`，并按 `AGENTS.md` 执行 `cineforge asset-ingest` 记录平台、模型与成本血缘；未被选中的候选图保留在已忽略目录或临时对比夹中。
