@@ -581,6 +581,24 @@ export async function listIngredients(
   return results;
 }
 
+async function clickSidepanelAction(btn: ReturnType<Page["locator"]>): Promise<void> {
+  await btn.waitFor({ state: "attached", timeout: 5000 });
+  await btn.scrollIntoViewIfNeeded().catch(() => undefined);
+  try {
+    await btn.click({ timeout: 3000 });
+  } catch {
+    await btn.evaluate((el) => {
+      const h = el as HTMLElement;
+      h.focus();
+      h.click();
+    });
+    const expanded = await btn.getAttribute("aria-expanded").catch(() => null);
+    if (expanded === "false") {
+      await btn.press("Enter").catch(() => undefined);
+    }
+  }
+}
+
 async function attachIngredients(page: Page, names?: string[]): Promise<string[]> {
   if (!names?.length) return [];
   const attached: string[] = [];
@@ -612,7 +630,7 @@ async function attachIngredients(page: Page, names?: string[]): Promise<string[]
       }
       await selectIngredientSubTab(page, hit.kind);
       const btn = page.getByRole("button", { name: `Add ${hit.name} to prompt`, exact: true }).first();
-      await btn.click();
+      await clickSidepanelAction(btn);
       await page.waitForTimeout(200);
       attached.push(hit.name);
     }
@@ -669,7 +687,7 @@ export async function trimAudioItem(
     }
     resolvedName = target.title;
     const moreBtn = page.getByRole("button", { name: `More options for ${target.title}`, exact: true }).first();
-    await moreBtn.click();
+    await clickSidepanelAction(moreBtn);
     const trimItem = page.getByRole("menuitem", { name: /^(Trim|裁剪)$/i }).first();
     await trimItem.waitFor({ state: "visible", timeout: 5000 });
     await trimItem.click();
@@ -689,7 +707,7 @@ export async function trimAudioItem(
       throw new Error(`Ingredient not found for trim (${kind}): "${opts.target}". Available: ${names.join(", ") || "(none)"}`);
     }
     resolvedName = hit;
-    await page.getByRole("button", { name: `Trim ${hit}`, exact: true }).first().click();
+    await clickSidepanelAction(page.getByRole("button", { name: `Trim ${hit}`, exact: true }).first());
   }
 
   const dialog = page.locator('[role="dialog"]').first();
@@ -737,7 +755,7 @@ export async function saveIngredient(
     }
     targetName = target.title;
     const moreBtn = page.getByRole("button", { name: `More options for ${target.title}`, exact: true }).first();
-    await moreBtn.click();
+    await clickSidepanelAction(moreBtn);
     const saveItem = page.getByRole("menuitem", { name: /Save as ingredient/i }).first();
     await saveItem.waitFor({ state: "visible", timeout: 5000 });
     await saveItem.click();
@@ -792,7 +810,7 @@ export async function splitTrackStems(
     throw new Error(`Track not found: "${opts.track}". Available: ${tracks.map((t) => t.title).join(", ") || "(none)"}`);
   }
   const moreBtn = page.getByRole("button", { name: `More options for ${target.title}`, exact: true }).first();
-  await moreBtn.click();
+  await clickSidepanelAction(moreBtn);
   const splitItem = page.getByRole("menuitem", { name: /Split stems/i }).first();
   await splitItem.waitFor({ state: "visible", timeout: 5000 });
   await splitItem.click();
@@ -1015,7 +1033,7 @@ export async function downloadTrack(
     const before = snapshotDownloads();
 
     const moreBtn = page.getByRole("button", { name: `More options for ${target.title}`, exact: true }).first();
-    await moreBtn.click();
+    await clickSidepanelAction(moreBtn);
 
     const downloadItem = page.getByRole("menuitem", { name: /^(download|下载)$/i }).first();
     await downloadItem.waitFor({ state: "visible", timeout: 5000 });
@@ -1196,7 +1214,7 @@ async function openTrackInEditor(page: Page, trackQuery: string): Promise<{ targ
     throw new Error(`Track not found for editor: "${trackQuery}". Available: ${existing.map((t) => t.title).join(", ") || "(none)"}`);
   }
   const moreBtn = page.getByRole("button", { name: `More options for ${target.title}`, exact: true }).first();
-  await moreBtn.click();
+  await clickSidepanelAction(moreBtn);
   const editorItem = page.getByRole("menuitem", { name: /Open in editor/i }).first();
   await editorItem.waitFor({ state: "visible", timeout: 5000 });
   await editorItem.click();
@@ -1260,10 +1278,10 @@ export async function runRemix(
   const priorIds = trackKeySet(existing);
   const remixBtn = page.getByRole("button", { name: `Remix ${target.title}`, exact: true }).first();
   if (await remixBtn.isVisible().catch(() => false)) {
-    await remixBtn.click();
+    await clickSidepanelAction(remixBtn);
   } else {
     const moreBtn = page.getByRole("button", { name: `More options for ${target.title}`, exact: true }).first();
-    await moreBtn.click();
+    await clickSidepanelAction(moreBtn);
     const remixMenu = page.getByRole("menuitem", { name: /^Remix$/i }).first();
     await remixMenu.waitFor({ state: "visible", timeout: 5000 });
     await remixMenu.click();
