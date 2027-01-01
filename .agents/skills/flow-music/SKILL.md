@@ -130,3 +130,11 @@ Default production rules:
 3. **视频与口型边界**（权威规则见 [video-engine-router](../video-engine-router/SKILL.md)）：
    - Flow Music 内置 `Create video` 仅产出 **`8s` / `15s` 的社交视觉切片或播放器动态卡**，不是多人对口型剧情 MV。
    - **Flow Music 导出的音频不能在视频版 Google Flow 中驱动人物精准对口型**（`flow_assemble` 仅贴音轨）。需完整对口型 MV 时，先参考 `video-engine-router` 评估可灵 `omni_ref_video`、火山/H3 原生台词方案，或等待 Colab 专用 Lip-Sync 后端接入。
+
+---
+
+## 六、多主角说唱音色库与防串声铁律（实测踩坑固化）
+
+1. **严禁用 Seed-VC 给高速说唱/强爆发演唱换声**：Seed-VC（零样本语音换声）仅适用于慢速影视对白；对 `120–160 BPM` 快嘴说唱 + Demucs 干声使用 `speech_22k` 会严重压糊高频、破坏爆破音与嘶吼气口并产生电音杂音，`f0_44k` 又锁死原音高曲线换不动声纹。
+2. **勿用慢速 TTS 朗读干声直接硬套高能说唱**：多主角说唱音色库应直接在 Flow Music（Lyria 4）内原生生成 `15s` 清唱说唱（`a cappella rap`）或短说唱样片，通过性别、年龄、音域与唱腔流派拉开反差后再存为 `Vocal` 素材，全程保持 `48 kHz` 原生音质与说唱张力。
+3. **切换新主角 / 新曲目防串声硬门禁**：必须开全新会话（`new_session: true`）切断旧歌上下文；发片前由 `resetComposerMode()` 清空输入框残留的所有旧 Ingredient / Audio / Style / Lyrics chips，严禁同段混挂两个 `Vocal` 素材。

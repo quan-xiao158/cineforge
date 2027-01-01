@@ -388,15 +388,33 @@ async function selectIngredientSubTab(page: Page, kind: IngredientKind): Promise
   await page.waitForTimeout(250);
 }
 
-async function resetComposerMode(page: Page): Promise<void> {
+export async function resetComposerMode(page: Page): Promise<number> {
   await dismissStaleDialogs(page);
+  let cleared = 0;
   for (const sel of ['button[aria-label="Cancel remix"]', 'button[aria-label="Remove extension"]']) {
     const btn = page.locator(sel).first();
     if (await btn.isVisible().catch(() => false)) {
       await btn.click().catch(() => undefined);
+      cleared += 1;
       await page.waitForTimeout(200);
     }
   }
+  const textarea = page.locator('textarea[aria-label="Chat message"]').first();
+  if ((await textarea.count()) > 0) {
+    const composer = textarea.locator("xpath=ancestor::div[contains(@class,'rounded-prompt')][1]");
+    const chipRemoveBtns = composer.locator('button[aria-label^="Remove "], button[aria-label^="Cancel "]');
+    for (let i = 0; i < 20; i++) {
+      if ((await chipRemoveBtns.count()) === 0) break;
+      await chipRemoveBtns.first().evaluate((el) => (el as HTMLElement).click()).catch(() => undefined);
+      cleared += 1;
+      await page.waitForTimeout(150);
+    }
+    const val = await textarea.inputValue().catch(() => "");
+    if (val) {
+      await textarea.fill("").catch(() => undefined);
+    }
+  }
+  return cleared;
 }
 
 async function setReactRangeValue(page: Page, ariaLabel: string, value: number): Promise<boolean> {

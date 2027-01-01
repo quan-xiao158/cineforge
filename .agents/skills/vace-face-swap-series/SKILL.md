@@ -175,6 +175,7 @@ uv run --no-sync python .agents/skills/vace-face-swap-series/scripts/stitch_swap
 
 1. **整段不切碎**：按 Stage 1 标记的连续台词区间一次性提取（如 `0.00–11.60s`），哪怕中间画面切去了配角反应镜也绝不拆开变声。
 2. **首选 Seed-VC v1 `speech_22k` 完整参考**：
+   - **适用边界红线（严禁用于高速说唱/演唱换声）**：Seed-VC 仅限慢速影视对白/口播换声，**绝不用于 `120–160 BPM` 快嘴说唱或强爆发演唱**（`speech_22k` 的 `22 kHz` 频宽会压糊高频、破坏气口与嘶吼并产生电音杂音，`f0_44k` 又换不动声纹）。
    - 在实测 A/B 盲评中，**`--f0-condition False --diffusion-steps 50 --inference-cfg-rate 1.0`** + 完整未裁边 `default.mp4` 表现为基频与频谱质心最贴近幼童参考、零削波、咬字最清晰；
    - 避坑：`f0_44k` 偏保留原片大男孩声道；`Seed-VC v2` 高相似度 CFG 易过饱和削波并吞字；裁边参考音频易在 `00:00` 触发爆音。
 3. **绝不盲信 Demucs 对纯对白片的 `no_vocals.wav`**：对于没有配乐的实景电影片段，`htdemucs` 会把风声、空气底噪和鸟叫全部归入 `vocals.wav`，导致 `no_vocals.wav` 响度低至 `-70 dB`（近乎死寂），一旦直接混入变声后干声就会出现“前段棚内真空、切回原片配角瞬间鸟叫跳出”的声场割裂。
