@@ -1,0 +1,750 @@
+{
+  "story_id": "xiyou_diss_battle",
+  "version": "v3.0-full-64lines",
+  "master_audio_path": "flow_outputs/music/xiyou_reboot_v1/西游Cypher_新说唱雾化转场_四人完整母带.wav",
+  "master_duration_sec": 233.279,
+  "bpm": 156.0,
+  "verses": [
+    {
+      "id": "wukong",
+      "name": "孙悟空",
+      "aka": "aka 齐天大圣",
+      "wav": "/Users/quanxingxiao/workspace/cineforge/flow_outputs/music/xiyou_reboot_v1/02_孙悟空_定稿单轨.wav",
+      "master_offset_sec": 5.794,
+      "offset_corr": 1.0,
+      "drift_probes": {
+        "method": "48kHz normalized cross-correlation (scipy.signal.correlate)",
+        "probe_0s_corr": 0.98324,
+        "probe_15s_corr": 1.0,
+        "probe_40s_corr": 0.99986,
+        "vocal_onset_single_sec": 0.25,
+        "vocal_onset_master_sec": 6.044,
+        "single_duration_sec": 50.36,
+        "master_end_sec": 56.154
+      },
+      "single_duration_sec": 50.36,
+      "lines": [
+        {
+          "line_no": 1,
+          "lyric": "齐天大圣早死在出山那一天！",
+          "single_start": 0.25,
+          "single_end": 2.94,
+          "master_start": 6.044,
+          "master_end": 8.734,
+          "duration_sec": 2.69
+        },
+        {
+          "line_no": 2,
+          "lyric": "所谓西天取真经，全是神佛做局的假表演！",
+          "single_start": 2.94,
+          "single_end": 6.04,
+          "master_start": 8.734,
+          "master_end": 11.834,
+          "duration_sec": 3.1
+        },
+        {
+          "line_no": 3,
+          "lyric": "有后台，接上天，没后台的打死算我罪滔天！",
+          "single_start": 6.1,
+          "single_end": 9.88,
+          "master_start": 11.894,
+          "master_end": 15.674,
+          "duration_sec": 3.78
+        },
+        {
+          "line_no": 4,
+          "lyric": "拿我齐天大圣当猴耍一遍！",
+          "single_start": 9.96,
+          "single_end": 12.52,
+          "master_start": 15.754,
+          "master_end": 18.314,
+          "duration_sec": 2.56
+        },
+        {
+          "line_no": 5,
+          "lyric": "铁箍勒碎我傲骨，给个佛号就想让我跪佛前？",
+          "single_start": 12.62,
+          "single_end": 15.18,
+          "master_start": 18.414,
+          "master_end": 20.974,
+          "duration_sec": 2.56
+        },
+        {
+          "line_no": 6,
+          "lyric": "我拼命，你成仙，你们仨的功德全靠我拿命填！",
+          "single_start": 15.32,
+          "single_end": 18.32,
+          "master_start": 21.114,
+          "master_end": 24.114,
+          "duration_sec": 3.0
+        },
+        {
+          "line_no": 7,
+          "lyric": "这破佛我不当，撕了经卷！",
+          "single_start": 18.58,
+          "single_end": 21.28,
+          "master_start": 24.374,
+          "master_end": 27.074,
+          "duration_sec": 2.7
+        },
+        {
+          "line_no": 8,
+          "lyric": "散伙之前把账全算清，你们三个老底扒个遍！",
+          "single_start": 21.28,
+          "single_end": 24.46,
+          "master_start": 27.074,
+          "master_end": 30.254,
+          "duration_sec": 3.18
+        },
+        {
+          "line_no": 9,
+          "lyric": "念经老板纯纯恋爱脑，白骨精变姑娘你就发慌！",
+          "single_start": 24.46,
+          "single_end": 27.62,
+          "master_start": 30.254,
+          "master_end": 33.414,
+          "duration_sec": 3.16
+        },
+        {
+          "line_no": 10,
+          "lyric": "妖精刚喊声哥哥，你眼直得想当场入洞房！",
+          "single_start": 27.62,
+          "single_end": 30.98,
+          "master_start": 33.414,
+          "master_end": 36.774,
+          "duration_sec": 3.36
+        },
+        {
+          "line_no": 11,
+          "lyric": "嘴上慈悲心肠，转头念咒把老孙脑仁烫！",
+          "single_start": 30.98,
+          "single_end": 34.12,
+          "master_start": 36.774,
+          "master_end": 39.914,
+          "duration_sec": 3.14
+        },
+        {
+          "line_no": 12,
+          "lyric": "没我替你挡，你早下锅熬成汤！",
+          "single_start": 34.12,
+          "single_end": 36.84,
+          "master_start": 39.914,
+          "master_end": 42.634,
+          "duration_sec": 2.72
+        },
+        {
+          "line_no": 13,
+          "lyric": "喊分家，抢饭吃，八戒打架腿软第一个往草里躺！",
+          "single_start": 36.84,
+          "single_end": 39.92,
+          "master_start": 42.634,
+          "master_end": 45.714,
+          "duration_sec": 3.08
+        },
+        {
+          "line_no": 14,
+          "lyric": "沙师弟就像尊雕像，喊句大师兄就能领全勤奖！",
+          "single_start": 39.92,
+          "single_end": 42.98,
+          "master_start": 45.714,
+          "master_end": 48.774,
+          "duration_sec": 3.06
+        },
+        {
+          "line_no": 15,
+          "lyric": "灵山画的饼再大，也换不回我花果山称大王！",
+          "single_start": 42.98,
+          "single_end": 46.0,
+          "master_start": 48.774,
+          "master_end": 51.794,
+          "duration_sec": 3.02
+        },
+        {
+          "line_no": 16,
+          "lyric": "灵山画的饼再大，也换不回我花果山称大王！(Yeah!)",
+          "single_start": 46.0,
+          "single_end": 49.14,
+          "master_start": 51.794,
+          "master_end": 54.934,
+          "duration_sec": 3.14
+        }
+      ]
+    },
+    {
+      "id": "bajie",
+      "name": "猪八戒",
+      "aka": "aka 天蓬元帅",
+      "wav": "/Users/quanxingxiao/workspace/cineforge/flow_outputs/music/xiyou_reboot_v1/03_猪八戒_定稿单轨.wav",
+      "master_offset_sec": 58.229,
+      "offset_corr": 1.0,
+      "drift_probes": {
+        "p5s": 1.0,
+        "p20s": 1.0,
+        "p35s": 1.0
+      },
+      "single_duration_sec": 54.35,
+      "lines": [
+        {
+          "line_no": 1,
+          "lyric": "弼马温吹得挺花哨！",
+          "single_start": 2.96,
+          "single_end": 5.04,
+          "asr_matched_chars": 7,
+          "line_chars": 8,
+          "master_start": 61.189,
+          "master_end": 63.269,
+          "duration_sec": 2.08
+        },
+        {
+          "line_no": 2,
+          "lyric": "老猪统领八万水军，你在天宫喂马铲草料！",
+          "single_start": 5.48,
+          "single_end": 8.92,
+          "asr_matched_chars": 16,
+          "line_chars": 17,
+          "master_start": 63.709,
+          "master_end": 67.149,
+          "duration_sec": 3.44
+        },
+        {
+          "line_no": 3,
+          "lyric": "一打不过就往天上跑！",
+          "single_start": 9.28,
+          "single_end": 11.32,
+          "asr_matched_chars": 9,
+          "line_chars": 9,
+          "master_start": 67.509,
+          "master_end": 69.549,
+          "duration_sec": 2.04
+        },
+        {
+          "line_no": 4,
+          "lyric": "搬救兵，找大佬，没神仙撑腰你连小妖都干不倒！",
+          "single_start": 11.64,
+          "single_end": 15.16,
+          "asr_matched_chars": 17,
+          "line_chars": 19,
+          "master_start": 69.869,
+          "master_end": 73.389,
+          "duration_sec": 3.52
+        },
+        {
+          "line_no": 5,
+          "lyric": "天天拼命当卷王讨好，换来紧箍咒勒得满地叫！",
+          "single_start": 15.5,
+          "single_end": 18.46,
+          "asr_matched_chars": 12,
+          "line_chars": 19,
+          "master_start": 73.729,
+          "master_end": 76.689,
+          "duration_sec": 2.96
+        },
+        {
+          "line_no": 6,
+          "lyric": "笑我见美女走不动道，钻铁扇肚里你倒逍遥！",
+          "single_start": 18.62,
+          "single_end": 21.58,
+          "asr_matched_chars": 17,
+          "line_chars": 18,
+          "master_start": 76.849,
+          "master_end": 79.809,
+          "duration_sec": 2.96
+        },
+        {
+          "line_no": 7,
+          "lyric": "没工钱拼啥命，睡饱才最重要！",
+          "single_start": 21.7,
+          "single_end": 24.6,
+          "asr_matched_chars": 12,
+          "line_chars": 12,
+          "master_start": 79.929,
+          "master_end": 82.829,
+          "duration_sec": 2.9
+        },
+        {
+          "line_no": 8,
+          "lyric": "我躺平摸鱼照样分功劳，你累死累活纯属没大脑！",
+          "single_start": 24.66,
+          "single_end": 27.76,
+          "asr_matched_chars": 20,
+          "line_chars": 20,
+          "master_start": 82.889,
+          "master_end": 85.989,
+          "duration_sec": 3.1
+        },
+        {
+          "line_no": 9,
+          "lyric": "师父你也少装正派，进了女儿国看美女看到发呆！",
+          "single_start": 27.76,
+          "single_end": 30.88,
+          "asr_matched_chars": 20,
+          "line_chars": 20,
+          "master_start": 85.989,
+          "master_end": 89.109,
+          "duration_sec": 3.12
+        },
+        {
+          "line_no": 10,
+          "lyric": "嘴上念经戒色戒爱，一声御弟哥哥哄得你心花开！",
+          "single_start": 30.96,
+          "single_end": 34.0,
+          "asr_matched_chars": 15,
+          "line_chars": 20,
+          "master_start": 89.189,
+          "master_end": 92.229,
+          "duration_sec": 3.04
+        },
+        {
+          "line_no": 11,
+          "lyric": "啃干粮，喝凉水，连顿热斋饭都化不来！",
+          "single_start": 34.26,
+          "single_end": 37.06,
+          "asr_matched_chars": 14,
+          "line_chars": 15,
+          "master_start": 92.489,
+          "master_end": 95.289,
+          "duration_sec": 2.8
+        },
+        {
+          "line_no": 12,
+          "lyric": "满山妖怪都拿你当下酒菜！",
+          "single_start": 37.2,
+          "single_end": 39.94,
+          "asr_matched_chars": 11,
+          "line_chars": 11,
+          "master_start": 95.429,
+          "master_end": 98.169,
+          "duration_sec": 2.74
+        },
+        {
+          "line_no": 13,
+          "lyric": "沙老三更是个死脑袋，白干苦力还替老板把命卖！",
+          "single_start": 40.26,
+          "single_end": 43.2,
+          "asr_matched_chars": 19,
+          "line_chars": 20,
+          "master_start": 98.489,
+          "master_end": 101.429,
+          "duration_sec": 2.94
+        },
+        {
+          "line_no": 14,
+          "lyric": "破西天谁爱去谁去，趁早把这破行李一拆！",
+          "single_start": 43.34,
+          "single_end": 46.4,
+          "asr_matched_chars": 16,
+          "line_chars": 17,
+          "master_start": 101.569,
+          "master_end": 104.629,
+          "duration_sec": 3.06
+        },
+        {
+          "line_no": 15,
+          "lyric": "你们去灵山当牛马，老猪回高老庄——发大财！",
+          "single_start": 46.52,
+          "single_end": 50.34,
+          "asr_matched_chars": 16,
+          "line_chars": 17,
+          "master_start": 104.749,
+          "master_end": 108.569,
+          "duration_sec": 3.82
+        },
+        {
+          "line_no": 16,
+          "lyric": "你们去灵山当牛马，老猪回高老庄——发！大！财！",
+          "single_start": 50.34,
+          "single_end": 54.16,
+          "asr_matched_chars": 0,
+          "line_chars": 17,
+          "master_start": 108.569,
+          "master_end": 112.389,
+          "duration_sec": 3.82
+        }
+      ]
+    },
+    {
+      "id": "tang",
+      "name": "唐僧",
+      "aka": "aka 东土圣僧",
+      "wav": "/Users/quanxingxiao/workspace/cineforge/flow_outputs/music/xiyou_reboot_v1/04_唐僧_定稿单轨.wav",
+      "master_offset_sec": 114.845,
+      "offset_corr": 0.99968,
+      "drift_probes": {
+        "p5s": 0.99965,
+        "p20s": 0.99981,
+        "p35s": 0.99977
+      },
+      "single_duration_sec": 60.28,
+      "lines": [
+        {
+          "line_no": 1,
+          "lyric": "贫僧一拿麦，逆徒全跪下！",
+          "single_start": 3.02,
+          "single_end": 5.44,
+          "asr_matched_chars": 9,
+          "line_chars": 10,
+          "master_start": 117.865,
+          "master_end": 120.285,
+          "duration_sec": 2.42
+        },
+        {
+          "line_no": 2,
+          "lyric": "还吹十万天兵都不怕，如来翻手把你一掌压！",
+          "single_start": 5.44,
+          "single_end": 9.22,
+          "asr_matched_chars": 17,
+          "line_chars": 18,
+          "master_start": 120.285,
+          "master_end": 124.065,
+          "duration_sec": 3.78
+        },
+        {
+          "line_no": 3,
+          "lyric": "困在山底五百年啃泥巴！",
+          "single_start": 9.38,
+          "single_end": 11.7,
+          "asr_matched_chars": 9,
+          "line_chars": 10,
+          "master_start": 124.225,
+          "master_end": 126.545,
+          "duration_sec": 2.32
+        },
+        {
+          "line_no": 4,
+          "lyric": "淋冷雨，长青苔，没我救你还在山缝爬！",
+          "single_start": 12.44,
+          "single_end": 15.36,
+          "asr_matched_chars": 12,
+          "line_chars": 15,
+          "master_start": 127.285,
+          "master_end": 130.205,
+          "duration_sec": 2.92
+        },
+        {
+          "line_no": 5,
+          "lyric": "嘴上狂喊齐天大圣，紧箍咒一响你就满地爬！",
+          "single_start": 15.5,
+          "single_end": 18.4,
+          "asr_matched_chars": 17,
+          "line_chars": 18,
+          "master_start": 130.345,
+          "master_end": 133.245,
+          "duration_sec": 2.9
+        },
+        {
+          "line_no": 6,
+          "lyric": "抱脑壳，撞山石，疼得你跪地磕头直喊妈！",
+          "single_start": 18.58,
+          "single_end": 21.54,
+          "asr_matched_chars": 14,
+          "line_chars": 16,
+          "master_start": 133.425,
+          "master_end": 136.385,
+          "duration_sec": 2.96
+        },
+        {
+          "line_no": 7,
+          "lyric": "没我保释你，早被天庭杀！",
+          "single_start": 21.68,
+          "single_end": 23.94,
+          "asr_matched_chars": 10,
+          "line_chars": 10,
+          "master_start": 136.525,
+          "master_end": 138.785,
+          "duration_sec": 2.26
+        },
+        {
+          "line_no": 8,
+          "lyric": "还想回花果山称霸，没我罩着你就是野猴渣！",
+          "single_start": 23.94,
+          "single_end": 27.7,
+          "asr_matched_chars": 16,
+          "line_chars": 18,
+          "master_start": 138.785,
+          "master_end": 142.545,
+          "duration_sec": 3.76
+        },
+        {
+          "line_no": 9,
+          "lyric": "八戒少吹八万水军，调戏嫦娥踹你去拱猪栏！",
+          "single_start": 27.76,
+          "single_end": 30.76,
+          "asr_matched_chars": 14,
+          "line_chars": 18,
+          "master_start": 142.605,
+          "master_end": 145.605,
+          "duration_sec": 3.0
+        },
+        {
+          "line_no": 10,
+          "lyric": "少笑贫僧动凡心，撞见女妖精你口水淌成滩！",
+          "single_start": 31.04,
+          "single_end": 33.84,
+          "asr_matched_chars": 12,
+          "line_chars": 18,
+          "master_start": 145.885,
+          "master_end": 148.685,
+          "duration_sec": 2.8
+        },
+        {
+          "line_no": 11,
+          "lyric": "偷西瓜，抢斋饭，见了妖怪第一个喊散摊！",
+          "single_start": 33.98,
+          "single_end": 36.92,
+          "asr_matched_chars": 15,
+          "line_chars": 16,
+          "master_start": 148.825,
+          "master_end": 151.765,
+          "duration_sec": 2.94
+        },
+        {
+          "line_no": 12,
+          "lyric": "回高老庄？屠夫一刀把你斩！",
+          "single_start": 37.12,
+          "single_end": 39.84,
+          "asr_matched_chars": 11,
+          "line_chars": 11,
+          "master_start": 151.965,
+          "master_end": 154.685,
+          "duration_sec": 2.72
+        },
+        {
+          "line_no": 13,
+          "lyric": "沙僧，少装老实汉，脖子九颗骷髅血债还没算！",
+          "single_start": 40.22,
+          "single_end": 43.04,
+          "asr_matched_chars": 17,
+          "line_chars": 18,
+          "master_start": 155.065,
+          "master_end": 157.885,
+          "duration_sec": 2.82
+        },
+        {
+          "line_no": 14,
+          "lyric": "你们仨全是死刑犯，狗链子攥在贫僧手里拴！",
+          "single_start": 43.26,
+          "single_end": 46.08,
+          "asr_matched_chars": 15,
+          "line_chars": 18,
+          "master_start": 158.105,
+          "master_end": 160.925,
+          "duration_sec": 2.82
+        },
+        {
+          "line_no": 15,
+          "lyric": "敢造反把你脑仁念穿，全都老实给我——跪着干！",
+          "single_start": 46.08,
+          "single_end": 52.12,
+          "asr_matched_chars": 18,
+          "line_chars": 18,
+          "master_start": 160.925,
+          "master_end": 166.965,
+          "duration_sec": 6.04
+        },
+        {
+          "line_no": 16,
+          "lyric": "敢造反把你脑仁念穿，全都老实给我，跪着——干！",
+          "single_start": 52.72,
+          "single_end": 58.14,
+          "asr_matched_chars": 18,
+          "line_chars": 18,
+          "master_start": 167.565,
+          "master_end": 172.985,
+          "duration_sec": 5.42
+        }
+      ]
+    },
+    {
+      "id": "shaseng",
+      "name": "沙僧",
+      "aka": "aka 卷帘大将",
+      "wav": "/Users/quanxingxiao/workspace/cineforge/flow_outputs/music/xiyou_reboot_v1/05_沙僧_定稿单轨.wav",
+      "master_offset_sec": 178.879,
+      "offset_corr": 1.0,
+      "drift_probes": {
+        "p5s": 1.0,
+        "p20s": 1.0,
+        "p35s": 1.0
+      },
+      "single_duration_sec": 55.691,
+      "lines": [
+        {
+          "line_no": 1,
+          "lyric": "三个蠢货，刚把老子骂够？",
+          "single_start": 1.44,
+          "single_end": 4.26,
+          "asr_matched_chars": 9,
+          "line_chars": 10,
+          "master_start": 180.319,
+          "master_end": 183.139,
+          "duration_sec": 2.82
+        },
+        {
+          "line_no": 2,
+          "lyric": "泼猴笑我混全勤，一句师兄骗你替老子动手！",
+          "single_start": 4.66,
+          "single_end": 7.7,
+          "asr_matched_chars": 12,
+          "line_chars": 18,
+          "master_start": 183.539,
+          "master_end": 186.579,
+          "duration_sec": 3.04
+        },
+        {
+          "line_no": 3,
+          "lyric": "被赶走三次磕头真出丑！",
+          "single_start": 7.94,
+          "single_end": 10.04,
+          "asr_matched_chars": 10,
+          "line_chars": 10,
+          "master_start": 186.819,
+          "master_end": 188.919,
+          "duration_sec": 2.1
+        },
+        {
+          "line_no": 4,
+          "lyric": "抢锅碗，往后溜，肥猪骂我死脑筋纯属欠揍！",
+          "single_start": 10.56,
+          "single_end": 13.38,
+          "asr_matched_chars": 13,
+          "line_chars": 17,
+          "master_start": 189.439,
+          "master_end": 192.259,
+          "duration_sec": 2.82
+        },
+        {
+          "line_no": 5,
+          "lyric": "没我扛行李喂你，早躺妖怪案板吓发抖！",
+          "single_start": 13.52,
+          "single_end": 16.8,
+          "asr_matched_chars": 12,
+          "line_chars": 16,
+          "master_start": 192.399,
+          "master_end": 195.679,
+          "duration_sec": 3.28
+        },
+        {
+          "line_no": 6,
+          "lyric": "撕袈裟，啃骨肉，唐僧你前九世全被我一口收！",
+          "single_start": 17.0,
+          "single_end": 19.84,
+          "asr_matched_chars": 15,
+          "line_chars": 18,
+          "master_start": 195.879,
+          "master_end": 198.719,
+          "duration_sec": 2.84
+        },
+        {
+          "line_no": 7,
+          "lyric": "第十世细皮嫩肉，还敢拿根狗链对我吼？",
+          "single_start": 20.2,
+          "single_end": 22.94,
+          "asr_matched_chars": 12,
+          "line_chars": 16,
+          "master_start": 199.079,
+          "master_end": 201.819,
+          "duration_sec": 2.74
+        },
+        {
+          "line_no": 8,
+          "lyric": "再敢装腔瞎念咒，当场摘下凑齐你十颗头！",
+          "single_start": 23.16,
+          "single_end": 26.16,
+          "asr_matched_chars": 17,
+          "line_chars": 17,
+          "master_start": 202.039,
+          "master_end": 205.039,
+          "duration_sec": 3.0
+        },
+        {
+          "line_no": 9,
+          "lyric": "四个人行李我一人扛，十万八千里走断腿！",
+          "single_start": 27.52,
+          "single_end": 30.74,
+          "asr_matched_chars": 17,
+          "line_chars": 17,
+          "master_start": 206.399,
+          "master_end": 209.619,
+          "duration_sec": 3.22
+        },
+        {
+          "line_no": 10,
+          "lyric": "劝住泼猴又去哄和尚，天天当保姆老子崩溃！",
+          "single_start": 31.0,
+          "single_end": 33.8,
+          "asr_matched_chars": 16,
+          "line_chars": 18,
+          "master_start": 209.879,
+          "master_end": 212.679,
+          "duration_sec": 2.8
+        },
+        {
+          "line_no": 11,
+          "lyric": "瞎慈悲，信魔鬼，和尚往坑里跳还嫌我多嘴！",
+          "single_start": 34.06,
+          "single_end": 36.84,
+          "asr_matched_chars": 17,
+          "line_chars": 17,
+          "master_start": 212.939,
+          "master_end": 215.719,
+          "duration_sec": 2.78
+        },
+        {
+          "line_no": 12,
+          "lyric": "肥猪一天喊八百遍散伙撤退！",
+          "single_start": 37.1,
+          "single_end": 39.56,
+          "asr_matched_chars": 10,
+          "line_chars": 12,
+          "master_start": 215.979,
+          "master_end": 218.439,
+          "duration_sec": 2.46
+        },
+        {
+          "line_no": 13,
+          "lyric": "泼猴赌气往天飞，全队就我一个正常人受罪！",
+          "single_start": 40.02,
+          "single_end": 43.04,
+          "asr_matched_chars": 16,
+          "line_chars": 18,
+          "master_start": 218.899,
+          "master_end": 221.919,
+          "duration_sec": 3.02
+        },
+        {
+          "line_no": 14,
+          "lyric": "老实人翻脸绝不奉陪，一脚把这破行李全踢飞！",
+          "single_start": 43.3,
+          "single_end": 46.1,
+          "asr_matched_chars": 19,
+          "line_chars": 19,
+          "master_start": 222.179,
+          "master_end": 224.979,
+          "duration_sec": 2.8
+        },
+        {
+          "line_no": 15,
+          "lyric": "什么灵山封赏全是吹，老子把这取经摊——全砸碎！",
+          "single_start": 46.38,
+          "single_end": 49.16,
+          "asr_matched_chars": 13,
+          "line_chars": 19,
+          "master_start": 225.259,
+          "master_end": 228.039,
+          "duration_sec": 2.78
+        },
+        {
+          "line_no": 16,
+          "lyric": "什么灵山封赏全是吹，老子把这取经摊——全！砸！碎！",
+          "single_start": 49.42,
+          "single_end": 52.84,
+          "asr_matched_chars": 13,
+          "line_chars": 19,
+          "master_start": 228.299,
+          "master_end": 231.719,
+          "duration_sec": 3.42
+        }
+      ]
+    }
+  ]
+}

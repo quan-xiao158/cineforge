@@ -1,0 +1,529 @@
+{
+  "master_duration_sec": 233.279,
+  "fps": 24,
+  "flow_clips_used": 25,
+  "flow_coverage_sec": 89.375,
+  "black_placeholder_sec": 143.917,
+  "segments": [
+    {
+      "kind": "clip",
+      "clip": "V01.mp4",
+      "start": 0.0,
+      "end": 2.4167,
+      "src_in": 0.0,
+      "note": "Intro wide arena",
+      "frames": 58,
+      "dur": 2.4167
+    },
+    {
+      "kind": "clip",
+      "clip": "V02.mp4",
+      "start": 2.4167,
+      "end": 4.2083,
+      "src_in": 0.0,
+      "note": "Intro Tudi Gong DJ",
+      "frames": 43,
+      "dur": 1.7917
+    },
+    {
+      "kind": "clip",
+      "clip": "V03.mp4",
+      "start": 4.2083,
+      "end": 6.0417,
+      "src_in": 0.8,
+      "note": "Wukong entrance spotlight",
+      "frames": 44,
+      "dur": 1.8333
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 6.0417,
+      "end": 13.4583,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 178,
+      "dur": 7.4167
+    },
+    {
+      "kind": "clip",
+      "clip": "V04.mp4",
+      "start": 13.4583,
+      "end": 15.6667,
+      "src_in": 0.4,
+      "note": "Wukong L03 Jade Emperor",
+      "frames": 53,
+      "dur": 2.2083
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 15.6667,
+      "end": 22.2083,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 157,
+      "dur": 6.5417
+    },
+    {
+      "kind": "clip",
+      "clip": "V05.mp4",
+      "start": 22.2083,
+      "end": 24.125,
+      "src_in": 0.2,
+      "note": "Wukong L06 three crew reaction",
+      "frames": 46,
+      "dur": 1.9167
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 24.125,
+      "end": 30.25,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 147,
+      "dur": 6.125
+    },
+    {
+      "kind": "clip",
+      "clip": "V06.mp4",
+      "start": 30.25,
+      "end": 31.8333,
+      "src_in": 0.0,
+      "note": "Wukong L09a Tang flustered",
+      "frames": 38,
+      "dur": 1.5833
+    },
+    {
+      "kind": "clip",
+      "clip": "V07.mp4",
+      "start": 31.8333,
+      "end": 33.4167,
+      "src_in": 0.6,
+      "note": "Wukong L09b Baigujing",
+      "frames": 38,
+      "dur": 1.5833
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 33.4167,
+      "end": 39.9167,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 156,
+      "dur": 6.5
+    },
+    {
+      "kind": "clip",
+      "clip": "V06.mp4",
+      "start": 39.9167,
+      "end": 42.625,
+      "src_in": 1.25,
+      "note": "Wukong L12 Tang sweating",
+      "frames": 65,
+      "dur": 2.7083
+    },
+    {
+      "kind": "clip",
+      "clip": "V08.mp4",
+      "start": 42.625,
+      "end": 45.7083,
+      "src_in": 0.9,
+      "note": "Wukong L13 Bajie slacking (trimmed >=0.9s)",
+      "frames": 74,
+      "dur": 3.0833
+    },
+    {
+      "kind": "clip",
+      "clip": "V09.mp4",
+      "start": 45.7083,
+      "end": 48.7917,
+      "src_in": 0.0,
+      "note": "Wukong L14 Shaseng statue",
+      "frames": 74,
+      "dur": 3.0833
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 48.7917,
+      "end": 52.3333,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 85,
+      "dur": 3.5417
+    },
+    {
+      "kind": "clip",
+      "clip": "V10.mp4",
+      "start": 52.3333,
+      "end": 55.3333,
+      "src_in": 0.0,
+      "note": "Wukong L16 Bull Demon & Red Boy hype",
+      "frames": 72,
+      "dur": 3.0
+    },
+    {
+      "kind": "clip",
+      "clip": "V02.mp4",
+      "start": 55.3333,
+      "end": 58.125,
+      "src_in": 1.2,
+      "note": "Bridge 1 Tudi Gong DJ",
+      "frames": 67,
+      "dur": 2.7917
+    },
+    {
+      "kind": "clip",
+      "clip": "V01.mp4",
+      "start": 58.125,
+      "end": 61.125,
+      "src_in": 0.0,
+      "note": "Bridge 1 crowd hype",
+      "frames": 72,
+      "dur": 3.0
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 61.125,
+      "end": 63.7083,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 62,
+      "dur": 2.5833
+    },
+    {
+      "kind": "clip",
+      "clip": "V11.mp4",
+      "start": 63.7083,
+      "end": 66.7083,
+      "src_in": 0.0,
+      "note": "Bajie L02 Wukong annoyed",
+      "frames": 72,
+      "dur": 3.0
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 66.7083,
+      "end": 76.8333,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 243,
+      "dur": 10.125
+    },
+    {
+      "kind": "clip",
+      "clip": "V12.mp4",
+      "start": 76.8333,
+      "end": 79.7917,
+      "src_in": 0.0,
+      "note": "Bajie L06 Princess Iron Fan",
+      "frames": 71,
+      "dur": 2.9583
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 79.7917,
+      "end": 86.7917,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 168,
+      "dur": 7.0
+    },
+    {
+      "kind": "clip",
+      "clip": "V13.mp4",
+      "start": 86.7917,
+      "end": 89.7917,
+      "src_in": 0.0,
+      "note": "Bajie L09-10 Queen of Women's Kingdom",
+      "frames": 72,
+      "dur": 3.0
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 89.7917,
+      "end": 92.5,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 65,
+      "dur": 2.7083
+    },
+    {
+      "kind": "clip",
+      "clip": "V14.mp4",
+      "start": 92.5,
+      "end": 95.0,
+      "src_in": 0.0,
+      "note": "Bajie L11 diss Tang (capped <=2.5s)",
+      "frames": 60,
+      "dur": 2.5
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 95.0,
+      "end": 98.5,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 84,
+      "dur": 3.5
+    },
+    {
+      "kind": "clip",
+      "clip": "V15.mp4",
+      "start": 98.5,
+      "end": 101.4167,
+      "src_in": 0.0,
+      "note": "Bajie L13 diss Shaseng",
+      "frames": 70,
+      "dur": 2.9167
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 101.4167,
+      "end": 108.7917,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 177,
+      "dur": 7.375
+    },
+    {
+      "kind": "clip",
+      "clip": "V16.mp4",
+      "start": 108.7917,
+      "end": 112.7917,
+      "src_in": 0.0,
+      "note": "Bajie L16 finale hype",
+      "frames": 96,
+      "dur": 4.0
+    },
+    {
+      "kind": "clip",
+      "clip": "V02.mp4",
+      "start": 112.7917,
+      "end": 115.5833,
+      "src_in": 0.5,
+      "note": "Bridge 2 Tudi Gong DJ",
+      "frames": 67,
+      "dur": 2.7917
+    },
+    {
+      "kind": "clip",
+      "clip": "V01.mp4",
+      "start": 115.5833,
+      "end": 117.875,
+      "src_in": 0.0,
+      "note": "Bridge 2 wide arena",
+      "frames": 55,
+      "dur": 2.2917
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 117.875,
+      "end": 120.2917,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 58,
+      "dur": 2.4167
+    },
+    {
+      "kind": "clip",
+      "clip": "V17.mp4",
+      "start": 120.2917,
+      "end": 123.2917,
+      "src_in": 0.0,
+      "note": "Tang L02 Rulai",
+      "frames": 72,
+      "dur": 3.0
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 123.2917,
+      "end": 132.75,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 227,
+      "dur": 9.4583
+    },
+    {
+      "kind": "clip",
+      "clip": "V18.mp4",
+      "start": 132.75,
+      "end": 136.5417,
+      "src_in": 0.0,
+      "note": "Tang L05-06 Wukong headache",
+      "frames": 91,
+      "dur": 3.7917
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 136.5417,
+      "end": 142.625,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 146,
+      "dur": 6.0833
+    },
+    {
+      "kind": "clip",
+      "clip": "V19.mp4",
+      "start": 142.625,
+      "end": 145.625,
+      "src_in": 0.0,
+      "note": "Tang L09 Chang'e v2",
+      "frames": 72,
+      "dur": 3.0
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 145.625,
+      "end": 148.8333,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 77,
+      "dur": 3.2083
+    },
+    {
+      "kind": "clip",
+      "clip": "V20.mp4",
+      "start": 148.8333,
+      "end": 151.75,
+      "src_in": 0.0,
+      "note": "Tang L11 diss Bajie",
+      "frames": 70,
+      "dur": 2.9167
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 151.75,
+      "end": 167.5833,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 380,
+      "dur": 15.8333
+    },
+    {
+      "kind": "clip",
+      "clip": "V21.mp4",
+      "start": 167.5833,
+      "end": 171.5833,
+      "src_in": 0.0,
+      "note": "Tang L16 boss command",
+      "frames": 96,
+      "dur": 4.0
+    },
+    {
+      "kind": "clip",
+      "clip": "V02.mp4",
+      "start": 171.5833,
+      "end": 174.75,
+      "src_in": 0.0,
+      "note": "Bridge 3 Tudi Gong DJ",
+      "frames": 76,
+      "dur": 3.1667
+    },
+    {
+      "kind": "clip",
+      "clip": "V10.mp4",
+      "start": 174.75,
+      "end": 177.75,
+      "src_in": 0.0,
+      "note": "Bridge 3 Bull Demon hype",
+      "frames": 72,
+      "dur": 3.0
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 177.75,
+      "end": 186.8333,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 218,
+      "dur": 9.0833
+    },
+    {
+      "kind": "clip",
+      "clip": "V22.mp4",
+      "start": 186.8333,
+      "end": 189.8333,
+      "src_in": 0.0,
+      "note": "Shaseng L03-04 Wukong/Bajie shocked",
+      "frames": 72,
+      "dur": 3.0
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 189.8333,
+      "end": 199.0833,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 222,
+      "dur": 9.25
+    },
+    {
+      "kind": "clip",
+      "clip": "V23.mp4",
+      "start": 199.0833,
+      "end": 201.8333,
+      "src_in": 0.0,
+      "note": "Shaseng L07 OTS Tang terrified",
+      "frames": 66,
+      "dur": 2.75
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 201.8333,
+      "end": 222.1667,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 488,
+      "dur": 20.3333
+    },
+    {
+      "kind": "clip",
+      "clip": "V24.mp4",
+      "start": 222.1667,
+      "end": 225.4583,
+      "src_in": 0.0,
+      "note": "Shaseng L14 kick luggage chest",
+      "frames": 79,
+      "dur": 3.2917
+    },
+    {
+      "kind": "black",
+      "clip": null,
+      "start": 225.4583,
+      "end": 230.2917,
+      "src_in": 0.0,
+      "note": "Colab InfiniteTalk lip-sync placeholder",
+      "frames": 116,
+      "dur": 4.8333
+    },
+    {
+      "kind": "clip",
+      "clip": "V25.mp4",
+      "start": 230.2917,
+      "end": 233.2917,
+      "src_in": 0.0,
+      "note": "Finale 4-crew wide pullback",
+      "frames": 72,
+      "dur": 3.0
+    }
+  ]
+}
