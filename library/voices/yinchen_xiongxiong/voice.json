@@ -1,0 +1,22 @@
+{
+  "voice_id": "yinchen_xiongxiong",
+  "name": "阴沉低音枭雄",
+  "description": "阴沉低音枭雄原创说唱音色：低沉沙哑男低音、胸腔共鸣厚重、冷峻压迫感",
+  "default_emotion": "rap_dry",
+  "gemini_voice_id": "voice_gyqt7nyj1cmo",
+  "model": "gemini-3.8-flash-tts",
+  "gender": "male",
+  "language_code": "zh-CN",
+  "persona_prompt": "A deep, gravelly, imposing Mandarin male bass-baritone voice in his early 50s with heavy chest resonance, dark brooding authority, raspy texture, and cold menacing weight.",
+  "style_prompt": "dark, menacing, heavy rhythmic battle-rap cadence, slow-burn power with sharp accented drops, dry close-mic studio delivery",
+  "sample_rate": 24000,
+  "duration_sec": 32.57,
+  "samples": {
+    "rap_dry": {
+      "audio": "samples/rap_dry.wav",
+      "ref_text": "棋盘铺开三千里，谁笑到最后才算真赢家。<short pause> 忍辱负重二十载，从来不争一时口舌之快。<short pause> 什么仁义礼智信，不过是败者写给世人的遮羞布。<short pause> 钟声一响，今夜这天下连本带利全归我手！",
+      "language": "zh",
+      "notes": "阴沉低音枭雄原创说唱音色：低沉沙哑男低音、胸腔共鸣厚重、冷峻压迫感"
+    }
+  }
+}

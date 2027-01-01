@@ -1,0 +1,22 @@
+{
+  "voice_id": "ruya_moushi",
+  "name": "儒雅毒舌谋士",
+  "description": "儒雅毒舌谋士原创说唱音色：清朗偏中音、咬字锋利、带从容反讽锐气",
+  "default_emotion": "rap_dry",
+  "gemini_voice_id": "voice_nzj03s3jleo8",
+  "model": "gemini-3.8-flash-tts",
+  "gender": "male",
+  "language_code": "zh-CN",
+  "persona_prompt": "A crisp, refined Mandarin male voice in his mid-30s with a bright, clear baritone-tenor timbre, calm composed resonance, and precise consonant articulation.",
+  "style_prompt": "poised yet sharply ironic, brisk rhythmic Mandarin cadence, crisp punchy consonants, confident dry studio mic delivery",
+  "sample_rate": 24000,
+  "duration_sec": 20.23,
+  "samples": {
+    "rap_dry": {
+      "audio": "samples/rap_dry.wav",
+      "ref_text": "羽扇轻摇，胜负早已写进三寸筹谋。<short pause> 兵书读破万卷，岂容莽夫阵前瞎出头？<chuckle> 莫怪在下言辞刻薄，实在是尔等计策太拙劣。<short pause> 东风借来一盏茶，弹指间教这局棋彻底翻盘！",
+      "language": "zh",
+      "notes": "儒雅毒舌谋士原创说唱音色：清朗偏中音、咬字锋利、带从容反讽锐气"
+    }
+  }
+}
