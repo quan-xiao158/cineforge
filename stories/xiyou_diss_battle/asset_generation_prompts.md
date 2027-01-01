@@ -1,55 +1,56 @@
-# 《西天大散伙》地下古风说唱 Battle MV — Stage A 三平台出图提示词手册（v3.0）
+# 《西天大散伙》地下古风说唱 Battle MV — Stage A 视觉素材与 CAS 资产总表（v3.1）
 
-> **执行状态**：**待用户号令启动 Stage 1 Batch 1**（当前严禁提前调用 Flow / Bella 出图）。  
-> **出图对比协议（三平台 PK 选优）**：每张资产同步在以下 3 个平台各生成 1 张候选，本地拼成带标签三联对比图由用户肉眼拍板选 1 张：
-> 1. **Google Flow**（`flow_generate(type="image")` → `flow_download(quality="upscaled")`，原生 **`16:9` 2K PNG**，`0 积分`）
-> 2. **Bella API — 即梦 Seedream 5.5**（`doubao-seedream-5.5-edits`，`size: "2048x1152"`，`16:9`）
-> 3. **Bella API — GPT Image 2**（`gpt-image-2-edits`，`size: "1536x1024"`，中选后居中无损裁切归一化为 `16:9` RGB `.png`）
->
-> **前置提醒**：调用 Bella 前须确认本机代理将 `openapi-ait.ke.com` 放直连（Stage 0 自检时出现 `SSLEOFError`）。  
-> **跨平台语法铁律**：所有提示词统一使用**纯自然语言**（已剔除旧版 H3 专用的 `<Picture 1>` 标签），采用**正向电影光学描述**；人物眼睛写实深棕/琥珀瞳孔 + 细微高光点，禁止出现奇幻发光激光眼。
+> **执行状态**：**Stage 1 全套 21 张 Google Flow 原生 `5440×3060`（零水印、`0 积分`）视觉素材已全部生成并质检通过！**  
+> **通道锁定**：已按用户拍板全线统一使用 **Google Flow（Nano Banana 3，`16:9` 原生 `5440×3060` 零水印，`0 积分`）**，不再使用 Bella 通道（避免超时与水印）。  
+> **Flow 项目**：`xiyou_diss_battle_v3`（`id = 1e337787-9bb1-45ff-8eb8-ce839306d3f3`）  
+> **本地大文件卫生红线**：所有 `2560×1440` RGB `.png` 定稿与 `5440×3060` 原图均保存在 `.gitignore` 忽略目录或 CAS `data/` 中，**严禁提交大体积图片入 Git**。
 
 ---
 
-## 一、Batch 1（首批 2 组核心母版图 × 三平台各 1 张 = 6 张图）
+## 一、已定稿归档并入库 CAS 的 14 张核心资产（`0 flow_credits`）
 
-### 1. `loc_livehouse_master_16x9`（古风地下 Livehouse 舞台空镜母版）
-- **用途**：锁定全片唯一的地下破庙/客栈 Livehouse 空间透视、木柱红灯笼布局、暖红 vs 冷蓝烟雾光影对冲与后方 DJ 台位置（0 位西游主角，允许模糊围圈的远景氛围群演或纯空场；本版先出纯空场母版，方便后续稳锁所有机位）。
-- **Prompt (EN — 跨三平台通用)**:
-  ```text
-  Photorealistic 35mm live-action cinema wide establishing photograph in 16:9 widescreen, empty stage with zero people standing on the center platform. Interior of an atmospheric ancient Chinese wooden tavern and weathered temple hall transformed into an underground hip-hop rap battle livehouse. Dark aged timber pillars, rough stone walls, worn wooden floorboards, warm glowing red paper lanterns and flickering brass braziers lining the left and right edges, faded dark vertical cloth banners hanging beside the pillars. At the far rear raised platform stands a full modern DJ booth setup with glowing blue dual vinyl turntables, a compact mixing console, heavy matte-black speaker stacks, and microphone stands on the side edge. Piercing cool-blue and cyan volumetric stage spotlights shine forward from behind the DJ booth through drifting theatrical haze, clashing dramatically with warm amber-orange lantern light along the walls. Directly above the center of the empty wooden stage, one stark crisp overhead white spotlight pools onto the scuffed floor. Shot on ARRI Alexa 35mm lens, shallow authentic film grain, naturalistic shadows, cinematic real-world movie set lighting, clean weathered cloth banners with blank fabric and zero readable text.
-  ```
-- **中文核对要点**：① 木柱石墙破庙/客栈地下感（非现代夜店、非赛博霓虹）；② 暖橙红灯笼光 vs 后方冷蓝烟雾 DJ 台强对冲；③ 中央木台一束白色顶光留给主角；④ 现代器材（黑胶台、音箱、麦架）自然融入古建筑；⑤ 旗帜保持无乱码伪字（需要汉字竖旗可在后期或垫图补写）。
+### 1. 场景空镜母版（1 张）
+| 文件名（`stories/xiyou_diss_battle/assets/scenes/`） | CAS URI | 原图（`flow_outputs/`） | 规格 / SHA-256 前 12 位 | 质检状态 |
+| :--- | :--- | :--- | :--- | :---: |
+| `loc_livehouse_master.png` | `asset://xiyou_v3_loc_livehouse_master` | `xiyou_v3_g1_stage/scene-01.jpeg` | `5440×3060` / `02bbb1e1a5e0` | ✅ 通过（无桌椅无人物，暖红灯笼 vs 冷蓝 DJ 烟雾） |
 
-### 2. `char_wukong_hero_16x9`（孙悟空写实影视特效妆持麦定妆照）
-- **用途**：锁定全片主角孙悟空的面容、毛发质感、服饰、金箍与现代金属动圈麦比例；**同时直接用作 Stage 2 Colab `InfiniteTalk` 5 秒中文快嘴口型 PoC 的测试首帧**！因此采用 **3/4 斜正面胸腰以上中近景、嘴唇自然微闭清晰无遮挡**。
-- **Prompt (EN — 跨三平台通用)**:
-  ```text
-  Photorealistic live-action movie still in 16:9 widescreen, medium chest-up 3/4 front portrait of Sun Wukong inside an ancient Chinese wooden underground rap-battle livehouse. High-budget practical cinematic prosthetic makeup aesthetic: authentic weathered face covered with fine natural dark-gold and russet monkey fur along cheekbones, jaw, and brow, distinct rugged cheekbones, expressive fierce dark-amber eyes with realistic natural dark pupils and tiny pinpoint catchlights, and a clearly sculpted human-proportioned jawline and natural lips held in a confident slight smirk (mouth fully unobstructed for speech). Around his forehead sits a scarred antique dark-gold circlet headband. He wears authentic layered battle-worn ancient warrior attire: textured charcoal-and-ochre monk-warrior tunic, frayed dark-bronze shoulder leather armor, tiger-skin sash waist wrap, and a weathered red scarf. His right hand grips a classic modern brushed-silver mesh-grille handheld dynamic microphone held just below chin level so his entire mouth and jaw remain completely clear; a coiled wire earpiece cable tucks lightly behind his ear. Over his left shoulder peeks the dark iron-and-gold end of his wooden-and-metal Ruyi staff. Background softly out of focus showing warm red paper lanterns on aged wooden pillars, dark crowds raised silhouettes, cool-blue hazy DJ spotlights from behind, and a crisp white overhead key light carving sweat sheen and individual fur strands. Shot on 50mm cinema lens, rich film grain, authentic theatrical lighting, zero text or watermarks.
-  ```
-- **中文核对要点**：① **写实影视特效妆**（不是 3D CG 游戏脸，不是廉价戏服塑料面具）；② **嘴唇与下颌完全无遮挡**（麦克风停在下巴下方，绝对不能挡嘴！）；③ 真实自然深琥珀瞳孔 + 微小高光点（无激光眼）；④ 5 指手指结构正常；⑤ 既有古装战损质感，又有《诸葛亮 VS 司马懿》那种现代金属麦实拍反差。
-
----
-
-## 二、Batch 2（Batch 1 三平台选定拍板后，再接力垫图启动）
-
-> Batch 2 全部上传 Batch 1 中选的 `loc_livehouse_master_16x9`（锁场地与光影）及 `char_wukong_hero_16x9`（锁影视级实拍肤质与特效妆质感）做参考编辑，保证全员严丝合缝像同一部电影剧组实拍：
-
-| 资产名 | 角色 / 场景定位 | 核心妆造与构图要求（`16:9` 写实电影实拍） |
-| :--- | :--- | :--- |
-| `char_tudigong_dj_16x9` | **白胡子土地公古装 DJ** | 慈祥又喜感的白胡子矮小老头，戴素色古装小帽与长袍，头上却架着硕大黑色专业监听耳机，双手扶在冷蓝发光双黑胶打碟机上搓盘，身后是冷蓝舞台逆光与烟雾。 |
-| `char_tangmonk_hero_16x9` | **唐僧定妆照** | 清瘦冷峻的写实古装俊朗和尚，着细腻暗红织金锦斓袈裟、佩戴佛珠，神情隐忍傲慢又略带社死尴尬感；手持现代银色动圈麦停在下巴下方（供 Phase 1 反应镜与 Phase 2 对喷）。 |
-| `char_bajie_hero_16x9` | **猪八戒写实特效妆定妆照** | 敦实粗犷的**写实影视猪脸特效妆**（短硬黑鬃毛、真实粗厚肤质、保留清晰人类下颌与嘴部结构利于后续 Phase 2 口型驱动），敞怀深灰粗布僧衣，斜靠木柱、眼神精明偷瞄、略带心虚喜剧感，手里可捏半块干粮/木碗或动圈麦。 |
-| `char_shaseng_hero_16x9` | **沙僧定妆照** | 高大沉稳冷面古装络腮胡汉子，着暗蓝灰色粗麻战袍、颈挂九颗风化古铜/白骨质佛珠串，面无表情如雕塑般笔直站立，肩扛旧木扁担，眼睛直视前方几乎不眨眼。 |
-| `kf_livehouse_crowd_16x9` | **群演吃瓜起哄底图** | 同一地下 Livehouse 侧面机位，挤满穿古代粗布衣与简易甲胄的小妖/路人观众，贴身围圈举拳欢呼/张嘴“Oohhh!”起哄，暖灯笼打亮边缘、后方冷蓝烟雾缭绕。 |
-| `kf_wukong_vs_crew_ots_16x9` | **3/4 微过肩对峙首帧** | 复刻参考片灵魂机位：前景右侧虚化着唐僧袈裟肩背/侧影，焦点锁死在左侧 3/4 正面持麦前倾怒喷的孙悟空，背后冷蓝顶光与围观举拳群演拉满 Battle 张力。 |
+### 2. 全明星角色独立定妆照（13 张，覆盖主角团 + DJ + 全曲歌词人物 + VIP 吃瓜团）
+| 归档文件名（`assets/characters/`） | CAS URI | 原图（`flow_outputs/`） | 对应戏份 / 歌词 | 质检结论 |
+| :--- | :--- | :--- | :--- | :---: |
+| `char_wukong_hero.png` | `asset://xiyou_v3_char_wukong_hero` | `xiyou_v3_g1_chars/scene-01.jpeg` | `#1 孙悟空`（嘴部 100% 露全，PoC 首帧） | ✅ 通过 |
+| `char_tudigong_dj.png` | `asset://xiyou_v3_char_tudigong_dj` | `xiyou_v3_g1_chars/scene-02.jpeg` | 土地公古装 DJ（监听耳机+双黑胶搓盘） | ✅ 通过 |
+| `char_tangmonk_hero.png` | `asset://xiyou_v3_char_tangmonk_hero` | `xiyou_v3_g1_chars/scene-03.jpeg` | `#3 唐僧`（嘴部 100% 露全，锦斓袈裟） | ✅ 通过 |
+| `char_bajie_hero.png` | `asset://xiyou_v3_char_bajie_hero` | `xiyou_v3_g1_chars/scene-04.jpeg` | `#2 猪八戒`（写实特效妆，留意下獠牙动态） | ✅ 通过 |
+| `char_shaseng_hero.png` | `asset://xiyou_v3_char_shaseng_hero` | `xiyou_v3_g2_cast/clip-01.jpeg` | `#4 沙僧 v2`（修短胡须，上下唇/下巴 100% 露全） | ✅ 通过 |
+| `char_baigujing.png` | `asset://xiyou_v3_char_baigujing` | `xiyou_v3_g2_cast/clip-02.jpeg` | Phase 1 L09–L10 白骨精（白骨簪冷笑） | ✅ 通过 |
+| `char_yuhuang.png` | `asset://xiyou_v3_char_yuhuang` | `xiyou_v3_g2_cast/clip-03.jpeg` | Phase 1 L03 玉皇大帝（二楼端茶心虚眼神） | ✅ 通过 |
+| `char_niumowang.png` | `asset://xiyou_v3_char_niumowang` | `xiyou_v3_g2_cast/clip-04.jpeg` | Phase 1 VIP 牛魔王（写实牛角重甲豪笑） | ✅ 通过（纯古装人群见 `kf_07`） |
+| `char_honghaier.png` | `asset://xiyou_v3_char_honghaier` | `xiyou_v3_g2_cast/clip-05.jpeg` | Phase 1 VIP 红孩儿（火焰印少年战袍挥拳） | ✅ 通过 |
+| `char_rulai.png` | `asset://xiyou_v3_char_rulai` | `xiyou_v3_g2_cast/clip-06.jpeg` | Phase 2 唐僧 L2 如来佛祖（二层禅坐俯视） | ✅ 通过 |
+| `char_tieshan.png` | `asset://xiyou_v3_char_tieshan` | `xiyou_v3_g2_cast/clip-07.jpeg` | Phase 2 八戒 L6 铁扇公主（靠柱持扇白眼） | ✅ 通过（Phase 2 可按需换纯古装背景） |
+| `char_nverguo.png` | `asset://xiyou_v3_char_nverguo` | `xiyou_v3_g2_cast/clip-08.jpeg` | Phase 2 八戒 L9–L10 女儿国国王（二楼托腮） | ✅ 通过 |
+| `char_change.png` | `asset://xiyou_v3_char_change` | `xiyou_v3_g2_cast/clip-09.jpeg` | Phase 2 唐僧 L9 嫦娥（嫌弃斜睨彩蛋） | ✅ 通过（含端杯八戒同框彩蛋） |
 
 ---
 
-## 三、三平台选图质检清单（每批次出图后必查）
+## 二、Batch B — Phase 1 换机位同框 & 反应首帧（7 张，质检 7/7 通过，待用户终验归档）
 
-1. **实拍真感**：是否真的像《诸葛亮 VS 司马懿》那种电影实拍剧照（肤质、布料褶皱、景深、烟雾体积光），而非 3D 游戏 CG / 插画感？
-2. **嘴部可驱动性**：所有未来要进 Colab `InfiniteTalk` 的角色图，**嘴唇和下颌是否 100% 露全、无麦克风/胡须/手掌遮挡**？
-3. **光线与色温**：暖红灯笼火把 vs 冷蓝烟雾 DJ 逆光的冷暖对冲是否到位？
-4. **手指与文字**：握麦手是否 5 指自然；背景旗帜/灯牌无乱码伪汉字。
-5. **归档规范**：用户拍板选中的原图统一无损归一化为标准 RGB `.png` 归档至 `stories/xiyou_diss_battle/assets/` 与 `keyframes/`，并按 `AGENTS.md` 执行 `cineforge asset-ingest` 记录平台、模型与成本血缘；未被选中的候选图保留在已忽略目录或临时对比夹中。
+工作 PNG 位于 `stories/xiyou_diss_battle/review/flow_batchB_keyframes/`（原 `5440×3060` 位于 `flow_outputs/xiyou_v3_g3_keyframes/`）：
+
+| 编号与文件名 | 原图 | 对应分镜与机位设计 | 质检结果 |
+| :--- | :--- | :--- | :---: |
+| `kf_01_arena_crowd_wide.png` | `clip-01.jpeg` | `S01` 开场高角度俯拍大圆环 + 远景土地公 DJ | ✅ 通过（纯古装+角面具小妖） |
+| `kf_02_wukong_ots_tang.png` | `clip-02.jpeg` | `S04/S16` 3/4 微过肩对喷（悟空 × 唐僧前景虚化） | ✅ 通过（嘴部 100% 露全，口型满分） |
+| `kf_03_three_crew_reaction.png` | `clip-03.jpeg` | `S11` 师徒三人斜侧同框社死（唐/猪/沙连戏一致） | ✅ 通过（透明耳麦连戏自洽） |
+| `kf_04_tang_flustered_bajie_laugh.png` | `clip-04.jpeg` | `S14` 唐僧僵住攥佛珠 + 后方八戒捂嘴偷笑 | ✅ 通过（5 指自然，耳麦连戏） |
+| `kf_05_bajie_slacking.png` | `clip-05.jpeg` | `S18` 八戒靠木柱心虚偷藏白包子木碗 | ✅ 通过（动态留意反手提碗姿态） |
+| `kf_06_shaseng_statue.png` | `clip-06.jpeg` | `S19` 沙僧死鱼眼真雕像被古装路人挥手试探 | ✅ 通过（9 颗骷髅珠精准连戏） |
+| `kf_07_vip_niumowang_honghaier_hype.png` | `clip-07.jpeg` | `S20–S21` VIP 牛魔王 + 红孩儿前排低角度燥场 | ✅ 通过（100% 纯古装群演） |
+
+---
+
+## 三、下一步（Stage 2：Colab `InfiniteTalk` 5 秒中文快嘴口型 PoC）
+
+- **PoC 首帧输入**：`stories/xiyou_diss_battle/assets/characters/char_wukong_hero.png`（可选再加 `kf_02_wukong_ots_tang.png` 测过肩机位）
+- **PoC 干声输入**：`flow_outputs/music/xiyou_reboot_v1/stems/02_wukong_poc_5s_vocals.wav`（`5.000s`，`48 kHz` 单声道无削波，覆盖 L1 全句 + L2 前半句）
+- **对比目标**：验证 **模式 A（I2V 单图直出）** vs **模式 B（Flow 运镜底片 + `InfiniteTalk V2V` 重驱）**，通过后封装热机批跑并更新 `video-engine-router/SKILL.md`。
