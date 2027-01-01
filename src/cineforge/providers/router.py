@@ -85,7 +85,7 @@ def recommend_providers(
             else:
                 blockers.append(
                     "Does not support external audio-driven lip-sync "
-                    "(planned gap: dedicated Colab Audio-to-Video / Lip-Sync extension slot is pending integration)."
+                    "(use colab_infinitetalk on Google Colab)."
                 )
 
         if query.needs_ref_voice_binding:

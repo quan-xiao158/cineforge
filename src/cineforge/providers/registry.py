@@ -5,7 +5,7 @@ from __future__ import annotations
 from cineforge.core.capabilities import ProviderCapabilities
 from cineforge.providers.base import MediaProvider
 from cineforge.providers.bella import BellaImageProvider
-from cineforge.providers.colab_plugins import ColabH3Provider, ColabWanProvider
+from cineforge.providers.colab_plugins import ColabH3Provider, ColabInfiniteTalkProvider, ColabWanProvider
 from cineforge.providers.mcp_bridges import FlowProvider, GeminiMediaProvider, KlingProvider
 from cineforge.providers.volcengine import VolcengineProvider
 
@@ -42,6 +42,7 @@ def default_registry() -> ProviderRegistry:
         VolcengineProvider(),
         BellaImageProvider(),
         ColabH3Provider(),
+        ColabInfiniteTalkProvider(),
         ColabWanProvider(),
         FlowProvider(),
         KlingProvider(),

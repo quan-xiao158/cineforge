@@ -175,6 +175,7 @@ def test_zero_invasion_custom_provider_registration_and_routing() -> None:
     assert {p.capabilities.provider_id for p in reg.list_providers()} == {
         "bella",
         "colab_h3",
+        "colab_infinitetalk",
         "colab_wan",
         "flow",
         "gemini_media",

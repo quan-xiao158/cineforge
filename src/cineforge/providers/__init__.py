@@ -2,7 +2,14 @@
 
 from cineforge.providers.base import ColabWorkflowPlugin, HFWeightSpec, MediaProvider, ProgressSink
 from cineforge.providers.bella import BellaImageProvider
-from cineforge.providers.colab_plugins import ColabH3Plugin, ColabH3Provider, ColabWanPlugin, ColabWanProvider
+from cineforge.providers.colab_plugins import (
+    ColabH3Plugin,
+    ColabH3Provider,
+    ColabInfiniteTalkPlugin,
+    ColabInfiniteTalkProvider,
+    ColabWanPlugin,
+    ColabWanProvider,
+)
 from cineforge.providers.colab_runner import ColabComfyRunner, ColabSessionConfig, ColabTransport
 from cineforge.providers.mcp_bridges import FlowProvider, GeminiMediaProvider, KlingProvider
 from cineforge.providers.registry import ProviderRegistry, default_registry
@@ -14,6 +21,8 @@ __all__ = [
     "ColabComfyRunner",
     "ColabH3Plugin",
     "ColabH3Provider",
+    "ColabInfiniteTalkPlugin",
+    "ColabInfiniteTalkProvider",
     "ColabSessionConfig",
     "ColabTransport",
     "ColabWanPlugin",

@@ -45,7 +45,7 @@ description: Route new video, Douyin viral, and visual asset ideas to the optima
 | **真人实拍人脸主角 + 专属参考音色剧情**（如咕咕嘎嘎实拍脸 + 暖萌童声） | 必须优先 `colab_h3`（可按镜混编 `volcengine` 纯空镜/道具镜） | 消耗 Colab CU，冷启拉模耗时 | **避开 Seedance 2.x 本地真人脸直传限制**（无私有 `asset://` 会被拦截） |
 | **参考视频驱动换人 / 换装 / 动作迁移 + 换声** | 端到端强身份动作迁移：Colab `cineforge char-swap --engine animate2`（Wan2.2-Animate-2-14B，`distill` 10 步 `lcm`，免骨架/SAM2，背景由 `--prompt` 生成）；保留原视频背景全身替换：`cineforge char-swap --engine animate1 --mode replace`（SAM2 + DWPose + Relighting LoRA）；或 Kling `motion_control`（免冷启）；**已有角色 LoRA 影视级批量换脸**：Colab `cineforge face-swap` / `face-swap-batch`（见 [vace-face-swap-series](../vace-face-swap-series/SKILL.md)） | Colab 耗 CU；Kling 耗可灵积分 | `animate2` 仅 `move` 模式且无 `fp8`（自动用 `bf16`/`int8`）；`animate1 --mode replace` 须先跑 `--dry-run` 与 `--preview-mask` |
 | **15–45s 超长单镜 / 复杂多模态参考 / 视频二次修改 / HDR** | Kling（4.5 Preview 会员最长 45s/1080p；4.0 `omni_ref_video` 支持音视频/Elements/修改）或 Volcengine `seedance-2.5`（最长 30s/1080p） | 耗可灵积分或 `ARK_API_KEY` 额度 | Kling 会员与非会员规格差异大，以实时 `who_am_i` 为准；视频修改要求短边 ≥700px |
-| **本地指定音频 + 静态图片 = 精准对口型数字人** | **Flow 不支持**。现阶段替代：① Flow / H3 / Seedance 原生带台词生成（舍弃本地指定音色）；② 改远景/B-roll + 本地画外音（舍弃近景对口型）；③ 待 **Google Colab 远程 GPU** 接入专用 Audio-to-Video / Lip-Sync 模型 | 视替代路线而定 | `flow_assemble` **仅贴音轨，不会驱动画面口型** |
+| **本地指定音频 + 静态图片 = 精准对口型数字人** | **Colab `colab_infinitetalk`**（`uv run cineforge lip-sync` / `lip-sync-batch`，基于 Wan2.1-I2V-14B-480P + Kijai `ComfyUI-WanVideoWrapper`）；**Flow 不支持** | 消耗 Colab CU（`fp8` + LightX2V 6 步加速） | `flow_assemble` **仅贴音轨，不会驱动画面口型**；首次上机建议先跑 1 条 5s PoC 验收口型 |
 | **高精度 2D 角色三视图 / 透明底 / 1:1 真实道具重绘** | `gemini-media`（Nano Banana 3，2K/4K/透明底/多图垫图）或 Flow 免费出图（批量 50 张一致性组图、2K 免费超分） | Flow 0 积分；`gemini-media` 耗 `GEMINI_API_KEY` 额度 | 高敏文字道具坚持垫图 1:1 重绘，不做纯文生瞎编 |
 
 ---
@@ -126,14 +126,11 @@ description: Route new video, Douyin viral, and visual asset ideas to the optima
 - **核心能力**：`gemini_image_generate`、`gemini_image_edit`、`gemini_image_set`、`gemini_interact`，支持 `2K/4K`、透明底、多图本地路径精准垫图（角色五格三视图接力、同空间母版锁透视、真实证件/道具 1:1 胶片重绘）。作为内置 `image-generator` 连续失败 2 次后的自动兜底主力。
 - **硬边界**：仅负责 2D 图像产出与编辑；注意 `gemini_interact` 输出 JPEG 且默认追加 `-2`/`-3` 后缀，入库前须统一归一化为标准 RGB `.png`。
 
-### 7. Google Colab 远程 GPU 扩展槽位（待接入）
+### 7. Google Colab 远程 GPU — InfiniteTalk 音频驱动口型（`colab_infinitetalk`）
 
-> [!NOTE]
-> 以下条目当前状态为 **`待接入`**，仅用于 Google Colab 后续扩展模型占位，**严禁在接入并验证前作为当前可执行后端发起调用**（MiniMax-H3 与 Wan2.2-Animate-14B 已接入，详见上方第 4、5 节）。后续在 Colab 上新增工作流后，直接更新本表状态为 `已接入` 并补全调用入口即可生效。
-
-| 模型 / 能力 | 当前状态 | 调用入口（待填） | 擅长场景 | 分辨率与时长 | 算力成本口径 | 说明 |
+| 模型 / 能力 | 当前状态 | 调用入口 | 擅长场景 | 分辨率与时长 | 算力成本口径 | 说明 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **专用音频驱动口型数字人模型（待选型）** | `待接入` | 待配置（Colab workflow / `cineforge` 子命令） | **本地音频 + 静态参考图精准对口型数字人** | 待实测 | Google Colab CU | 填补 Flow / Seedance / H3 当前不支持本地音频强驱动口型的缺口 |
+| **InfiniteTalk（Wan2.1-I2V-14B-480P + `ComfyUI-WanVideoWrapper`）** | `已接入（待首次真机实测验收）` | `uv run cineforge lip-sync` / `uv run cineforge lip-sync-batch`（`provider_id="colab_infinitetalk"`） | **本地指定音频 + 静态图片精准对口型数字人 / 说唱 MV** | `480p` / `720p`、`25fps`、`1–60s`（`81f` 滑窗续写） | Google Colab CU（默认 `fp8` + LightX2V 6 步加速） | 仅需 1 个自定义节点仓库 `ComfyUI-WanVideoWrapper`，支持 `single`/`multi`、自动显存 `blocks_to_swap` 与热机批跑清单；`merge_loras` 在 scaled `fp8` 下自动置为 `False` |
 
 ---
 

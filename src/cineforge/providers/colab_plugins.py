@@ -12,9 +12,21 @@ from cineforge.core.ir import AssetContext, TaskSpec
 from cineforge.providers.base import HFWeightSpec, ProgressSink
 from cineforge.providers.colab_runner import ColabComfyRunner, ColabSessionConfig
 from h3studio.comfy_graph import HF_REPO_ID, WEIGHT_MAP
-from h3studio.cost import COLAB_CU_PER_HOUR, COLAB_SEC_PER_FRAME, QUANT_MULTIPLIER
+from h3studio.cost import (
+    COLAB_CU_PER_HOUR,
+    COLAB_SEC_PER_FRAME,
+    QUANT_MULTIPLIER,
+    resolve_effective_quant_for_estimate,
+)
 from h3studio.models import align_frame_count
 from h3studio.wan_animate import WAN_COMMON_WEIGHTS, WAN_UNET_WEIGHTS, align_wan_length
+from h3studio.wan_infinitetalk import (
+    InfiniteTalkConfig,
+    WAN_VIDEO_WRAPPER_REPO,
+    build_infinitetalk_prompt,
+    compute_infinitetalk_num_frames,
+    resolve_infinitetalk_weights,
+)
 
 _DIALOGUE_TAG_RE = re.compile(r"<d>(?:\s*\[[^\]]+\]\s*)?(.+?)</d>", re.DOTALL)
 _SHOT_TAG_RE = re.compile(r"\[Shot\s+(\d+)\]", re.IGNORECASE)
@@ -66,7 +78,7 @@ def _h3_opts(task: TaskSpec) -> dict[str, Any]:
 def _wan_opts(task: TaskSpec) -> dict[str, Any]:
     nested = task.provider_options.get("colab_wan")
     merged = dict(nested) if isinstance(nested, dict) else {}
-    for key in ("mode", "quant", "gpu", "voice_ref"):
+    for key in ("mode", "quant", "turbo", "steps", "gpu", "voice_ref"):
         if key not in merged and key in task.provider_options:
             merged[key] = task.provider_options[key]
     return merged
@@ -307,6 +319,7 @@ class ColabH3Provider:
         opts = _h3_opts(task)
         gpu_key = str(opts.get("gpu") or "G4").upper()
         quant_key = str(opts.get("quant") or "auto")
+        eff_quant = resolve_effective_quant_for_estimate(quant_key, gpu_key)
         fps = task.fps or self.capabilities.default_fps
         frames = align_frame_count(task.duration_sec, fps=fps)
         use_turbo = bool(opts.get("turbo", False))
@@ -319,14 +332,14 @@ class ColabH3Provider:
         )
         base_spf = COLAB_SEC_PER_FRAME.get(gpu_key, COLAB_SEC_PER_FRAME["G4"])
         cu_rate = COLAB_CU_PER_HOUR.get(gpu_key, COLAB_CU_PER_HOUR["G4"])
-        est_sec = frames * base_spf * (steps / 20.0) * QUANT_MULTIPLIER.get(quant_key, 1.0) * ref_penalty
+        est_sec = frames * base_spf * (steps / 20.0) * QUANT_MULTIPLIER.get(eff_quant, 1.0) * ref_penalty
         est_cu = round((est_sec / 3600.0) * cu_rate, 3)
         return CostEstimate(
             provider_id=self.capabilities.provider_id,
             amount=est_cu,
             unit="colab_cu",
             summary=f"~{est_cu:.2f} CU on {gpu_key} (~{est_sec / 60.0:.1f} min, {frames}f @ {steps} steps)",
-            breakdown={"gpu": gpu_key, "quant": quant_key, "frames": frames, "steps": steps, "est_sec": round(est_sec, 1)},
+            breakdown={"gpu": gpu_key, "quant": eff_quant, "frames": frames, "steps": steps, "est_sec": round(est_sec, 1)},
         )
 
     def build_dry_run(self, task: TaskSpec, ctx: AssetContext) -> dict[str, Any]:
@@ -492,17 +505,226 @@ class ColabWanProvider:
     def estimate_cost(self, task: TaskSpec) -> CostEstimate:
         opts = _wan_opts(task)
         gpu_key = str(opts.get("gpu") or "G4").upper()
+        quant_key = str(opts.get("quant") or "auto")
+        eff_quant = resolve_effective_quant_for_estimate(quant_key, gpu_key)
+        use_turbo = bool(opts.get("turbo", True))
+        steps = int(opts.get("steps") or (6 if use_turbo else 20))
         fps = task.fps or self.capabilities.default_fps
         frames = align_wan_length(max(5, round(task.duration_sec * fps)))
+        base_spf = COLAB_SEC_PER_FRAME.get(gpu_key, COLAB_SEC_PER_FRAME["G4"])
         cu_rate = COLAB_CU_PER_HOUR.get(gpu_key, COLAB_CU_PER_HOUR["G4"])
-        est_sec = frames * 3.0 if gpu_key == "G4" else frames * 1.6
+        est_sec = frames * (base_spf * 1.3) * (steps / 20.0) * QUANT_MULTIPLIER.get(eff_quant, 1.0)
         est_cu = round((est_sec / 3600.0) * cu_rate, 3)
         return CostEstimate(
             provider_id=self.capabilities.provider_id,
             amount=est_cu,
             unit="colab_cu",
-            summary=f"~{est_cu:.2f} CU on {gpu_key} ({frames}f @ {fps}fps)",
-            breakdown={"gpu": gpu_key, "frames": frames, "fps": fps, "est_sec": round(est_sec, 1)},
+            summary=f"~{est_cu:.2f} CU on {gpu_key} (~{est_sec / 60.0:.1f} min, {frames}f @ {steps} steps)",
+            breakdown={"gpu": gpu_key, "quant": eff_quant, "frames": frames, "fps": fps, "steps": steps, "est_sec": round(est_sec, 1)},
+        )
+
+    def build_dry_run(self, task: TaskSpec, ctx: AssetContext) -> dict[str, Any]:
+        return self.runner.build_dry_run(self.plugin, task, ctx, cfg=self._session_cfg(task))
+
+    def execute(
+        self,
+        task: TaskSpec,
+        ctx: AssetContext,
+        progress: Optional[ProgressSink] = None,
+    ) -> JobResult:
+        res = self.runner.execute(self.plugin, task, ctx, cfg=self._session_cfg(task), progress=progress)
+        res.cost = self.estimate_cost(task)
+        return res
+
+
+def _infinitetalk_opts(task: TaskSpec) -> dict[str, Any]:
+    nested = task.provider_options.get("colab_infinitetalk")
+    merged = dict(nested) if isinstance(nested, dict) else {}
+    for key in ("mode", "resolution", "quant", "turbo", "steps", "gpu", "audio_scale", "blocks_to_swap"):
+        if key not in merged and key in task.provider_options:
+            merged[key] = task.provider_options[key]
+    return merged
+
+
+class ColabInfiniteTalkPlugin:
+    """ColabWorkflowPlugin declaration for InfiniteTalk (Wan2.1-I2V-14B-480P) audio-driven lip-sync."""
+
+    plugin_id = "colab_infinitetalk"
+    model_family = "wan2.1-infinitetalk-14b"
+
+    def weight_manifest(self, task: TaskSpec, quant: str) -> list[HFWeightSpec]:
+        opts = _infinitetalk_opts(task)
+        q_key = str(opts.get("quant") or quant)
+        q_key = q_key if q_key in ("fp8", "fp16") else "fp8"
+        mode = str(opts.get("mode") or "single")
+        turbo = bool(opts.get("turbo", True))
+        weights = resolve_infinitetalk_weights(quant=q_key, mode=mode, turbo=turbo)
+        return [
+            HFWeightSpec(
+                key=k,
+                repo_id=meta["repo_id"],
+                filename=meta["filename"],
+                comfy_path=meta["comfy_path"],
+                quant=q_key if k in ("base_model", "infinitetalk_adapter") else None,
+            )
+            for k, meta in weights.items()
+        ]
+
+    def custom_nodes(self, task: TaskSpec) -> list[dict[str, str]]:
+        return [{"name": "ComfyUI-WanVideoWrapper", "repo": WAN_VIDEO_WRAPPER_REPO}]
+
+    def build_comfy_graph(
+        self,
+        task: TaskSpec,
+        ctx: AssetContext,
+        remote_inputs: dict[str, str],
+    ) -> dict[str, Any]:
+        opts = _infinitetalk_opts(task)
+        fps = task.fps or 25
+        quant = str(opts.get("quant") or "fp8")
+        quant = quant if quant in ("fp8", "fp16") else "fp8"
+        res_key = str(opts.get("resolution") or ("720p" if task.resolution == "720p" else "480p"))
+        res_key = res_key if res_key in ("480p", "720p") else "480p"
+        dims = {
+            "480p": {"16:9": (832, 480), "9:16": (480, 832), "1:1": (640, 640), "4:3": (720, 544), "3:4": (544, 720)},
+            "720p": {"16:9": (1280, 720), "9:16": (720, 1280), "1:1": (960, 960), "4:3": (1104, 832), "3:4": (832, 1104)},
+        }
+        width, height = dims[res_key].get(task.aspect, dims[res_key]["16:9"])
+        remote_image = remote_inputs.get("first_frame") or remote_inputs.get("ref_image_1") or "input.png"
+        remote_audio = remote_inputs.get("audio_ref") or "audio.wav"
+        cfg = InfiniteTalkConfig(
+            job_id=task.id,
+            image=remote_image,
+            audio=remote_audio,
+            prompt=task.prompt.raw or InfiniteTalkConfig.model_fields["prompt"].default,
+            mode="multi" if str(opts.get("mode")) == "multi" else "single",
+            resolution="720p" if res_key == "720p" else "480p",
+            fps=fps,
+            quant="fp16" if quant == "fp16" else "fp8",
+            turbo=bool(opts.get("turbo", True)),
+            steps=int(opts["steps"]) if opts.get("steps") is not None else None,
+            audio_scale=float(opts.get("audio_scale", 1.0)),
+            blocks_to_swap=int(opts["blocks_to_swap"]) if opts.get("blocks_to_swap") is not None else None,
+            seed=task.seed if task.seed is not None else 42,
+        )
+        return build_infinitetalk_prompt(
+            cfg,
+            remote_image_name=remote_image,
+            remote_audio_name=remote_audio,
+            width=width,
+            height=height,
+            num_frames=compute_infinitetalk_num_frames(task.duration_sec, fps=fps),
+            filename_prefix=f"infinitetalk/{task.id}",
+            blocks_to_swap=cfg.blocks_to_swap or 0,
+        )
+
+    def postprocess(self, task: TaskSpec, local_output: Path) -> Path:
+        return local_output
+
+
+class ColabInfiniteTalkProvider:
+    """Google Colab InfiniteTalk (Wan2.1-I2V-14B-480P) provider for external audio-driven lip-sync."""
+
+    capabilities = ProviderCapabilities(
+        provider_id="colab_infinitetalk",
+        display_name="Google Colab InfiniteTalk (Wan2.1-14B)",
+        execution_mode="remote_gpu",
+        supported_tasks={"lip_sync"},
+        min_duration_sec=1.0,
+        max_duration_sec=60.0,
+        allowed_aspects={"16:9", "9:16", "1:1", "4:3", "3:4"},
+        max_resolution="720p",
+        default_fps=25,
+        supports_local_real_face=True,
+        supports_first_last_frame=False,
+        supports_last_frame_only=False,
+        supports_ref_and_fl_together=False,
+        supports_audio_lip_sync=True,
+        supports_ref_voice_binding=False,
+        supports_3d_control=False,
+        cost_unit="colab_cu",
+        notes=[
+            "External audio-driven lip-sync using Wan2.1-I2V-14B-480P + Kijai ComfyUI-WanVideoWrapper.",
+            "Use `uv run cineforge lip-sync` or `lip-sync-batch` for hot-GPU execution.",
+        ],
+    )
+
+    def __init__(self, runner: Optional[ColabComfyRunner] = None) -> None:
+        self.runner = runner or ColabComfyRunner()
+        self.plugin = ColabInfiniteTalkPlugin()
+
+    def _session_cfg(self, task: TaskSpec) -> ColabSessionConfig:
+        opts = _infinitetalk_opts(task)
+        return ColabSessionConfig(
+            gpu=str(opts.get("gpu") or "G4"),
+            quant=str(opts.get("quant") or "fp8"),
+            drive_mount_path=task.provider_options.get("drive_mount_path"),
+        )
+
+    def check_auth(self) -> AuthStatus:
+        return self.runner.check_auth(self.capabilities.provider_id)
+
+    def validate_task(self, task: TaskSpec, ctx: AssetContext) -> list[Diagnostic]:
+        findings: list[Diagnostic] = []
+        if task.task_type != "lip_sync":
+            findings.append(
+                Diagnostic(
+                    rule_id="INFINITETALK_UNSUPPORTED_TASK",
+                    severity="error",
+                    shot_id=task.id,
+                    message=f"InfiniteTalk only supports task_type='lip_sync', got '{task.task_type}'.",
+                    suggestion="Use task_type='lip_sync' with a portrait image and audio_ref.",
+                )
+            )
+            return findings
+        if not task.inputs.first_frame and not task.inputs.ref_images:
+            findings.append(
+                Diagnostic(
+                    rule_id="INFINITETALK_MISSING_IMAGE",
+                    severity="error",
+                    shot_id=task.id,
+                    message="InfiniteTalk requires a portrait image in inputs.first_frame or inputs.ref_images.",
+                    suggestion="Provide a character portrait image.",
+                )
+            )
+        if not task.inputs.audio_ref:
+            findings.append(
+                Diagnostic(
+                    rule_id="INFINITETALK_MISSING_AUDIO",
+                    severity="error",
+                    shot_id=task.id,
+                    message="InfiniteTalk requires an audio track in inputs.audio_ref.",
+                    suggestion="Attach a WAV/MP3 vocal audio file.",
+                )
+            )
+        return findings
+
+    def estimate_cost(self, task: TaskSpec) -> CostEstimate:
+        opts = _infinitetalk_opts(task)
+        gpu_key = str(opts.get("gpu") or "G4").upper()
+        quant_key = str(opts.get("quant") or "fp8")
+        use_turbo = bool(opts.get("turbo", True))
+        steps = int(opts.get("steps") or (6 if use_turbo else 20))
+        fps = task.fps or self.capabilities.default_fps
+        frames = compute_infinitetalk_num_frames(task.duration_sec, fps=fps)
+        base_spf = COLAB_SEC_PER_FRAME.get(gpu_key, COLAB_SEC_PER_FRAME["G4"])
+        cu_rate = COLAB_CU_PER_HOUR.get(gpu_key, COLAB_CU_PER_HOUR["G4"])
+        quant_mult = 1.0 if quant_key == "fp8" else 1.25
+        est_sec = frames * (base_spf * 1.15) * (steps / 20.0) * quant_mult
+        est_cu = round((est_sec / 3600.0) * cu_rate, 3)
+        return CostEstimate(
+            provider_id=self.capabilities.provider_id,
+            amount=est_cu,
+            unit="colab_cu",
+            summary=f"~{est_cu:.2f} CU on {gpu_key} (~{est_sec / 60.0:.1f} min, {frames}f @ {steps} steps)",
+            breakdown={
+                "gpu": gpu_key,
+                "quant": quant_key,
+                "frames": frames,
+                "fps": fps,
+                "steps": steps,
+                "est_sec": round(est_sec, 1),
+            },
         )
 
     def build_dry_run(self, task: TaskSpec, ctx: AssetContext) -> dict[str, Any]:

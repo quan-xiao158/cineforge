@@ -49,6 +49,11 @@ from h3studio.character_swap import (
     run_character_swap,
 )
 from h3studio.wan_animate import CharacterSwapJob
+from h3studio.wan_infinitetalk import (
+    InfiniteTalkConfig,
+    run_infinitetalk,
+    run_infinitetalk_batch,
+)
 from h3studio.wan_lora_train import WanLoraTrainConfig, run_wan_lora_training
 from h3studio.wan_t2v import WanT2VJob, run_wan_t2v, slugify_t2v_job_id
 from h3studio.wan_vace_swap import (
@@ -2043,6 +2048,149 @@ def face_swap_batch(
         res_txt = f"{item['width']}x{item['height']}" if item.get("width") and item.get("height") else "-"
         elapsed_txt = f"{item['elapsed_s']:.1f}s" if item.get("elapsed_s") is not None else "-"
         detail = item.get("error") or item.get("final_mp4") or item.get("padded_ref_png") or "-"
+        table.add_row(item["job_id"], f"[{color}]{st}[/{color}]", res_txt, elapsed_txt, detail)
+    console.print(table)
+    console.print(f"  Batch summary: {summary['summary_json']}")
+
+    if not dry_run and not auto_stop and summary.get("session_started"):
+        console.print("[yellow]Colab GPU session left alive (--keep-alive). Run `uv run cineforge stop --all` when done.[/yellow]")
+    if not dry_run and summary.get("counts", {}).get("failed", 0) > 0:
+        raise typer.Exit(code=1)
+
+
+def _default_lipsync_root() -> Path:
+    return Path.cwd() / "lipsync_runs"
+
+
+@app.command("lip-sync")
+def lip_sync_cmd(
+    image: str = typer.Option(..., "--image", help="Portrait image path driving identity/framing."),
+    audio: str = typer.Option(..., "--audio", help="Audio track path (WAV/MP3) driving lip-sync."),
+    prompt: str = typer.Option(
+        InfiniteTalkConfig.model_fields["prompt"].default,
+        "--prompt",
+        help="Performance prompt describing rap/speech style and expression.",
+    ),
+    job_id: str = typer.Option("lipsync_01", "--job-id", help="Job identifier."),
+    output: Optional[Path] = typer.Option(None, "--output", "-o", help="Optional destination path for the final muxed MP4."),
+    mode: Literal["single", "multi"] = typer.Option("single", "--mode", help="InfiniteTalk speaker mode: single or multi."),
+    resolution: Literal["480p", "720p"] = typer.Option("480p", "--resolution", help="Generation resolution preset: 480p or 720p."),
+    quant: Literal["fp8", "fp16"] = typer.Option("fp8", "--quant", help="Weight precision: fp8 (default) or fp16."),
+    turbo: bool = typer.Option(True, "--turbo/--no-turbo", help="Use LightX2V 6-step distill LoRA for fast rendering."),
+    steps: Optional[int] = typer.Option(None, "--steps", help="Override sampling steps (default: 6 turbo / 20 standard)."),
+    audio_scale: float = typer.Option(1.0, "--audio-scale", help="Audio conditioning strength."),
+    blocks_to_swap: Optional[int] = typer.Option(None, "--blocks-to-swap", help="Override WanVideoBlockSwap count (auto by VRAM if omitted)."),
+    seed: int = typer.Option(42, "--seed", help="Random seed."),
+    work_dir: Optional[Path] = typer.Option(None, "--work-dir", help="Workspace directory (defaults to lipsync_runs/)."),
+    gpu: str = typer.Option("G4", "--gpu", help="Preferred Colab GPU type: G4, A100, or H100."),
+    high_mem: bool = typer.Option(True, "--high-mem/--standard-mem", help="Request high-RAM Colab runtime."),
+    auto_stop: bool = typer.Option(True, "--auto-stop/--keep-alive", help="Automatically terminate Colab runtime when finished."),
+    session: str = typer.Option("h3-studio", "--session", help="Colab session name."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Prepare inputs and emit ComfyUI graph/scripts without starting Colab GPU."),
+) -> None:
+    """Generate audio-driven lip-sync video via InfiniteTalk (Wan2.1-I2V-14B-480P) on Google Colab."""
+    try:
+        cfg = InfiniteTalkConfig(
+            job_id=job_id,
+            image=image,
+            audio=audio,
+            prompt=prompt,
+            output_path=str(output) if output else None,
+            mode=mode,
+            resolution=resolution,
+            quant=quant,
+            turbo=turbo,
+            steps=steps,
+            audio_scale=audio_scale,
+            blocks_to_swap=blocks_to_swap,
+            seed=seed,
+        )
+        res = run_infinitetalk(
+            cfg,
+            work_dir or _default_lipsync_root(),
+            gpu=gpu,
+            high_mem=high_mem,
+            auto_stop=auto_stop,
+            session_name=session,
+            dry_run=dry_run,
+        )
+    except ColabAuthRequiredError as exc:
+        console.print(f"[yellow]{exc}[/yellow]")
+        raise typer.Exit(code=2)
+    except (FileNotFoundError, ValueError) as exc:
+        console.print(f"[red]ERROR:[/red] {exc}")
+        raise typer.Exit(code=2)
+
+    if dry_run:
+        console.print(
+            f"[green]InfiniteTalk dry-run OK[/green] ({res['job_id']}): "
+            f"{res['width']}x{res['height']}, ~{res['audio_duration_sec']:.2f}s / {res['num_frames']}f"
+        )
+        console.print(f"  Graph:     {res['graph_json']}")
+        console.print(f"  Bootstrap: {res['bootstrap_script']}")
+        console.print(f"  Runner:    {res['runner_script']}")
+        return
+
+    console.print(f"[green]InfiniteTalk done[/green] ({res['job_id']}): {res['final_mp4']}")
+    if res.get("contact_jpg"):
+        console.print(f"  Contact sheet: {res['contact_jpg']}")
+    if not auto_stop:
+        console.print("[yellow]Colab GPU session left alive (--keep-alive). Run `uv run cineforge stop --all` when done.[/yellow]")
+
+
+@app.command("lip-sync-batch")
+def lip_sync_batch_cmd(
+    manifest: Path = typer.Option(..., "--manifest", help="Path to InfiniteTalk batch manifest JSON."),
+    jobs: Optional[str] = typer.Option(None, "--jobs", help="Comma-separated subset of job_ids/shot_ids to run (e.g. WK_01,WK_02)."),
+    work_dir: Optional[Path] = typer.Option(None, "--work-dir", help="Workspace directory (defaults to lipsync_runs/)."),
+    resolution: Optional[Literal["480p", "720p"]] = typer.Option(None, "--resolution", help="Override resolution preset for all jobs."),
+    quant: Optional[Literal["fp8", "fp16"]] = typer.Option(None, "--quant", help="Override weight precision for all jobs."),
+    turbo: Optional[bool] = typer.Option(None, "--turbo/--no-turbo", help="Override LightX2V 6-step distill LoRA setting."),
+    gpu: str = typer.Option("G4", "--gpu", help="Preferred Colab GPU type: G4, A100, or H100."),
+    high_mem: bool = typer.Option(True, "--high-mem/--standard-mem", help="Request high-RAM Colab runtime."),
+    auto_stop: bool = typer.Option(False, "--auto-stop/--keep-alive", help="Keep Colab runtime alive by default for fast QC/re-rolls."),
+    force: bool = typer.Option(False, "--force", help="Re-run clips even if output MP4 already exists."),
+    continue_on_error: bool = typer.Option(True, "--continue-on-error/--fail-fast", help="Continue remaining clips if one fails."),
+    session: str = typer.Option("h3-studio", "--session", help="Colab session name."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Validate manifest, prepare inputs, and emit ComfyUI graphs without starting Colab GPU."),
+) -> None:
+    """Run a queue of InfiniteTalk lip-sync clips nonstop on one warm Colab GPU session."""
+    only_jobs = {j.strip() for j in jobs.split(",") if j.strip()} if jobs else None
+    try:
+        summary = run_infinitetalk_batch(
+            manifest,
+            work_dir or _default_lipsync_root(),
+            gpu=gpu,
+            high_mem=high_mem,
+            auto_stop=auto_stop,
+            session_name=session,
+            dry_run=dry_run,
+            force=force,
+            continue_on_error=continue_on_error,
+            only_jobs=only_jobs,
+            resolution=resolution,
+            quant=quant,
+            turbo=turbo,
+        )
+    except ColabAuthRequiredError as exc:
+        console.print(f"[yellow]{exc}[/yellow]")
+        raise typer.Exit(code=2)
+    except (FileNotFoundError, ValueError) as exc:
+        console.print(f"[red]ERROR:[/red] {exc}")
+        raise typer.Exit(code=2)
+
+    table = Table(title=f"InfiniteTalk Batch: {summary['batch_id']}")
+    table.add_column("Job ID")
+    table.add_column("Status")
+    table.add_column("Resolution")
+    table.add_column("Elapsed")
+    table.add_column("Output / Error")
+    for item in summary["results"]:
+        st = item["status"]
+        color = {"done": "green", "skipped": "cyan", "dry_run": "blue", "failed": "red"}.get(st, "white")
+        res_txt = f"{item['width']}x{item['height']}" if item.get("width") and item.get("height") else "-"
+        elapsed_txt = f"{item['elapsed_s']:.1f}s" if item.get("elapsed_s") is not None else "-"
+        detail = item.get("error") or item.get("final_mp4") or "-"
         table.add_row(item["job_id"], f"[{color}]{st}[/{color}]", res_txt, elapsed_txt, detail)
     console.print(table)
     console.print(f"  Batch summary: {summary['summary_json']}")
