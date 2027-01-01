@@ -149,7 +149,11 @@ def test_graph_structure_and_scripts_compile() -> None:
         width=832,
         height=480,
         num_frames=158,
+        gdrive_backup_dir="/content/drive/MyDrive/cineforge/renders/test_batch/infinitetalk",
     )
+    assert "DRIVE_CACHE_ROOT" in boot_src
+    assert "gdrive_backup_dir" in run_src
+    assert "/content/drive/MyDrive/cineforge/renders/test_batch/infinitetalk" in run_src
     compile(boot_src, "bootstrap.py", "exec")
     compile(run_src, "runner.py", "exec")
 

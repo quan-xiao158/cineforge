@@ -625,20 +625,34 @@ def ensure_comfy_and_deps():
 def download_weights():
     from huggingface_hub import hf_hub_download
     os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
-    drive_models = Path("/content/drive/MyDrive/CineForge_Vault/models")
+    DRIVE_ROOT = Path("/content/drive/MyDrive")
+    DRIVE_MODEL_SEARCH_ROOTS = (
+        DRIVE_ROOT / "cineforge/models",
+        DRIVE_ROOT / "CineForge_Vault/models",
+        DRIVE_ROOT / "ComfyUI/models",
+        DRIVE_ROOT / "models",
+    )
+    DRIVE_CACHE_ROOT = DRIVE_ROOT / "cineforge/models"
+    drive_mounted = DRIVE_ROOT.is_dir()
+    drive_hits = 0
     pending = []
     for key, spec in CFG["weights"].items():
         dest = COMFY_DIR / "models" / spec["comfy_path"]
         if dest.is_file() and dest.stat().st_size > 0:
             continue
-        cached = drive_models / spec["comfy_path"]
-        if cached.is_file() and cached.stat().st_size > 0:
-            link_or_copy(cached, dest)
-            print(f"[reuse] {cached} -> {dest}", flush=True)
-            continue
+        if drive_mounted:
+            cached = next(
+                (root / spec["comfy_path"] for root in DRIVE_MODEL_SEARCH_ROOTS if (root / spec["comfy_path"]).is_file() and (root / spec["comfy_path"]).stat().st_size > 0),
+                None,
+            )
+            if cached is not None:
+                link_or_copy(cached, dest)
+                drive_hits += 1
+                print(f"[reuse] {cached} -> {dest}", flush=True)
+                continue
         pending.append((key, spec, dest))
     if not pending:
-        return
+        return drive_mounted, drive_hits
 
     def _fetch(item):
         key, spec, dest = item
@@ -648,10 +662,23 @@ def download_weights():
             filename=spec["filename"],
             local_dir=str(Path("/content/infinitetalk_hf") / key),
         )
-        link_or_copy(Path(dl), dest)
+        dl_path = Path(dl)
+        link_or_copy(dl_path, dest)
+        if drive_mounted and shutil.disk_usage(DRIVE_ROOT).free >= 25 * (1024 ** 3):
+            target = DRIVE_CACHE_ROOT / spec["comfy_path"]
+            if not target.is_file():
+                try:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    tmp = target.with_suffix(target.suffix + ".part")
+                    shutil.copy2(dl_path, tmp)
+                    os.replace(tmp, target)
+                    print(f"[drive-cache] {dl_path.name} -> {target}", flush=True)
+                except OSError as exc:
+                    print(f"[drive-cache warning] failed to cache {target}: {exc}", flush=True)
 
     with ThreadPoolExecutor(max_workers=max(1, min(4, len(pending)))) as pool:
         list(pool.map(_fetch, pending))
+    return drive_mounted, drive_hits
 
 
 def fetch_json(url, timeout=10):
@@ -695,11 +722,13 @@ def ensure_comfy_server():
 def main():
     gpu_name, vram_gb = get_gpu_info()
     ensure_comfy_and_deps()
-    download_weights()
+    drive_mounted, drive_hits = download_weights()
     save_video_info = ensure_comfy_server()
     state = {
         "gpu": gpu_name,
         "vram_gb": vram_gb,
+        "drive_mounted": drive_mounted,
+        "drive_cache_hits": drive_hits,
         "recommended_blocks_to_swap": 0 if vram_gb >= 72 else 20,
         "save_video_info": save_video_info,
     }
@@ -839,6 +868,7 @@ if __name__ == "__main__":
 
 
 _WORKER_SOURCE = '''import json
+import shutil
 import time
 import urllib.request
 from pathlib import Path
@@ -902,6 +932,16 @@ def main():
                 "output_video": str(output_video),
                 "elapsed_s": round(time.time() - t0, 1),
             }
+            gdrive_backup_dir = CFG.get("gdrive_backup_dir")
+            if gdrive_backup_dir and Path("/content/drive/MyDrive").is_dir():
+                try:
+                    dst = Path(gdrive_backup_dir) / f"{CFG['job_id']}_raw.mp4"
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(output_video, dst)
+                    result["gdrive_backup"] = str(dst)
+                    print(f"[infinitetalk] backed up to Drive: {dst}", flush=True)
+                except OSError as exc:
+                    print(f"[infinitetalk] Drive backup warning: {exc}", flush=True)
             (WORK_DIR / "worker_result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
             print("[infinitetalk] DONE " + json.dumps(result), flush=True)
             return
@@ -941,6 +981,7 @@ def generate_infinitetalk_runner_script(
     save_video_info: Optional[dict[str, Any]] = None,
     poll_window_sec: int = 20,
     max_wait_sec: int = 3600,
+    gdrive_backup_dir: Optional[str] = None,
 ) -> str:
     """Generate an idempotent detached-worker runner script for one InfiniteTalk clip."""
     filename_prefix = f"infinitetalk/{cfg.job_id}"
@@ -962,6 +1003,7 @@ def generate_infinitetalk_runner_script(
         "filename_prefix": filename_prefix,
         "poll_window_sec": poll_window_sec,
         "max_wait_sec": max_wait_sec,
+        "gdrive_backup_dir": gdrive_backup_dir,
         "graph": graph,
     }
     return (
@@ -1179,6 +1221,7 @@ def _execute_clip_on_session(
     session_name: str,
     boot_state: dict[str, Any],
     max_wait_sec: int,
+    gdrive_backup_dir: Optional[str] = None,
 ) -> dict[str, Any]:
     t0 = time.time()
     upload_file(session_name, ws["prepared_ref"], f"/content/ComfyUI/input/{ws['remote_image_name']}")
@@ -1204,6 +1247,7 @@ def _execute_clip_on_session(
             save_video_info=(boot_state.get("save_video_info") or {}).get("SaveVideo"),
             poll_window_sec=20,
             max_wait_sec=max_wait_sec,
+            gdrive_backup_dir=gdrive_backup_dir,
         ),
         encoding="utf-8",
     )
@@ -1320,6 +1364,7 @@ def run_infinitetalk(
             session_name=session_name,
             boot_state=boot_state,
             max_wait_sec=max_wait_sec,
+            gdrive_backup_dir="/content/drive/MyDrive/cineforge/renders/infinitetalk",
         )
 
 
@@ -1431,6 +1476,7 @@ def run_infinitetalk_batch(
                     session_name=session_name,
                     boot_state=boot_state,
                     max_wait_sec=max_wait_sec,
+                    gdrive_backup_dir=f"/content/drive/MyDrive/cineforge/renders/{batch_id}/infinitetalk",
                 )
                 summary["results"].append({
                     "job_id": cfg.job_id,
