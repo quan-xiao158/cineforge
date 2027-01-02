@@ -7,20 +7,21 @@ from typing import Any, Optional
 from h3studio.models import Storyboard, align_frame_count
 from h3studio.volc_ark import resolve_volc_video_model
 
+# Google Colab Compute Units per hour (calibrated for late-2026 rates; G4 = RTX PRO 6000 Blackwell 96GB)
 COLAB_CU_PER_HOUR: dict[str, float] = {
-    "T4": 2.0,
-    "L4": 4.8,
-    "G4": 5.5,
-    "A100": 11.8,
-    "H100": 18.5,
+    "T4": 1.5,
+    "L4": 1.9,
+    "G4": 9.0,
+    "A100": 9.5,
+    "H100": 18.0,
 }
 
-# Seconds per generated frame at 20 steps, fp8/int8
+# Seconds per generated frame at 20 steps, fp8/int8 (H100 < G4 Blackwell 96GB < A100 < L4 < T4)
 COLAB_SEC_PER_FRAME: dict[str, float] = {
     "T4": 4.0,
     "L4": 2.3,
-    "G4": 1.9,
-    "A100": 1.1,
+    "A100": 1.4,
+    "G4": 0.85,
     "H100": 0.7,
 }
 
@@ -31,6 +32,8 @@ QUANT_MULTIPLIER: dict[str, float] = {
     "auto": 1.0,
 }
 
+HIGH_VRAM_BF16_GPUS: frozenset[str] = frozenset({"G4", "A100", "H100"})
+
 # Approximate RMB per output second for Seedance API tiers (estimates only)
 VOLC_CNY_PER_SEC: dict[str, dict[str, float]] = {
     "seedance-2.5": {"480p": 0.45, "720p": 0.90, "1080p": 1.65},
@@ -40,6 +43,13 @@ VOLC_CNY_PER_SEC: dict[str, dict[str, float]] = {
     "seedance-1.0-pro": {"480p": 0.22, "720p": 0.45, "1080p": 0.85},
     "default": {"480p": 0.30, "720p": 0.60, "1080p": 1.15},
 }
+
+
+def resolve_effective_quant_for_estimate(quant: str, gpu: str) -> str:
+    """Resolve 'auto' quantization against known >=64GB Colab GPUs (G4 96GB, A100/H100 80GB)."""
+    if quant == "auto":
+        return "bf16" if gpu.upper() in HIGH_VRAM_BF16_GPUS else "fp8"
+    return quant
 
 
 def estimate_storyboard_cost(
@@ -58,7 +68,8 @@ def estimate_storyboard_cost(
     cu_rate = COLAB_CU_PER_HOUR.get(gpu_key, COLAB_CU_PER_HOUR["G4"])
     base_spf = COLAB_SEC_PER_FRAME.get(gpu_key, COLAB_SEC_PER_FRAME["G4"])
     quant_key = quant_override or sb.quant
-    quant_mult = QUANT_MULTIPLIER.get(quant_key, 1.0)
+    eff_quant = resolve_effective_quant_for_estimate(quant_key, gpu_key)
+    quant_mult = QUANT_MULTIPLIER.get(eff_quant, 1.0)
 
     breakdown: list[dict[str, Any]] = []
     colab_sec_total = 0.0

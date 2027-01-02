@@ -395,6 +395,19 @@ def test_colab_comfy_runner_and_plugins_with_mock_transport(tmp_path: Path) -> N
     assert "ComfyUI-segment-anything-2" in node_names
     assert any(w["key"] == "relight_lora" for w in wan_dry["weights"])
 
+    wan_secs = {
+        g: wan.estimate_cost(
+            ShotSpec(
+                id=f"swap_{g}",
+                task_type="char_swap",
+                duration_sec=5.0,
+                provider_options={"colab_wan": {"gpu": g, "quant": "bf16", "turbo": False}},
+            )
+        ).breakdown["est_sec"]
+        for g in ("H100", "G4", "A100")
+    }
+    assert wan_secs["H100"] < wan_secs["G4"] < wan_secs["A100"]
+
 
 def test_volcengine_dry_run_and_mcp_bridges_do_not_fake_live_exec(tmp_path: Path) -> None:
     img = tmp_path / "first.png"

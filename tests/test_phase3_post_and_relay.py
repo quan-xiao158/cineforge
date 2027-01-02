@@ -186,9 +186,13 @@ def test_cost_estimator_and_dry_run_output(tmp_path: Path) -> None:
     )
     est_std = estimate_storyboard_cost(sb, gpu="G4", turbo_override=False)
     est_turbo = estimate_storyboard_cost(sb, gpu="G4", turbo_override=True)
+    est_h100 = estimate_storyboard_cost(sb, gpu="H100", turbo_override=False)
+    est_a100 = estimate_storyboard_cost(sb, gpu="A100", turbo_override=False)
+    est_l4 = estimate_storyboard_cost(sb, gpu="L4", quant_override="fp8", turbo_override=False)
     assert est_std["colab_shots"] == 1 and est_std["volc_shots"] == 1
     assert est_std["shots"][0]["ref_penalty"] == 2.5
     assert est_turbo["colab_est_cu"] < est_std["colab_est_cu"]
+    assert est_h100["colab_est_minutes"] < est_std["colab_est_minutes"] < est_a100["colab_est_minutes"] < est_l4["colab_est_minutes"]
     assert est_std["volc_est_cny"] > 0
 
     sb_path = story_dir / "storyboard.json"
