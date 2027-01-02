@@ -10,11 +10,11 @@
 
 ## 一、核心角色资产（1 套母版 + 5 张同服演唱锚点帧）
 
-### 1.1 主角母版：`char_yangjin_master`（`16:9` · 对应 `cast/央金.md`）
-- **用途**：全片唯一锁脸、锁头身比、锁固定绛红氆氇藏袍母版（不含手持道具）。
-- **中文提示词**：完整复用 [cast/央金.md](file:///Users/quanxingxiao/workspace/cineforge/stories/xueshan_bieli/cast/央金.md) 中 `## 默认` 全文（无头三视图 + 左侧放大的头肩肖像，中性灰无缝背景）。
+### 1.1 主角母版：`char_yangjin_master`（`16:9` · 对应 `cast/央金.md` · 基于用户两张参考照去水印定制）
+- **用途**：全片唯一锁脸、锁头身比、锁固定藏式盛装母版（砖红褶皱棉麻立领斜襟绿松石盘扣衬衣 + 大颗红珊瑚桶珠长串项链 + 白羊羔绒内衬黑褐色粗呢半披藏袍 + 低挽松散黑发 + 左耳银色四芒星耳钉）。
+- **中文提示词**：完整复用 [cast/央金.md](file:///Users/quanxingxiao/workspace/cineforge/stories/xueshan_bieli/cast/央金.md) 中 `## 默认` 全文。
 - **英文提示词（Flow 兼容版）**：
-  > Authentic live-action studio character reference sheet on a seamless neutral gray background, 16:9 horizontal, three clean views from left to right: (1) enlarged front head-and-shoulders portrait of a 20-year-old Tibetan woman, soft oval face, warm ivory-wheat skin with faint natural highland rosy cheeks, natural unretouched pores and fine eyebrow hairs, gentle asymmetry with left brow slightly higher than right, calm dark brown eyes with realistic small daylight catchlights, neutral closed lips, center-parted dark brown-black hair braided into a dozen thin traditional Tibetan braids adorned with small turquoise, red coral, and oxidized silver beads at the ends, small silver turquoise stud earrings; (2) full front headless mannequin view of her outfit from hollow open collar to boots; (3) full rear view from braided back hair to boot heels. Outfit: floor-length deep crimson Tibetan handwoven pulu wool chuba robe, cream lambskin fur trim and subtle dark gold-indigo brocade border along collar and cuffs, off-white cotton stand-collar inner shirt, wide indigo woven sash embroidered with dark gold and ochre patterns, two small oxidized silver turquoise medallion pendants hanging on left hip, black leather and dark crimson felt Tibetan boots. Soft diffused top-left key light, even shadows, zero text, zero borders, zero labels.
+  > Authentic live-action full-frame character turnaround reference sheet on a clean seamless neutral light-gray studio background, 16:9 horizontal, zero text, zero labels, zero borders. Depicting the exact same young Tibetan woman from the reference photos: refined oval face, thick natural dark eyebrows, calm soulful almond dark-brown eyes, straight nose bridge, subtle natural light-brown highland sun freckles across nose and cheeks, tiny faint beauty mark below right nostril, natural rose-terracotta lips, jet-black hair tied loosely low at the nape with wispy wind-blown strands across forehead and cheek, tiny silver four-point star stud earring on left ear. Three views side by side: (1) full-body front standing view; (2) full-body rear-side 3/4 view; (3) large close-up head-and-shoulders portrait. Exact outfit: crinkled rust-crimson linen-cotton traditional Tibetan diagonal-lapel stand-collar shirt with turquoise bead frog buttons, long necklace of large barrel-shaped red coral prayer beads with tiny black spacer beads, heavy charcoal-black coarse wool Tibetan chuba robe lined with thick cream-white shearling lambskin half-draped diagonally across shoulder, traditional black leather Tibetan boots. Soft natural studio lighting, unretouched realistic skin pores and fabric weave.
 
 ### 1.2 `Track A` 演唱基准锚点帧（全部上传 `char_yangjin_master` 垫图派生，100% 锁同一张脸与同一套藏袍）
 
@@ -58,8 +58,9 @@
 
 ---
 
-## 四、专用留白穿插首帧（1 张）
+## 四、专用留白与动作穿插首帧（2 张）
 
 | 资产 ID | 对应镜头 | 垫图参考 | 提示词要点 |
 | :--- | :--- | :--- | :--- |
 | **`kf_hand_bell_handoff`** | `M04` | `char_yangjin_master` + `prop_brass_bell` + `sc_pass_day` | `16:9` 极近景特写：前景左侧一只包裹深灰粗布藏袍袖口的年轻男性右手腕（**手腕以上严格在画外，0 第二张脸**）正将带旧红编绳的黄铜旧马铃轻轻放入央金摊开的温暖双手中，虚化背景为经幡雪山。 |
+| **`kf_yangjin_saddle_scarf`** | `M32` | `char_yangjin_master` + `sc_yard_morning` + `prop_scarf` | `16:9` 中近景：清晨石木屋外木栏马厩拐角，央金侧身站在空置深褐色旧木藏式马鞍旁，双手正将暗红粗纺旧围巾轻柔平铺搭上木鞍头，双唇自然闭合。 |
