@@ -1,6 +1,6 @@
 ---
 name: video-engine-router
-description: Route new video, Douyin viral, and visual asset ideas to the optimal engine or hybrid pipeline across Google Flow MCP, Volcengine Ark / Jimeng (Seedance, Seedream, Seed Audio), Kling AI MCP, Google Colab remote GPU (MiniMax-H3, Wan2.2-Animate, and planned Colab extensions), and Gemini Media (Nano Banana 3). Use whenever the user pitches a creative idea, asks which generation tool/workflow to use, compares quality/duration/credits/feasibility, or onboards a new video engine.
+description: Route new video, music/MV, Douyin viral, and visual asset ideas to the optimal engine or hybrid pipeline across Google Flow MCP, Suno Official MCP (v6.1 / v6.1-wild), Volcengine Ark / Jimeng (Seedance, Seedream, Seed Audio), Kling AI MCP, Google Colab remote GPU (MiniMax-H3, Wan2.2-Animate, InfiniteTalk), and Gemini Media (Nano Banana 3). Use whenever the user pitches a creative idea, asks which generation tool/workflow to use, compares quality/duration/credits/feasibility, or onboards a new engine.
 ---
 
 # 多引擎视频资产选型路由（Video Engine Router）
@@ -72,7 +72,6 @@ description: Route new video, Douyin viral, and visual asset ideas to the optima
   - **不支持传入外部音频驱动人物口型**（Audio-driven Lip-Sync）。
   - 视频仅支持 `16:9` 与 `9:16`；原生最高 **720p**（1080p 需超分下载）。
   - 普通 `flow_generate` 视频模式中，首尾帧与 `reference_images` 互斥。
-- **配套音乐生成 MCP（`flow-music`）**：已通过 [tools/flow-music-mcp](../../../tools/flow-music-mcp)（v0.2.0，使用指南见 [flow-music](../flow-music/SKILL.md)）接入 Google Flow Music（`www.flowmusic.app`，底层 **Lyria 4 / 3.5**），独立 Chrome Profile（`~/.flow-music-mcp/chrome-profile`，CDP `9334`），暴露 16 个工具，覆盖 `Duration`(15–300s) / `BPM`(50–200) / `Model` 硬控、结构化 `Sections` + 独立 `Sound cue`、`Sound`/`Vocal`/`Lyrics` 素材（Ingredients）管理与挂载、`Editor BETA` `Extend` 接力续写与时间窗局部 `Edit`、`Trim` 裁剪、`Split stems` 云端预分轨、全局 `Producer Instructions` 以及 `M4A`/`MP3`/`WAV`/`As stems` 下载。**硬边界不变**：Flow Music 导出的音频**仍不能**在视频版 Flow 中驱动人物精准对口型（`flow_assemble` 仅贴音轨）。
 
 ### 2. 火山引擎 / 即梦（`volcengine`）
 - **接入状态**：已接入，详见 [volcengine-ark-video](../volcengine-ark-video/SKILL.md) 与全局 `arkcli-gen` Skill。
@@ -131,6 +130,15 @@ description: Route new video, Douyin viral, and visual asset ideas to the optima
 | 模型 / 能力 | 当前状态 | 调用入口 | 擅长场景 | 分辨率与时长 | 算力成本口径 | 说明 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **InfiniteTalk（Wan2.1-I2V-14B-480P + `ComfyUI-WanVideoWrapper`）** | `已接入（待首次真机实测验收）` | `uv run cineforge lip-sync` / `uv run cineforge lip-sync-batch`（`provider_id="colab_infinitetalk"`） | **本地指定音频 + 静态图片精准对口型数字人 / 说唱 MV** | `480p` / `720p`、`25fps`、`1–60s`（`81f` 滑窗续写） | Google Colab CU（默认 `fp8` + LightX2V 6 步加速） | 仅需 1 个自定义节点仓库 `ComfyUI-WanVideoWrapper`，支持 `single`/`multi`、自动显存 `blocks_to_swap` 与热机批跑清单；`merge_loras` 在 scaled `fp8` 下自动置为 `False` |
+
+### 8. 官方音乐、主题曲与说唱配乐主力引擎 — Suno Official MCP（`suno`）
+- **接入状态**：已接入（`.agents/mcp_config.json` → `.agents/run_suno_mcp.sh` 桥接官方 `https://api.suno.com/mcp`，OAuth 账号授权免 API Key）。
+- **协同技能链**：开新歌或拆解参考音频/抖音链接先走 [suno-song-workflow](../suno-song-workflow/SKILL.md) 五步黄金流程；古风唱词联合 [gufeng-lyrics](../gufeng-lyrics/SKILL.md)；底层 v6.1 / v6.1-wild 标签编译、MCP 调用与 `-14 LUFS` 母带遵循 [suno-music](../suno-music/SKILL.md)。
+- **免费项（0 积分、0 下载配额）**：`account-usage` 查双钱包余额、网页 `song_url` 在线试听、`audio-listen` 云端 AI 听审质检、`audio-analysis` 提取实测 BPM / 调性 / 逐拍卡点时间戳（直供 `build_beat_cut.py`）、`audio-lyrics-alignment` 提取逐字字幕轴、`audio-full-song` 续写拼合，以及已解锁歌曲的静态图滚动歌词视频 `video-assemble`。
+- **计费与双钱包红线**：
+  - **歌曲积分（`credits_remaining`）**：`audio-create` / `audio-covers-create` / `audio-extensions-create` 每次 `10` 积分（出 2 版；开启 `Max Mode` 为 `20` 积分）；拆 2 轨 `10` 积分、拆 12 轨 `50` 积分；短音效 `sounds-create` `2` 积分。
+  - **月度下载配额（`download_credits_remaining`）**：Pro 每月仅 `20` 首、Premier 每月 `60` 首（首次 `audio-download` 扣 `1` 次，同曲复下及分轨下载 `0` 次；Premier 在网页 Suno Studio 导 WAV 不计次）。**严禁对未定稿候选曲自动调用 `audio-download`**，必须先经用户明确批准。
+- **硬边界**：Suno 导出的音频不能在 Google Flow 视频端驱动人物口型（精准对口型说唱/唱歌数字人须走上方 `colab_infinitetalk`）；严禁将第三方受版权保护商业原曲直接 `audio-upload-create` 上传至 Suno（参考曲一律走本地 `douyin_downloader` + `media_proxy` 提取声学 DNA）。
 
 ---
 

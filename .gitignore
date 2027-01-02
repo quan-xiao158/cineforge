@@ -40,3 +40,4 @@ swaps/*/renders/
 swaps/*/review/
 inbox/*
 !inbox/README.md
+.agents/.mcp-auth/

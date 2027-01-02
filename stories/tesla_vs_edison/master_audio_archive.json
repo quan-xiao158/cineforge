@@ -1,0 +1,3999 @@
+{
+  "archived_at": "2027-01-02T11:00:10.391Z",
+  "project": "tesla_vs_edison",
+  "title": "【定稿存档】电流生死战：特斯拉 VS 爱迪生 (01:38)",
+  "master_clip_id": "f73e2079-1032-493d-bf7b-f320f515f78a",
+  "backup_mirror_clip_id": "18b0b397-c17a-425e-9685-e9b19fb3e40f",
+  "song_url": "https://suno.com/song/f73e2079-1032-493d-bf7b-f320f515f78a",
+  "backup_song_url": "https://suno.com/song/18b0b397-c17a-425e-9685-e9b19fb3e40f",
+  "duration_s": 98.51,
+  "bpm": 95,
+  "key": "F minor",
+  "time_signature": 4,
+  "suno_cloud_organization": {
+    "liked": true,
+    "workspace": {
+      "workspace": {
+        "clip_count": 0,
+        "description": "",
+        "id": "8000ef9d-98e3-429f-b866-4878a4870ea9",
+        "name": "电流生死战：特斯拉 VS 爱迪生 (定稿存档)",
+        "shared": false
+      },
+      "filed": {
+        "error": "send 1 to 50 ids in add, remove or both",
+        "code": "invalid_request"
+      }
+    }
+  },
+  "structural_milestones_s": {
+    "intro_start_s": 0,
+    "round1_tesla_vocal_start_s": 4.395,
+    "round1_tesla_vocal_end_s": 45.426,
+    "mid_transition_duration_s": 9.459,
+    "round2_edison_vocal_start_s": 54.885,
+    "round2_edison_vocal_end_s": 96.568,
+    "track_end_s": 98.51
+  },
+  "pro_v6_1_upgrade_template": {
+    "tool": "audio-covers-create",
+    "source_id": "f73e2079-1032-493d-bf7b-f320f515f78a",
+    "model": "v6.1",
+    "max_mode": true,
+    "controls": {
+      "variety": 0,
+      "audio_influence": 0.8,
+      "style_influence": 0.7
+    },
+    "negative_style": "erhu, guzheng, choir, unison vocals, heavy autotune, acoustic guitar, mumble rap"
+  },
+  "master_clip_metadata": {
+    "cover_image_large_url": "https://cdn2.suno.ai/image_large_f73e2079-1032-493d-bf7b-f320f515f78a.jpeg",
+    "cover_image_url": "https://cdn2.suno.ai/image_f73e2079-1032-493d-bf7b-f320f515f78a.jpeg",
+    "created_at": "2027-01-02T10:54:15Z",
+    "error": null,
+    "id": "f73e2079-1032-493d-bf7b-f320f515f78a",
+    "metadata": {
+      "description": "In 电流生死战 A.C. vs D.C. (4秒开口精剪版 - Pass 1 Tesla), cut out only the trailing instrumental outro after 98.51 seconds right after 'C.E.O.! (Pay me!)'. Keep the entire audio from 0 seconds to 98.51 seconds—including all vocals and the full middle instrumental transition between Verse 1 and Verse 2—completely intact and unchanged.",
+      "duration": 98.51,
+      "lyrics": "[Verse 1 - Immediate vocal entry at 0s, sharp youthful male tenor rap, crisp staccato flow]\n一八八四踏上曼哈顿的旧水泥，\n修好你的电机，转头赖掉五万的生意！(Pay up!)\n一句 American humor，暴露黑心的算计，\n雇群门徒替你署名，疯狂收割着专利！\n你的破烂 D.C.，跑不出一英里就没力，\n引爆尼亚加拉，让你见识真 electricity！(A.C.!)\n赢不了技术，你就上演肮脏的把戏，\n当众电死大象，还拿交流电去造电椅！(Shame!)\nYou worship the money，把科学当成敛财机器，\nI set the current free，亲手撕碎千万专利契！\n你靠 G.E. 垄断铜线，数着带血的金币，\n我建高塔引落雷霆，替人类破译天机！\n如今全球电网六十赫兹，全是我的呼吸，\n磁场单位刻我姓氏，满街电车挂我旗！\n满脑算盘的账房，哪配称发明大帝？\nKeep your dirty pennies, Thomas, 我才代表 history！(Facts!)\n\n[Short Turntable Scratch]\n\n[Verse 2 - Immediate vocal entry, deep gravelly older bass-baritone rap, heavy bounce]\nWelcome to Wall Street，天真东欧穷小丑！(Ha!)\n没签白纸黑字，凭嘴就想讨五万报酬？\n这不叫黑心算计，这叫商业规则的 show，\n光靠脑子空想，连顿热饭都吃不到口！\n笑我雇佣门徒？老子握紧资本的咽喉，\n留声机到电影，全人类替我买单低头！(Cash!)\n撕碎千万合同装清高，真是年度大 joke，\n转头欠着旅馆房租，夹着尾巴往外走！\nNo profit, no power，没钱谁替你铺电缆沟？\nI run the market flow，连摩根财团都握我的手！\n你那沃登高塔，摩根断粮立刻变废铁收，\n晚年躲进破房间，对着白鸽谈情像梦游！(Crazy!)\nOne percent 靠灵感，九十九靠我资本运筹，\n只要全球电表在转，钞票就往我兜里流！(Cash!)\n连你头顶这盏舞台灯，都归我专利所有，\nLights out, little genius, 我才是科技界的 C.E.O.！(Pay me!)\n\n[Short Outro - Single vinyl scratch hit and sudden stop]\n[End]",
+      "model": "v6-mini",
+      "style": "Immediate vocal cold open at 0 seconds, skip intro, start rapping on beat one. Solo sharp youthful male tenor, cold metallic edge, crisp staccato bilingual rap delivery, raw natural dry close-mic vocal. 94 BPM dark steampunk industrial boom-bap hip-hop. Cold Baroque harpsichord riff, high-voltage analog synth pulse, punchy boom-bap drums, deep gritty sub-bass, sharp DJ scratch.",
+      "type": "generate"
+    },
+    "song_url": "https://suno.com/song/f73e2079-1032-493d-bf7b-f320f515f78a",
+    "status": "complete",
+    "title": "【定稿存档】电流生死战：特斯拉 VS 爱迪生 (01:38)"
+  },
+  "lyrics_alignment": {
+    "audio_id": "f73e2079-1032-493d-bf7b-f320f515f78a",
+    "status": "complete",
+    "words": [
+      {
+        "word": "一",
+        "start_s": 4.395,
+        "end_s": 4.475,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "八",
+        "start_s": 4.546,
+        "end_s": 4.716,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "八",
+        "start_s": 4.716,
+        "end_s": 4.858,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "四",
+        "start_s": 4.858,
+        "end_s": 5.182,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "踏",
+        "start_s": 5.322,
+        "end_s": 5.52,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "上",
+        "start_s": 5.53,
+        "end_s": 5.68,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "曼",
+        "start_s": 5.702,
+        "end_s": 5.84,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "哈",
+        "start_s": 5.842,
+        "end_s": 6,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "顿",
+        "start_s": 6.037,
+        "end_s": 6.16,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "的",
+        "start_s": 6.191,
+        "end_s": 6.285,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "旧",
+        "start_s": 6.285,
+        "end_s": 6.48,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "水",
+        "start_s": 6.48,
+        "end_s": 6.64,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "泥",
+        "start_s": 6.64,
+        "end_s": 6.805,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，\n修",
+        "start_s": 6.976,
+        "end_s": 7.108,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "好",
+        "start_s": 7.108,
+        "end_s": 7.28,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "你的",
+        "start_s": 7.292,
+        "end_s": 7.52,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "电",
+        "start_s": 7.546,
+        "end_s": 7.76,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "机",
+        "start_s": 7.771,
+        "end_s": 7.887,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，转",
+        "start_s": 7.887,
+        "end_s": 8.08,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "头",
+        "start_s": 8.09,
+        "end_s": 8.24,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "赖",
+        "start_s": 8.259,
+        "end_s": 8.4,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "掉",
+        "start_s": 8.439,
+        "end_s": 8.604,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "五",
+        "start_s": 8.604,
+        "end_s": 8.754,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "万",
+        "start_s": 8.754,
+        "end_s": 8.914,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "的",
+        "start_s": 8.969,
+        "end_s": 9,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "生",
+        "start_s": 9,
+        "end_s": 9.233,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "意",
+        "start_s": 9.266,
+        "end_s": 9.346,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "！(Pay",
+        "start_s": 9.462,
+        "end_s": 9.702,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " up",
+        "start_s": 9.793,
+        "end_s": 9.815,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "!)\n一句",
+        "start_s": 9.815,
+        "end_s": 9.956,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " A",
+        "start_s": 9.956,
+        "end_s": 10.098,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "mer",
+        "start_s": 10.098,
+        "end_s": 10.24,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "ican",
+        "start_s": 10.24,
+        "end_s": 10.471,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " hum",
+        "start_s": 10.471,
+        "end_s": 10.606,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "o",
+        "start_s": 10.606,
+        "end_s": 10.686,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "r",
+        "start_s": 10.749,
+        "end_s": 10.804,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，暴",
+        "start_s": 10.804,
+        "end_s": 10.914,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "露",
+        "start_s": 10.938,
+        "end_s": 11.074,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "黑",
+        "start_s": 11.116,
+        "end_s": 11.223,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "心",
+        "start_s": 11.223,
+        "end_s": 11.393,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "的",
+        "start_s": 11.422,
+        "end_s": 11.503,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "算",
+        "start_s": 11.503,
+        "end_s": 11.711,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "计",
+        "start_s": 11.711,
+        "end_s": 11.866,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，\n雇群",
+        "start_s": 12.005,
+        "end_s": 12.354,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "门",
+        "start_s": 12.386,
+        "end_s": 12.514,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "徒",
+        "start_s": 12.533,
+        "end_s": 12.674,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "替",
+        "start_s": 12.719,
+        "end_s": 12.96,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "你署",
+        "start_s": 12.96,
+        "end_s": 13.143,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "名",
+        "start_s": 13.143,
+        "end_s": 13.273,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，疯",
+        "start_s": 13.329,
+        "end_s": 13.473,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "狂",
+        "start_s": 13.473,
+        "end_s": 13.627,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "收",
+        "start_s": 13.627,
+        "end_s": 13.793,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "割",
+        "start_s": 13.821,
+        "end_s": 13.954,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "着",
+        "start_s": 14.01,
+        "end_s": 14.018,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "专",
+        "start_s": 14.018,
+        "end_s": 14.248,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "利",
+        "start_s": 14.248,
+        "end_s": 14.415,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "！\n你的",
+        "start_s": 14.631,
+        "end_s": 14.834,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "破",
+        "start_s": 14.864,
+        "end_s": 14.994,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "烂",
+        "start_s": 15.023,
+        "end_s": 15.233,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " D",
+        "start_s": 15.254,
+        "end_s": 15.368,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": ".C",
+        "start_s": 15.368,
+        "end_s": 15.567,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": ".，跑",
+        "start_s": 15.666,
+        "end_s": 15.942,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "不出",
+        "start_s": 15.942,
+        "end_s": 16.113,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "一",
+        "start_s": 16.179,
+        "end_s": 16.273,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "英",
+        "start_s": 16.303,
+        "end_s": 16.433,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "里",
+        "start_s": 16.438,
+        "end_s": 16.561,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "就",
+        "start_s": 16.561,
+        "end_s": 16.738,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "没",
+        "start_s": 16.738,
+        "end_s": 16.907,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "力",
+        "start_s": 16.907,
+        "end_s": 17.06,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，\n引",
+        "start_s": 17.234,
+        "end_s": 17.314,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "爆",
+        "start_s": 17.325,
+        "end_s": 17.474,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "尼",
+        "start_s": 17.519,
+        "end_s": 17.597,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "亚",
+        "start_s": 17.597,
+        "end_s": 17.705,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "加",
+        "start_s": 17.705,
+        "end_s": 17.856,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "拉",
+        "start_s": 17.856,
+        "end_s": 18.034,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，让",
+        "start_s": 18.052,
+        "end_s": 18.194,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "你",
+        "start_s": 18.246,
+        "end_s": 18.354,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "见",
+        "start_s": 18.363,
+        "end_s": 18.514,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "识",
+        "start_s": 18.524,
+        "end_s": 18.604,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "真",
+        "start_s": 18.656,
+        "end_s": 18.712,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " electric",
+        "start_s": 18.712,
+        "end_s": 19.294,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "ity",
+        "start_s": 19.294,
+        "end_s": 19.534,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "！(A.",
+        "start_s": 19.567,
+        "end_s": 19.647,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "C",
+        "start_s": 19.683,
+        "end_s": 19.888,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": ".!)\n赢",
+        "start_s": 20.103,
+        "end_s": 20.183,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "不了",
+        "start_s": 20.214,
+        "end_s": 20.499,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "技",
+        "start_s": 20.499,
+        "end_s": 20.671,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "术",
+        "start_s": 20.671,
+        "end_s": 20.753,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，你",
+        "start_s": 20.816,
+        "end_s": 20.896,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "就",
+        "start_s": 20.896,
+        "end_s": 21.045,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "上",
+        "start_s": 21.045,
+        "end_s": 21.233,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "演",
+        "start_s": 21.274,
+        "end_s": 21.473,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "肮脏",
+        "start_s": 21.512,
+        "end_s": 21.672,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "的",
+        "start_s": 21.679,
+        "end_s": 21.755,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "把",
+        "start_s": 21.755,
+        "end_s": 21.954,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "戏",
+        "start_s": 21.962,
+        "end_s": 22.058,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，\n当",
+        "start_s": 22.218,
+        "end_s": 22.433,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "众电",
+        "start_s": 22.459,
+        "end_s": 22.593,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "死",
+        "start_s": 22.593,
+        "end_s": 22.737,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "大",
+        "start_s": 22.737,
+        "end_s": 22.913,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "象",
+        "start_s": 22.92,
+        "end_s": 23.054,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，还",
+        "start_s": 23.054,
+        "end_s": 23.227,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "拿",
+        "start_s": 23.227,
+        "end_s": 23.343,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "交",
+        "start_s": 23.343,
+        "end_s": 23.553,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "流",
+        "start_s": 23.559,
+        "end_s": 23.64,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "电",
+        "start_s": 23.722,
+        "end_s": 23.873,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "去",
+        "start_s": 23.894,
+        "end_s": 24.008,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "造",
+        "start_s": 24.008,
+        "end_s": 24.194,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "电",
+        "start_s": 24.229,
+        "end_s": 24.309,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "椅",
+        "start_s": 24.408,
+        "end_s": 24.488,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "！(Shame",
+        "start_s": 24.567,
+        "end_s": 24.967,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "!)\nYou",
+        "start_s": 25.062,
+        "end_s": 25.249,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " wor",
+        "start_s": 25.249,
+        "end_s": 25.357,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "shi",
+        "start_s": 25.357,
+        "end_s": 25.435,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "p",
+        "start_s": 25.435,
+        "end_s": 25.629,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " the",
+        "start_s": 25.629,
+        "end_s": 25.752,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " money",
+        "start_s": 25.752,
+        "end_s": 26.065,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，把",
+        "start_s": 26.065,
+        "end_s": 26.194,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "科",
+        "start_s": 26.212,
+        "end_s": 26.34,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "学",
+        "start_s": 26.34,
+        "end_s": 26.514,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "当",
+        "start_s": 26.544,
+        "end_s": 26.674,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "成",
+        "start_s": 26.688,
+        "end_s": 26.834,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "敛",
+        "start_s": 26.845,
+        "end_s": 26.967,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "财",
+        "start_s": 26.967,
+        "end_s": 27.138,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "机",
+        "start_s": 27.138,
+        "end_s": 27.393,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "器",
+        "start_s": 27.395,
+        "end_s": 27.475,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，\n",
+        "start_s": 27.634,
+        "end_s": 27.634,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "I",
+        "start_s": 27.655,
+        "end_s": 27.737,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " set",
+        "start_s": 27.737,
+        "end_s": 27.977,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " the",
+        "start_s": 27.984,
+        "end_s": 28.093,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " current",
+        "start_s": 28.093,
+        "end_s": 28.363,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " fre",
+        "start_s": 28.363,
+        "end_s": 28.603,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "e，",
+        "start_s": 28.674,
+        "end_s": 28.681,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "亲",
+        "start_s": 28.681,
+        "end_s": 28.834,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "手",
+        "start_s": 28.845,
+        "end_s": 28.993,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "撕",
+        "start_s": 28.993,
+        "end_s": 29.154,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "碎",
+        "start_s": 29.163,
+        "end_s": 29.314,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "千",
+        "start_s": 29.322,
+        "end_s": 29.474,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "万",
+        "start_s": 29.504,
+        "end_s": 29.625,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "专",
+        "start_s": 29.625,
+        "end_s": 29.753,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "利",
+        "start_s": 29.753,
+        "end_s": 29.954,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "契",
+        "start_s": 29.961,
+        "end_s": 30.062,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "！\n你",
+        "start_s": 30.147,
+        "end_s": 30.164,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "靠",
+        "start_s": 30.164,
+        "end_s": 30.354,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " G",
+        "start_s": 30.354,
+        "end_s": 30.593,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": ".E",
+        "start_s": 30.599,
+        "end_s": 30.753,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": ". 垄断",
+        "start_s": 30.798,
+        "end_s": 30.933,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "铜",
+        "start_s": 30.933,
+        "end_s": 31.013,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "线",
+        "start_s": 31.097,
+        "end_s": 31.177,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，数",
+        "start_s": 31.229,
+        "end_s": 31.393,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "着",
+        "start_s": 31.397,
+        "end_s": 31.544,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "带",
+        "start_s": 31.544,
+        "end_s": 31.713,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "血",
+        "start_s": 31.727,
+        "end_s": 31.873,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "的",
+        "start_s": 31.913,
+        "end_s": 31.993,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "金",
+        "start_s": 31.993,
+        "end_s": 32.193,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "币",
+        "start_s": 32.219,
+        "end_s": 32.299,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，\n我",
+        "start_s": 32.37,
+        "end_s": 32.51,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "建",
+        "start_s": 32.51,
+        "end_s": 32.739,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "高",
+        "start_s": 32.739,
+        "end_s": 32.913,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "塔",
+        "start_s": 32.969,
+        "end_s": 33.073,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "引",
+        "start_s": 33.15,
+        "end_s": 33.233,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "落",
+        "start_s": 33.257,
+        "end_s": 33.393,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "雷",
+        "start_s": 33.412,
+        "end_s": 33.553,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "霆，替",
+        "start_s": 33.618,
+        "end_s": 33.85,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "人",
+        "start_s": 33.85,
+        "end_s": 33.933,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "类",
+        "start_s": 33.933,
+        "end_s": 34.113,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "破",
+        "start_s": 34.124,
+        "end_s": 34.285,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "译天",
+        "start_s": 34.417,
+        "end_s": 34.674,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "机",
+        "start_s": 34.676,
+        "end_s": 34.791,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "！\n如今",
+        "start_s": 35.017,
+        "end_s": 35.298,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "全",
+        "start_s": 35.298,
+        "end_s": 35.473,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "球",
+        "start_s": 35.483,
+        "end_s": 35.655,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "电",
+        "start_s": 35.74,
+        "end_s": 35.861,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "网",
+        "start_s": 35.861,
+        "end_s": 35.998,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "六",
+        "start_s": 35.998,
+        "end_s": 36.193,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "十",
+        "start_s": 36.199,
+        "end_s": 36.279,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "赫",
+        "start_s": 36.294,
+        "end_s": 36.593,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "兹，全",
+        "start_s": 36.608,
+        "end_s": 36.878,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "是我的",
+        "start_s": 36.878,
+        "end_s": 37.233,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "呼吸",
+        "start_s": 37.236,
+        "end_s": 37.553,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，\n磁",
+        "start_s": 37.576,
+        "end_s": 37.713,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "场",
+        "start_s": 37.716,
+        "end_s": 37.873,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "单",
+        "start_s": 37.909,
+        "end_s": 38.033,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "位",
+        "start_s": 38.07,
+        "end_s": 38.193,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "刻",
+        "start_s": 38.216,
+        "end_s": 38.35,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "我",
+        "start_s": 38.35,
+        "end_s": 38.5,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "姓",
+        "start_s": 38.5,
+        "end_s": 38.673,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "氏",
+        "start_s": 38.679,
+        "end_s": 38.793,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，满",
+        "start_s": 38.857,
+        "end_s": 38.993,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "街",
+        "start_s": 39.007,
+        "end_s": 39.153,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "电",
+        "start_s": 39.173,
+        "end_s": 39.313,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "车",
+        "start_s": 39.35,
+        "end_s": 39.473,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "挂",
+        "start_s": 39.484,
+        "end_s": 39.633,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "我",
+        "start_s": 39.663,
+        "end_s": 39.793,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "旗",
+        "start_s": 39.817,
+        "end_s": 39.901,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "！\n满",
+        "start_s": 40.045,
+        "end_s": 40.193,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "脑",
+        "start_s": 40.232,
+        "end_s": 40.346,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "算",
+        "start_s": 40.346,
+        "end_s": 40.582,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "盘",
+        "start_s": 40.582,
+        "end_s": 40.753,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "的",
+        "start_s": 40.807,
+        "end_s": 40.807,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "账",
+        "start_s": 40.807,
+        "end_s": 41.067,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "房",
+        "start_s": 41.067,
+        "end_s": 41.184,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，哪",
+        "start_s": 41.345,
+        "end_s": 41.473,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "配",
+        "start_s": 41.513,
+        "end_s": 41.628,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "称",
+        "start_s": 41.628,
+        "end_s": 41.757,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "发",
+        "start_s": 41.757,
+        "end_s": 41.953,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "明",
+        "start_s": 41.958,
+        "end_s": 42.186,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "大帝",
+        "start_s": 42.186,
+        "end_s": 42.448,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "？\nKeep",
+        "start_s": 42.607,
+        "end_s": 42.788,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " your",
+        "start_s": 42.788,
+        "end_s": 42.923,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " dirty",
+        "start_s": 42.923,
+        "end_s": 43.276,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " p",
+        "start_s": 43.276,
+        "end_s": 43.355,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "enn",
+        "start_s": 43.355,
+        "end_s": 43.425,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "ies",
+        "start_s": 43.425,
+        "end_s": 43.537,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": ", Th",
+        "start_s": 43.537,
+        "end_s": 43.713,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "omas",
+        "start_s": 43.718,
+        "end_s": 43.804,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": ", 我",
+        "start_s": 43.804,
+        "end_s": 44.015,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "才",
+        "start_s": 44.015,
+        "end_s": 44.188,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "代",
+        "start_s": 44.188,
+        "end_s": 44.353,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "表",
+        "start_s": 44.354,
+        "end_s": 44.47,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " history",
+        "start_s": 44.47,
+        "end_s": 45.026,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "！(Facts",
+        "start_s": 45.026,
+        "end_s": 45.426,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "!)\n\nWelcome",
+        "start_s": 54.885,
+        "end_s": 55.41,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " to",
+        "start_s": 55.41,
+        "end_s": 55.513,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " Wall",
+        "start_s": 55.513,
+        "end_s": 55.701,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " St",
+        "start_s": 55.701,
+        "end_s": 55.818,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "re",
+        "start_s": 55.818,
+        "end_s": 56.033,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "et",
+        "start_s": 56.114,
+        "end_s": 56.123,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，天",
+        "start_s": 56.123,
+        "end_s": 56.354,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "真",
+        "start_s": 56.368,
+        "end_s": 56.513,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "东",
+        "start_s": 56.525,
+        "end_s": 56.823,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "欧穷",
+        "start_s": 56.823,
+        "end_s": 56.972,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "小",
+        "start_s": 56.972,
+        "end_s": 57.153,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "丑",
+        "start_s": 57.161,
+        "end_s": 57.313,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "！(Ha",
+        "start_s": 57.399,
+        "end_s": 57.559,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "!)\n没",
+        "start_s": 57.574,
+        "end_s": 57.713,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "签",
+        "start_s": 57.725,
+        "end_s": 57.873,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "白",
+        "start_s": 57.892,
+        "end_s": 58.033,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "纸",
+        "start_s": 58.063,
+        "end_s": 58.121,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "黑",
+        "start_s": 58.121,
+        "end_s": 58.273,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "字",
+        "start_s": 58.326,
+        "end_s": 58.406,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，凭",
+        "start_s": 58.42,
+        "end_s": 58.593,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "嘴",
+        "start_s": 58.597,
+        "end_s": 58.707,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "就",
+        "start_s": 58.707,
+        "end_s": 58.908,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "想",
+        "start_s": 58.908,
+        "end_s": 59.055,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "讨",
+        "start_s": 59.055,
+        "end_s": 59.233,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "五",
+        "start_s": 59.245,
+        "end_s": 59.325,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "万",
+        "start_s": 59.341,
+        "end_s": 59.473,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "报",
+        "start_s": 59.49,
+        "end_s": 59.633,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "酬",
+        "start_s": 59.66,
+        "end_s": 59.8,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "？\n这",
+        "start_s": 59.901,
+        "end_s": 59.981,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "不",
+        "start_s": 59.982,
+        "end_s": 60.113,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "叫",
+        "start_s": 60.124,
+        "end_s": 60.273,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "黑",
+        "start_s": 60.297,
+        "end_s": 60.433,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "心",
+        "start_s": 60.439,
+        "end_s": 60.573,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "算",
+        "start_s": 60.573,
+        "end_s": 60.753,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "计",
+        "start_s": 60.76,
+        "end_s": 60.873,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，这",
+        "start_s": 60.96,
+        "end_s": 61.066,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "叫",
+        "start_s": 61.066,
+        "end_s": 61.233,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "商",
+        "start_s": 61.245,
+        "end_s": 61.392,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "业",
+        "start_s": 61.392,
+        "end_s": 61.547,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "规",
+        "start_s": 61.547,
+        "end_s": 61.873,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "则",
+        "start_s": 61.904,
+        "end_s": 62.033,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "的",
+        "start_s": 62.034,
+        "end_s": 62.134,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " show",
+        "start_s": 62.134,
+        "end_s": 62.434,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，\n",
+        "start_s": 62.434,
+        "end_s": 62.434,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "光",
+        "start_s": 62.475,
+        "end_s": 62.674,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "靠",
+        "start_s": 62.675,
+        "end_s": 62.83,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "脑",
+        "start_s": 62.83,
+        "end_s": 62.993,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "子",
+        "start_s": 63.04,
+        "end_s": 63.153,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "空",
+        "start_s": 63.181,
+        "end_s": 63.313,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "想",
+        "start_s": 63.334,
+        "end_s": 63.473,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，连",
+        "start_s": 63.475,
+        "end_s": 63.633,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "顿",
+        "start_s": 63.655,
+        "end_s": 63.78,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "热",
+        "start_s": 63.78,
+        "end_s": 63.935,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "饭",
+        "start_s": 63.935,
+        "end_s": 64.114,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "都",
+        "start_s": 64.148,
+        "end_s": 64.266,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "吃",
+        "start_s": 64.266,
+        "end_s": 64.402,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "不到",
+        "start_s": 64.402,
+        "end_s": 64.753,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "口",
+        "start_s": 64.767,
+        "end_s": 64.924,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "！\n",
+        "start_s": 65.002,
+        "end_s": 65.313,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "笑",
+        "start_s": 65.319,
+        "end_s": 65.474,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "我",
+        "start_s": 65.497,
+        "end_s": 65.713,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "雇佣门",
+        "start_s": 65.726,
+        "end_s": 65.896,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "徒",
+        "start_s": 65.896,
+        "end_s": 66.008,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "？老",
+        "start_s": 66.008,
+        "end_s": 66.194,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "子",
+        "start_s": 66.238,
+        "end_s": 66.353,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "握",
+        "start_s": 66.353,
+        "end_s": 66.499,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "紧",
+        "start_s": 66.499,
+        "end_s": 66.673,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "资",
+        "start_s": 66.693,
+        "end_s": 66.868,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "本",
+        "start_s": 66.965,
+        "end_s": 67.073,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "的",
+        "start_s": 67.107,
+        "end_s": 67.221,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "咽",
+        "start_s": 67.221,
+        "end_s": 67.522,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "喉",
+        "start_s": 67.522,
+        "end_s": 67.743,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，\n留",
+        "start_s": 67.795,
+        "end_s": 67.875,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "声",
+        "start_s": 68.037,
+        "end_s": 68.154,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "机",
+        "start_s": 68.154,
+        "end_s": 68.329,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "到",
+        "start_s": 68.329,
+        "end_s": 68.513,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "电",
+        "start_s": 68.513,
+        "end_s": 68.546,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "影",
+        "start_s": 68.546,
+        "end_s": 68.753,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，全",
+        "start_s": 68.786,
+        "end_s": 68.969,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "人类",
+        "start_s": 68.969,
+        "end_s": 69.129,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "替我",
+        "start_s": 69.303,
+        "end_s": 69.439,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "买",
+        "start_s": 69.439,
+        "end_s": 69.633,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "单",
+        "start_s": 69.677,
+        "end_s": 69.793,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "低头",
+        "start_s": 69.796,
+        "end_s": 70.197,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "！(Cash",
+        "start_s": 70.408,
+        "end_s": 70.701,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "!)\n撕",
+        "start_s": 70.701,
+        "end_s": 70.834,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "碎",
+        "start_s": 70.85,
+        "end_s": 70.993,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "千",
+        "start_s": 71.009,
+        "end_s": 71.153,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "万",
+        "start_s": 71.188,
+        "end_s": 71.313,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "合",
+        "start_s": 71.33,
+        "end_s": 71.474,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "同",
+        "start_s": 71.521,
+        "end_s": 71.601,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "装",
+        "start_s": 71.652,
+        "end_s": 71.793,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "清",
+        "start_s": 71.828,
+        "end_s": 71.988,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "高",
+        "start_s": 71.988,
+        "end_s": 72.194,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，真是",
+        "start_s": 72.239,
+        "end_s": 72.361,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "年",
+        "start_s": 72.361,
+        "end_s": 72.509,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "度",
+        "start_s": 72.509,
+        "end_s": 72.64,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "大",
+        "start_s": 72.64,
+        "end_s": 72.886,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " joke",
+        "start_s": 72.886,
+        "end_s": 73.137,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，\n转",
+        "start_s": 73.137,
+        "end_s": 73.393,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "头",
+        "start_s": 73.404,
+        "end_s": 73.553,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "欠",
+        "start_s": 73.561,
+        "end_s": 73.713,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "着",
+        "start_s": 73.757,
+        "end_s": 73.873,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "旅",
+        "start_s": 73.879,
+        "end_s": 74.034,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "馆",
+        "start_s": 74.046,
+        "end_s": 74.187,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "房",
+        "start_s": 74.187,
+        "end_s": 74.353,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "租",
+        "start_s": 74.399,
+        "end_s": 74.513,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，夹",
+        "start_s": 74.515,
+        "end_s": 74.673,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "着",
+        "start_s": 74.7,
+        "end_s": 74.834,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "尾",
+        "start_s": 74.844,
+        "end_s": 74.993,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "巴",
+        "start_s": 75.02,
+        "end_s": 75.139,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "往",
+        "start_s": 75.139,
+        "end_s": 75.286,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "外",
+        "start_s": 75.286,
+        "end_s": 75.454,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "走",
+        "start_s": 75.454,
+        "end_s": 75.608,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "！\nNo",
+        "start_s": 75.608,
+        "end_s": 75.752,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " profit",
+        "start_s": 75.752,
+        "end_s": 76.115,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": ", no",
+        "start_s": 76.115,
+        "end_s": 76.275,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " power",
+        "start_s": 76.306,
+        "end_s": 76.576,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，没",
+        "start_s": 76.576,
+        "end_s": 76.742,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "钱",
+        "start_s": 76.742,
+        "end_s": 76.913,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "谁",
+        "start_s": 76.917,
+        "end_s": 77.073,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "替你",
+        "start_s": 77.107,
+        "end_s": 77.393,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "铺",
+        "start_s": 77.412,
+        "end_s": 77.553,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "电",
+        "start_s": 77.566,
+        "end_s": 77.7,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "缆沟",
+        "start_s": 77.7,
+        "end_s": 77.949,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "？\n",
+        "start_s": 77.949,
+        "end_s": 78.114,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "I",
+        "start_s": 78.167,
+        "end_s": 78.26,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " run",
+        "start_s": 78.26,
+        "end_s": 78.5,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " the",
+        "start_s": 78.502,
+        "end_s": 78.579,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " market",
+        "start_s": 78.579,
+        "end_s": 78.836,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " flow",
+        "start_s": 78.836,
+        "end_s": 79.116,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，连",
+        "start_s": 79.116,
+        "end_s": 79.223,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "摩",
+        "start_s": 79.223,
+        "end_s": 79.394,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "根",
+        "start_s": 79.408,
+        "end_s": 79.5,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "财",
+        "start_s": 79.5,
+        "end_s": 79.713,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "团",
+        "start_s": 79.74,
+        "end_s": 79.873,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "都",
+        "start_s": 79.911,
+        "end_s": 79.991,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "握",
+        "start_s": 79.999,
+        "end_s": 80.174,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "我的手",
+        "start_s": 80.174,
+        "end_s": 80.594,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "！\n你",
+        "start_s": 80.671,
+        "end_s": 80.697,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "那",
+        "start_s": 80.697,
+        "end_s": 80.818,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "沃",
+        "start_s": 80.818,
+        "end_s": 80.993,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "登",
+        "start_s": 81.047,
+        "end_s": 81.11,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "高",
+        "start_s": 81.11,
+        "end_s": 81.313,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "塔",
+        "start_s": 81.337,
+        "end_s": 81.417,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，摩",
+        "start_s": 81.468,
+        "end_s": 81.633,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "根",
+        "start_s": 81.656,
+        "end_s": 81.736,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "断",
+        "start_s": 81.745,
+        "end_s": 81.953,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "粮",
+        "start_s": 81.966,
+        "end_s": 82.114,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "立",
+        "start_s": 82.114,
+        "end_s": 82.273,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "刻",
+        "start_s": 82.3,
+        "end_s": 82.433,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "变",
+        "start_s": 82.439,
+        "end_s": 82.579,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "废",
+        "start_s": 82.579,
+        "end_s": 82.754,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "铁",
+        "start_s": 82.766,
+        "end_s": 82.89,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "收",
+        "start_s": 82.89,
+        "end_s": 83.03,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，\n晚",
+        "start_s": 83.092,
+        "end_s": 83.172,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "年",
+        "start_s": 83.21,
+        "end_s": 83.313,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "躲",
+        "start_s": 83.325,
+        "end_s": 83.474,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "进",
+        "start_s": 83.484,
+        "end_s": 83.632,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "破",
+        "start_s": 83.632,
+        "end_s": 83.793,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "房",
+        "start_s": 83.796,
+        "end_s": 83.953,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "间",
+        "start_s": 83.964,
+        "end_s": 84.067,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，对",
+        "start_s": 84.164,
+        "end_s": 84.273,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "着",
+        "start_s": 84.297,
+        "end_s": 84.34,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "白",
+        "start_s": 84.34,
+        "end_s": 84.513,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "鸽",
+        "start_s": 84.546,
+        "end_s": 84.611,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "谈",
+        "start_s": 84.611,
+        "end_s": 84.691,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "情",
+        "start_s": 84.775,
+        "end_s": 84.873,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "像",
+        "start_s": 84.873,
+        "end_s": 85.073,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "梦",
+        "start_s": 85.081,
+        "end_s": 85.233,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "游",
+        "start_s": 85.253,
+        "end_s": 85.393,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "！(Crazy",
+        "start_s": 85.568,
+        "end_s": 85.902,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "!)\nOne",
+        "start_s": 85.902,
+        "end_s": 86.079,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " per",
+        "start_s": 86.079,
+        "end_s": 86.319,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "cent",
+        "start_s": 86.331,
+        "end_s": 86.333,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " 靠",
+        "start_s": 86.333,
+        "end_s": 86.513,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "灵",
+        "start_s": 86.536,
+        "end_s": 86.654,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "感",
+        "start_s": 86.654,
+        "end_s": 86.799,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，九",
+        "start_s": 86.799,
+        "end_s": 87.073,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "十",
+        "start_s": 87.086,
+        "end_s": 87.125,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "九靠",
+        "start_s": 87.125,
+        "end_s": 87.313,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "我",
+        "start_s": 87.337,
+        "end_s": 87.466,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "资",
+        "start_s": 87.466,
+        "end_s": 87.633,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "本",
+        "start_s": 87.667,
+        "end_s": 87.775,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "运",
+        "start_s": 87.775,
+        "end_s": 87.917,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "筹",
+        "start_s": 87.917,
+        "end_s": 88.114,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，\n只",
+        "start_s": 88.131,
+        "end_s": 88.191,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "要",
+        "start_s": 88.191,
+        "end_s": 88.353,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "全",
+        "start_s": 88.354,
+        "end_s": 88.51,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "球",
+        "start_s": 88.51,
+        "end_s": 88.673,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "电",
+        "start_s": 88.726,
+        "end_s": 88.806,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "表",
+        "start_s": 88.865,
+        "end_s": 88.993,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "在",
+        "start_s": 89.026,
+        "end_s": 89.052,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "转",
+        "start_s": 89.052,
+        "end_s": 89.175,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，钞",
+        "start_s": 89.175,
+        "end_s": 89.363,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "票",
+        "start_s": 89.363,
+        "end_s": 89.493,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "就",
+        "start_s": 89.549,
+        "end_s": 89.71,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "往",
+        "start_s": 89.71,
+        "end_s": 89.873,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "我",
+        "start_s": 89.911,
+        "end_s": 90.034,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "兜",
+        "start_s": 90.041,
+        "end_s": 90.194,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "里",
+        "start_s": 90.211,
+        "end_s": 90.322,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "流",
+        "start_s": 90.322,
+        "end_s": 90.453,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "！(Cash",
+        "start_s": 90.594,
+        "end_s": 90.594,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "!)\n连",
+        "start_s": 90.594,
+        "end_s": 90.703,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "你",
+        "start_s": 90.8,
+        "end_s": 90.911,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "头",
+        "start_s": 90.911,
+        "end_s": 91.073,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "顶",
+        "start_s": 91.097,
+        "end_s": 91.177,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "这",
+        "start_s": 91.245,
+        "end_s": 91.394,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "盏",
+        "start_s": 91.395,
+        "end_s": 91.553,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "舞",
+        "start_s": 91.565,
+        "end_s": 91.698,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "台",
+        "start_s": 91.698,
+        "end_s": 91.873,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "灯",
+        "start_s": 91.918,
+        "end_s": 91.998,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，都",
+        "start_s": 92.055,
+        "end_s": 92.194,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "归",
+        "start_s": 92.232,
+        "end_s": 92.353,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "我",
+        "start_s": 92.398,
+        "end_s": 92.451,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "专",
+        "start_s": 92.451,
+        "end_s": 92.65,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "利",
+        "start_s": 92.65,
+        "end_s": 92.79,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "所有",
+        "start_s": 92.79,
+        "end_s": 93.121,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "，\nLights",
+        "start_s": 93.121,
+        "end_s": 93.453,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " out",
+        "start_s": 93.453,
+        "end_s": 93.693,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": ", l",
+        "start_s": 93.713,
+        "end_s": 93.731,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "itt",
+        "start_s": 93.731,
+        "end_s": 93.891,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "le",
+        "start_s": 93.891,
+        "end_s": 94.051,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " geni",
+        "start_s": 94.067,
+        "end_s": 94.199,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "us",
+        "start_s": 94.199,
+        "end_s": 94.319,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": ", 我",
+        "start_s": 94.319,
+        "end_s": 94.509,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "才",
+        "start_s": 94.509,
+        "end_s": 94.673,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "是",
+        "start_s": 94.697,
+        "end_s": 94.752,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "科",
+        "start_s": 94.752,
+        "end_s": 94.913,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "技",
+        "start_s": 94.939,
+        "end_s": 95.05,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "界",
+        "start_s": 95.05,
+        "end_s": 95.233,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": "的",
+        "start_s": 95.26,
+        "end_s": 95.279,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " C",
+        "start_s": 95.279,
+        "end_s": 95.453,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": ".E",
+        "start_s": 95.453,
+        "end_s": 95.608,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": ".O",
+        "start_s": 95.608,
+        "end_s": 95.804,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": ".！(Pay",
+        "start_s": 96.04,
+        "end_s": 96.28,
+        "success": true,
+        "p_align": 1
+      },
+      {
+        "word": " me!)\n\n",
+        "start_s": 96.346,
+        "end_s": 96.568,
+        "success": true,
+        "p_align": 1
+      }
+    ]
+  },
+  "audio_analysis": {
+    "audio_id": "f73e2079-1032-493d-bf7b-f320f515f78a",
+    "beats": [
+      {
+        "time_s": 0.01125,
+        "bar_position": 1
+      },
+      {
+        "time_s": 0.64681,
+        "bar_position": 2
+      },
+      {
+        "time_s": 1.28062,
+        "bar_position": 3
+      },
+      {
+        "time_s": 1.91308,
+        "bar_position": 4
+      },
+      {
+        "time_s": 2.5446,
+        "bar_position": 1
+      },
+      {
+        "time_s": 3.17454,
+        "bar_position": 2
+      },
+      {
+        "time_s": 3.803,
+        "bar_position": 3
+      },
+      {
+        "time_s": 4.43142,
+        "bar_position": 4
+      },
+      {
+        "time_s": 5.06081,
+        "bar_position": 1
+      },
+      {
+        "time_s": 5.69025,
+        "bar_position": 2
+      },
+      {
+        "time_s": 6.32031,
+        "bar_position": 3
+      },
+      {
+        "time_s": 6.95065,
+        "bar_position": 4
+      },
+      {
+        "time_s": 7.58141,
+        "bar_position": 1
+      },
+      {
+        "time_s": 8.21244,
+        "bar_position": 2
+      },
+      {
+        "time_s": 8.84401,
+        "bar_position": 3
+      },
+      {
+        "time_s": 9.47627,
+        "bar_position": 4
+      },
+      {
+        "time_s": 10.10775,
+        "bar_position": 1
+      },
+      {
+        "time_s": 10.73981,
+        "bar_position": 2
+      },
+      {
+        "time_s": 11.37208,
+        "bar_position": 3
+      },
+      {
+        "time_s": 12.00506,
+        "bar_position": 4
+      },
+      {
+        "time_s": 12.63694,
+        "bar_position": 1
+      },
+      {
+        "time_s": 13.26888,
+        "bar_position": 2
+      },
+      {
+        "time_s": 13.90035,
+        "bar_position": 3
+      },
+      {
+        "time_s": 14.53142,
+        "bar_position": 4
+      },
+      {
+        "time_s": 15.16231,
+        "bar_position": 1
+      },
+      {
+        "time_s": 15.79267,
+        "bar_position": 2
+      },
+      {
+        "time_s": 16.42352,
+        "bar_position": 3
+      },
+      {
+        "time_s": 17.05399,
+        "bar_position": 4
+      },
+      {
+        "time_s": 17.68465,
+        "bar_position": 1
+      },
+      {
+        "time_s": 18.31533,
+        "bar_position": 2
+      },
+      {
+        "time_s": 18.94665,
+        "bar_position": 3
+      },
+      {
+        "time_s": 19.57806,
+        "bar_position": 4
+      },
+      {
+        "time_s": 20.21029,
+        "bar_position": 1
+      },
+      {
+        "time_s": 20.84223,
+        "bar_position": 2
+      },
+      {
+        "time_s": 21.47415,
+        "bar_position": 3
+      },
+      {
+        "time_s": 22.10575,
+        "bar_position": 4
+      },
+      {
+        "time_s": 22.73794,
+        "bar_position": 1
+      },
+      {
+        "time_s": 23.3705,
+        "bar_position": 2
+      },
+      {
+        "time_s": 24.00181,
+        "bar_position": 3
+      },
+      {
+        "time_s": 24.6324,
+        "bar_position": 4
+      },
+      {
+        "time_s": 25.26366,
+        "bar_position": 1
+      },
+      {
+        "time_s": 25.89433,
+        "bar_position": 2
+      },
+      {
+        "time_s": 26.52494,
+        "bar_position": 3
+      },
+      {
+        "time_s": 27.15527,
+        "bar_position": 4
+      },
+      {
+        "time_s": 27.78525,
+        "bar_position": 1
+      },
+      {
+        "time_s": 28.4156,
+        "bar_position": 2
+      },
+      {
+        "time_s": 29.0455,
+        "bar_position": 3
+      },
+      {
+        "time_s": 29.67498,
+        "bar_position": 4
+      },
+      {
+        "time_s": 30.30479,
+        "bar_position": 1
+      },
+      {
+        "time_s": 30.93375,
+        "bar_position": 2
+      },
+      {
+        "time_s": 31.56388,
+        "bar_position": 3
+      },
+      {
+        "time_s": 32.19419,
+        "bar_position": 4
+      },
+      {
+        "time_s": 32.82523,
+        "bar_position": 1
+      },
+      {
+        "time_s": 33.45669,
+        "bar_position": 2
+      },
+      {
+        "time_s": 34.08917,
+        "bar_position": 3
+      },
+      {
+        "time_s": 34.72154,
+        "bar_position": 4
+      },
+      {
+        "time_s": 35.35383,
+        "bar_position": 1
+      },
+      {
+        "time_s": 35.9866,
+        "bar_position": 2
+      },
+      {
+        "time_s": 36.61842,
+        "bar_position": 3
+      },
+      {
+        "time_s": 37.2504,
+        "bar_position": 4
+      },
+      {
+        "time_s": 37.88229,
+        "bar_position": 1
+      },
+      {
+        "time_s": 38.51381,
+        "bar_position": 2
+      },
+      {
+        "time_s": 39.14433,
+        "bar_position": 3
+      },
+      {
+        "time_s": 39.77444,
+        "bar_position": 4
+      },
+      {
+        "time_s": 40.40489,
+        "bar_position": 1
+      },
+      {
+        "time_s": 41.03525,
+        "bar_position": 2
+      },
+      {
+        "time_s": 41.66525,
+        "bar_position": 3
+      },
+      {
+        "time_s": 42.29583,
+        "bar_position": 4
+      },
+      {
+        "time_s": 42.92577,
+        "bar_position": 1
+      },
+      {
+        "time_s": 43.55577,
+        "bar_position": 2
+      },
+      {
+        "time_s": 44.18675,
+        "bar_position": 3
+      },
+      {
+        "time_s": 44.8185,
+        "bar_position": 4
+      },
+      {
+        "time_s": 45.45078,
+        "bar_position": 1
+      },
+      {
+        "time_s": 46.08429,
+        "bar_position": 2
+      },
+      {
+        "time_s": 46.71681,
+        "bar_position": 3
+      },
+      {
+        "time_s": 47.34929,
+        "bar_position": 4
+      },
+      {
+        "time_s": 47.98102,
+        "bar_position": 1
+      },
+      {
+        "time_s": 48.6126,
+        "bar_position": 2
+      },
+      {
+        "time_s": 49.24381,
+        "bar_position": 3
+      },
+      {
+        "time_s": 49.87468,
+        "bar_position": 4
+      },
+      {
+        "time_s": 50.50523,
+        "bar_position": 1
+      },
+      {
+        "time_s": 51.13735,
+        "bar_position": 2
+      },
+      {
+        "time_s": 51.76862,
+        "bar_position": 3
+      },
+      {
+        "time_s": 52.40146,
+        "bar_position": 4
+      },
+      {
+        "time_s": 53.03467,
+        "bar_position": 1
+      },
+      {
+        "time_s": 53.66748,
+        "bar_position": 2
+      },
+      {
+        "time_s": 54.30125,
+        "bar_position": 3
+      },
+      {
+        "time_s": 54.93541,
+        "bar_position": 4
+      },
+      {
+        "time_s": 55.56954,
+        "bar_position": 1
+      },
+      {
+        "time_s": 56.20319,
+        "bar_position": 2
+      },
+      {
+        "time_s": 56.83619,
+        "bar_position": 3
+      },
+      {
+        "time_s": 57.46881,
+        "bar_position": 4
+      },
+      {
+        "time_s": 58.09992,
+        "bar_position": 1
+      },
+      {
+        "time_s": 58.73254,
+        "bar_position": 2
+      },
+      {
+        "time_s": 59.36409,
+        "bar_position": 3
+      },
+      {
+        "time_s": 59.99596,
+        "bar_position": 4
+      },
+      {
+        "time_s": 60.62792,
+        "bar_position": 1
+      },
+      {
+        "time_s": 61.25967,
+        "bar_position": 2
+      },
+      {
+        "time_s": 61.89173,
+        "bar_position": 3
+      },
+      {
+        "time_s": 62.52356,
+        "bar_position": 4
+      },
+      {
+        "time_s": 63.15596,
+        "bar_position": 1
+      },
+      {
+        "time_s": 63.78825,
+        "bar_position": 2
+      },
+      {
+        "time_s": 64.42158,
+        "bar_position": 3
+      },
+      {
+        "time_s": 65.05489,
+        "bar_position": 4
+      },
+      {
+        "time_s": 65.68827,
+        "bar_position": 1
+      },
+      {
+        "time_s": 66.32215,
+        "bar_position": 2
+      },
+      {
+        "time_s": 66.955,
+        "bar_position": 3
+      },
+      {
+        "time_s": 67.58707,
+        "bar_position": 4
+      },
+      {
+        "time_s": 68.21823,
+        "bar_position": 1
+      },
+      {
+        "time_s": 68.84959,
+        "bar_position": 2
+      },
+      {
+        "time_s": 69.48071,
+        "bar_position": 3
+      },
+      {
+        "time_s": 70.11171,
+        "bar_position": 4
+      },
+      {
+        "time_s": 70.74302,
+        "bar_position": 1
+      },
+      {
+        "time_s": 71.37338,
+        "bar_position": 2
+      },
+      {
+        "time_s": 72.00398,
+        "bar_position": 3
+      },
+      {
+        "time_s": 72.63472,
+        "bar_position": 4
+      },
+      {
+        "time_s": 73.26581,
+        "bar_position": 1
+      },
+      {
+        "time_s": 73.89696,
+        "bar_position": 2
+      },
+      {
+        "time_s": 74.52823,
+        "bar_position": 3
+      },
+      {
+        "time_s": 75.16009,
+        "bar_position": 4
+      },
+      {
+        "time_s": 75.79162,
+        "bar_position": 1
+      },
+      {
+        "time_s": 76.42354,
+        "bar_position": 2
+      },
+      {
+        "time_s": 77.05473,
+        "bar_position": 3
+      },
+      {
+        "time_s": 77.68622,
+        "bar_position": 4
+      },
+      {
+        "time_s": 78.31812,
+        "bar_position": 1
+      },
+      {
+        "time_s": 78.94919,
+        "bar_position": 2
+      },
+      {
+        "time_s": 79.58067,
+        "bar_position": 3
+      },
+      {
+        "time_s": 80.21201,
+        "bar_position": 4
+      },
+      {
+        "time_s": 80.84329,
+        "bar_position": 1
+      },
+      {
+        "time_s": 81.4747,
+        "bar_position": 2
+      },
+      {
+        "time_s": 82.10629,
+        "bar_position": 3
+      },
+      {
+        "time_s": 82.73723,
+        "bar_position": 4
+      },
+      {
+        "time_s": 83.36829,
+        "bar_position": 1
+      },
+      {
+        "time_s": 84.00035,
+        "bar_position": 2
+      },
+      {
+        "time_s": 84.63169,
+        "bar_position": 3
+      },
+      {
+        "time_s": 85.26298,
+        "bar_position": 4
+      },
+      {
+        "time_s": 85.89483,
+        "bar_position": 1
+      },
+      {
+        "time_s": 86.5265,
+        "bar_position": 2
+      },
+      {
+        "time_s": 87.15767,
+        "bar_position": 3
+      },
+      {
+        "time_s": 87.78973,
+        "bar_position": 4
+      },
+      {
+        "time_s": 88.42106,
+        "bar_position": 1
+      },
+      {
+        "time_s": 89.05288,
+        "bar_position": 2
+      },
+      {
+        "time_s": 89.68438,
+        "bar_position": 3
+      },
+      {
+        "time_s": 90.31565,
+        "bar_position": 4
+      },
+      {
+        "time_s": 90.94804,
+        "bar_position": 1
+      },
+      {
+        "time_s": 91.57915,
+        "bar_position": 2
+      },
+      {
+        "time_s": 92.21096,
+        "bar_position": 3
+      },
+      {
+        "time_s": 92.84171,
+        "bar_position": 4
+      },
+      {
+        "time_s": 93.47294,
+        "bar_position": 1
+      },
+      {
+        "time_s": 94.10371,
+        "bar_position": 2
+      },
+      {
+        "time_s": 94.73469,
+        "bar_position": 3
+      },
+      {
+        "time_s": 95.3635,
+        "bar_position": 4
+      },
+      {
+        "time_s": 95.99056,
+        "bar_position": 1
+      },
+      {
+        "time_s": 96.61608,
+        "bar_position": 2
+      },
+      {
+        "time_s": 97.23944,
+        "bar_position": 3
+      },
+      {
+        "time_s": 97.86138,
+        "bar_position": 4
+      }
+    ],
+    "bpm": 95,
+    "duration_s": 98.52,
+    "key": "F minor",
+    "labels": [
+      {
+        "label": "content:human_voice",
+        "probability": 0.989128
+      },
+      {
+        "label": "vocal:rap_delivery",
+        "probability": 0.981068
+      },
+      {
+        "label": "genre:hip_hop",
+        "probability": 0.903824
+      },
+      {
+        "label": "vocal:singing",
+        "probability": 0.903741
+      },
+      {
+        "label": "content:music",
+        "probability": 0.884417
+      },
+      {
+        "label": "mood:aggressive",
+        "probability": 0.855625
+      },
+      {
+        "label": "instrument:bass_instrument",
+        "probability": 0.85165
+      },
+      {
+        "label": "vocal:backing_vocals",
+        "probability": 0.681545
+      },
+      {
+        "label": "mood:energetic",
+        "probability": 0.520176
+      }
+    ],
+    "sections": [
+      {
+        "start_s": 0,
+        "end_s": 4.2,
+        "label": "A"
+      },
+      {
+        "start_s": 4.2,
+        "end_s": 45.44,
+        "label": "B"
+      },
+      {
+        "start_s": 45.44,
+        "end_s": 54.8,
+        "label": "A"
+      },
+      {
+        "start_s": 54.8,
+        "end_s": 95.44,
+        "label": "C"
+      },
+      {
+        "start_s": 95.44,
+        "end_s": 98.52,
+        "label": "A"
+      }
+    ],
+    "status": "complete",
+    "terms": [
+      "song",
+      "male vocals",
+      "rap delivery",
+      "backing vocals",
+      "bass instrument",
+      "hip hop",
+      "aggressive",
+      "energetic",
+      "95 bpm",
+      "F minor",
+      "produced audio"
+    ],
+    "time_signature": 4
+  }
+}

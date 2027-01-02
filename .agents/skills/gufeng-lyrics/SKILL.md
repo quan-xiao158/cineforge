@@ -1,6 +1,6 @@
 ---
 name: gufeng-lyrics
-description: Write, critique, score, and rewrite Chinese Gufeng lyrics and adapt them for `flow-music` (Lyria 4).
+description: Write, critique, score, and rewrite Chinese Gufeng lyrics and adapt them for `suno-music` (Suno v6.1 / v6.1-wild).
 ---
 
 # 古风歌词创作与判定标准（`gufeng-lyrics`）
@@ -38,7 +38,7 @@ description: Write, critique, score, and rewrite Chinese Gufeng lyrics and adapt
 | 言前 | `an/ian/uan/üan` | 大口外放 | 副歌爆发（**禁套餐词**） |
 | 发花 | `a/ia/ua` | 全口最响 | 群像戏腔、磅礴大气 |
 
-6. **按曲填词与 `flow-music` 适配**：贴合 BPM/小节气口（慢抒情约 `4–5s/句`，防挤拍吃字），按停顿默念查断句谐音。联动 `flow-music`（Lyria 4）时，唱腔/戏腔/情绪/停顿全进 `sections[].sound_cue`，歌词正文纯净，避或提醒生僻与多音字；**未经用户明确批准歌词与参数，禁调生成/改写工具**。
+6. **按曲填词与 `suno-music` 适配**：贴合 BPM/小节气口（慢抒情约 `4–5s/句`、单句 `7–13` 字防挤拍吃字），按停顿默念查断句谐音。联动 [suno-music](../suno-music/SKILL.md) 时，结构与戏腔/情绪演绎全用英文方括号标签（如 `[Chorus - High Peking Opera Dan falsetto belt]`，禁写圆括号舞台指示），生僻与多音字在送入 Suno 前替换为同声调常用同音字（字幕保留原字）；**未经用户明确批准歌词与参数，禁调音乐生成/改写工具**。
 
 ## 三、避坑红线速查
 

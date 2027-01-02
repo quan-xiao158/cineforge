@@ -91,7 +91,25 @@
 ---
 
 ### 附：外部 MCP 产出的统一入库规范（Local-First CAS + SQLite Catalog）
-- 凡通过外部 MCP（`flow`、`kling-ai-cn_kling-ai`、`gemini-media`）生成并确认定稿的图像、视频或云端角色/音色 ID，应统一登记入本地只读 CAS 与 SQLite 目录（`data/blobs/` + `data/catalog.db`），沉淀跨引擎 Takes 血缘与成本账本：
-  - **定稿素材入库**（角色/场景/道具/关键帧）：`uv run --no-sync cineforge asset-ingest <path> --kind <kind> --provider <flow|kling|gemini_media> [--model <model_id>] [--cost <amount> --cost-unit <unit>]`
+- 凡通过外部 MCP（`flow`、`kling-ai-cn_kling-ai`、`gemini-media`、`suno`）生成并确认定稿的图像、视频、音频母带或云端角色/音色 ID，应统一登记入本地只读 CAS 与 SQLite 目录（`data/blobs/` + `data/catalog.db`），沉淀跨引擎 Takes 血缘与成本账本：
+  - **定稿素材入库**（角色/场景/道具/关键帧/音乐母带）：`uv run --no-sync cineforge asset-ingest <path> --kind <kind> --provider <flow|kling|gemini_media|suno> [--model <model_id>] [--cost <amount> --cost-unit <unit>]`
   - **生成镜头 Take 入库**（自动创建资产 + `generation_jobs` 记录）：`uv run --no-sync cineforge take-import <path> --project <story_id> --shot <shot_id> --provider <flow|kling|gemini_media> [--model <model_id>] [--remote-id <task_id>] [--cost <amount> --cost-unit <unit>]`
   - **跨平台云端 ID 绑定**（防重复上传并按内容哈希自动失鲜）：`uv run --no-sync cineforge asset-bind <asset_id> --provider <flow|kling|volcengine> --remote-kind <remote_kind> --remote-id <remote_id>`
+
+---
+
+### 附二：抖音无水印音视频与纯净原声提取工具（`douyin_downloader`）
+- 当用户粘贴抖音分享口令或短链/直链（兼容单条视频、图文笔记与 `/music/` 音乐原声页）需提取动作参考片、分镜参考或 BGM 时，直接通过单文件工具模块 `src/cineforge/workflows/douyin_downloader.py` 非阻塞调用（免 Cookie，标准输出直接返回结构化 JSON）：
+  ```bash
+  # 1) 只读探测链接类型、作者、标题、时长与是否有官方未混音 ies-music 纯净流
+  uv run --no-sync python -m cineforge.workflows.douyin_downloader "<抖音分享口令或链接>" --inspect-only
+
+  # 2) 下载 1080p 无水印视频（图文则存全套无水印原图）和/或 MP3（-m video | audio | both）
+  uv run --no-sync python -m cineforge.workflows.douyin_downloader "<抖音分享口令或链接>" \
+    -m both --inbox "<想法名>" --sheet
+
+  # 3) 提取纯净原声 BGM 归档至 library/bgm/ 并校准至 -14 LUFS（或用 -o swaps/<job_id>/inputs 指定目录）
+  uv run --no-sync python -m cineforge.workflows.douyin_downloader "<抖音分享口令或链接>" \
+    -m audio --to-bgm --pure-bgm --lufs -14 --name "<自定义文件名前缀>"
+  ```
+- **媒体上下文卫生联动**：下载参考视频后如需在主会话查看画面，统一加 `--sheet` 并只对 JSON 返回的 `contact_sheet_jpg`（`*_sheet.jpg`）调用 `read_file`，严禁主会话直接读取 `.mp4`；需同步登记入本地 CAS 资产库时追加 `--ingest [--project <id>]`。
