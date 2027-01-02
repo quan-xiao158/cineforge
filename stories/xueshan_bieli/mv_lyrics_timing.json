@@ -1,0 +1,516 @@
+{
+  "title": "雪山别离",
+  "suno_clip_id": "df4f61dd-372a-4560-8453-46db80945e65",
+  "master_audio": "inbox/雪山别离/03_雪山别离_精剪档位2_紧凑快进版_3m44s_14LUFS.wav",
+  "master_offset_from_raw_sec": 23.71,
+  "duration_sec": 224.29,
+  "bpm": 72.5,
+  "key": "G minor",
+  "loudness_lufs": -14.0,
+  "cold_open_hook_window": {
+    "source_section": "sec_09_final_chorus",
+    "start_sec": 184.966,
+    "end_sec": 188.966,
+    "duration_sec": 4.0,
+    "note": "Zero-cost FFmpeg slice from Final Chorus Khangri la o high-note peak + 180° ridge orbit."
+  },
+  "stage0_stems": {
+    "master": {
+      "path": "inbox/雪山别离/03_雪山别离_精剪档位2_紧凑快进版_3m44s_14LUFS.wav",
+      "sample_rate": 48000,
+      "channels": 2,
+      "duration_sec": 224.29,
+      "peak_dbfs": -0.92,
+      "rms_dbfs": -16.73
+    },
+    "vocals": {
+      "path": "flow_outputs/xueshan_bieli/stems/vocals.wav",
+      "sample_rate": 44100,
+      "channels": 2,
+      "duration_sec": 224.29,
+      "peak_dbfs": -0.93,
+      "rms_dbfs": -19.3
+    },
+    "no_vocals": {
+      "path": "flow_outputs/xueshan_bieli/stems/no_vocals.wav",
+      "sample_rate": 44100,
+      "channels": 2,
+      "duration_sec": 224.29,
+      "peak_dbfs": -0.6,
+      "rms_dbfs": -20.75
+    },
+    "poc_5s_verse1_vocals": {
+      "path": "flow_outputs/xueshan_bieli/stems/poc_5s_verse1_vocals.wav",
+      "sample_rate": 48000,
+      "channels": 1,
+      "duration_sec": 5.0,
+      "peak_dbfs": -1.08,
+      "rms_dbfs": -22.89
+    }
+  },
+  "sections": [
+    {
+      "section_id": "sec_01_intro",
+      "name": "Intro",
+      "start_sec": 0.0,
+      "end_sec": 6.695,
+      "duration_sec": 6.695,
+      "line_ids": [],
+      "description": "寒风、单声铜钵、孤寂藏骨笛前奏"
+    },
+    {
+      "section_id": "sec_02_verse1",
+      "name": "Verse 1",
+      "start_sec": 6.695,
+      "end_sec": 31.731,
+      "duration_sec": 25.036,
+      "line_ids": [
+        "L01",
+        "L02",
+        "L03",
+        "L04"
+      ],
+      "description": "近麦气声主歌，稀疏伴奏，交代经幡、铜铃、雪阶与松林"
+    },
+    {
+      "section_id": "sec_03_prechorus1",
+      "name": "Pre-Chorus 1",
+      "start_sec": 31.731,
+      "end_sec": 59.544,
+      "duration_sec": 27.813,
+      "line_ids": [
+        "L05",
+        "L06",
+        "L07",
+        "L08"
+      ],
+      "description": "情绪递进，戏腔滑音，末句后鼓声骤停 3.13s 留白蓄力"
+    },
+    {
+      "section_id": "sec_04_chorus1",
+      "name": "Chorus 1",
+      "start_sec": 59.544,
+      "end_sec": 83.838,
+      "duration_sec": 24.294,
+      "line_ids": [
+        "L09",
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14"
+      ],
+      "description": "爆发高亢藏族长调，战鼓齐鸣，宽阔山谷混响"
+    },
+    {
+      "section_id": "sec_05_interlude",
+      "name": "Instrumental Interlude",
+      "start_sec": 83.838,
+      "end_sec": 112.38,
+      "duration_sec": 28.542,
+      "line_ids": [],
+      "description": "悲怆藏骨笛独奏与深沉大鼓间奏（日转夜蒙太奇高光段）"
+    },
+    {
+      "section_id": "sec_06_verse2",
+      "name": "Verse 2",
+      "start_sec": 112.38,
+      "end_sec": 137.547,
+      "duration_sec": 25.167,
+      "line_ids": [
+        "L15",
+        "L16",
+        "L17",
+        "L18"
+      ],
+      "description": "半拍内敛叙事主歌：酥油灯、冷茶、旧围巾搭鞍头、雪线云层"
+    },
+    {
+      "section_id": "sec_07_prechorus2",
+      "name": "Pre-Chorus 2",
+      "start_sec": 137.547,
+      "end_sec": 165.047,
+      "duration_sec": 27.5,
+      "line_ids": [
+        "L19",
+        "L20",
+        "L21",
+        "L22"
+      ],
+      "description": "守望张力递进，末句后 3.11s 骤静悬停"
+    },
+    {
+      "section_id": "sec_08_bridge",
+      "name": "Bridge",
+      "start_sec": 165.047,
+      "end_sec": 184.966,
+      "duration_sec": 19.919,
+      "line_ids": [
+        "L23",
+        "L24",
+        "L25"
+      ],
+      "description": "空灵清唱与铜钵共振：春溪融雪、未说出口的爱、Khangri la o 引爆"
+    },
+    {
+      "section_id": "sec_09_final_chorus",
+      "name": "Final Chorus",
+      "start_sec": 184.966,
+      "end_sec": 210.3,
+      "duration_sec": 25.334,
+      "line_ids": [
+        "L26",
+        "L27",
+        "L28",
+        "L29",
+        "L30",
+        "L31"
+      ],
+      "description": "全曲情绪巅峰，全编战鼓与骨笛齐鸣，预埋 4s 冷开场 Hook 源片段"
+    },
+    {
+      "section_id": "sec_10_outro",
+      "name": "Outro",
+      "start_sec": 210.3,
+      "end_sec": 224.29,
+      "duration_sec": 13.99,
+      "line_ids": [
+        "L32",
+        "L33"
+      ],
+      "description": "褪尽伴奏耳语收束：没留住今生 / 6.60s 风雪留白 / 我就等来世"
+    }
+  ],
+  "lines": [
+    {
+      "line_id": "L01",
+      "index": 1,
+      "text": "经幡在雪风里停住了声",
+      "raw_aligned_text": "经幡在雪风里停住了声",
+      "start_sec": 6.695,
+      "end_sec": 11.663,
+      "duration_sec": 4.968,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L02",
+      "index": 2,
+      "text": "你把最后一枚铜铃留给我",
+      "raw_aligned_text": "你把最后一枚铜铃留给我",
+      "start_sec": 12.511,
+      "end_sec": 16.476,
+      "duration_sec": 3.965,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L03",
+      "index": 3,
+      "text": "大雪盖住石阶再无痕",
+      "raw_aligned_text": "大雪盖住石阶再无痕",
+      "start_sec": 19.851,
+      "end_sec": 24.908,
+      "duration_sec": 5.057,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L04",
+      "index": 4,
+      "text": "山谷里只剩风吹过松林",
+      "raw_aligned_text": "山谷里只剩风吹过松林",
+      "start_sec": 25.479,
+      "end_sec": 30.236,
+      "duration_sec": 4.757,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L05",
+      "index": 5,
+      "text": "没留住脚印我就等你看冰裂",
+      "raw_aligned_text": "没留住脚印我就等你看冰裂",
+      "start_sec": 31.731,
+      "end_sec": 36.325,
+      "duration_sec": 4.594,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L06",
+      "index": 6,
+      "text": "没留住灯火我就等你看雪落",
+      "raw_aligned_text": "没留住灯火我就等你看雪落",
+      "start_sec": 38.374,
+      "end_sec": 43.203,
+      "duration_sec": 4.829,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L07",
+      "index": 7,
+      "text": "没留住誓言我就等你看风过",
+      "raw_aligned_text": "没留住誓言我就等你看风过",
+      "start_sec": 45.005,
+      "end_sec": 49.838,
+      "duration_sec": 4.833,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L08",
+      "index": 8,
+      "text": "没留住今生我就等来世",
+      "raw_aligned_text": "没留住今生我就等来世",
+      "start_sec": 51.648,
+      "end_sec": 56.411,
+      "duration_sec": 4.763,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L09",
+      "index": 9,
+      "text": "Khangri la o",
+      "raw_aligned_text": "Khangrilao",
+      "start_sec": 59.544,
+      "end_sec": 61.837,
+      "duration_sec": 2.293,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L10",
+      "index": 10,
+      "text": "山风啊替我带走半句牵挂",
+      "raw_aligned_text": "山风啊替我带走半句牵挂",
+      "start_sec": 62.37,
+      "end_sec": 66.143,
+      "duration_sec": 3.773,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L11",
+      "index": 11,
+      "text": "冰河啊冻住眼角滚烫的泪",
+      "raw_aligned_text": "冰河啊冻住眼角滚烫的泪",
+      "start_sec": 66.143,
+      "end_sec": 70.067,
+      "duration_sec": 3.924,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L12",
+      "index": 12,
+      "text": "Lungta la o",
+      "raw_aligned_text": "Lungtalao",
+      "start_sec": 72.783,
+      "end_sec": 75.583,
+      "duration_sec": 2.8,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L13",
+      "index": 13,
+      "text": "雪山不语却记住所有离别",
+      "raw_aligned_text": "雪山不语却记住所有离别",
+      "start_sec": 75.594,
+      "end_sec": 78.41,
+      "duration_sec": 2.816,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L14",
+      "index": 14,
+      "text": "若有来生再踏过万丈雪峰",
+      "raw_aligned_text": "若有来生再踏过万丈雪峰",
+      "start_sec": 78.902,
+      "end_sec": 83.838,
+      "duration_sec": 4.936,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L15",
+      "index": 15,
+      "text": "酥油灯在夜里明灭几回",
+      "raw_aligned_text": "酥油灯在夜里明灭几回",
+      "start_sec": 112.38,
+      "end_sec": 117.58,
+      "duration_sec": 5.2,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L16",
+      "index": 16,
+      "text": "铜壶里温热的茶已经冷透",
+      "raw_aligned_text": "铜壶里温热的茶已经冷透",
+      "start_sec": 118.197,
+      "end_sec": 122.79,
+      "duration_sec": 4.593,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L17",
+      "index": 17,
+      "text": "我把你的旧围巾搭上鞍头",
+      "raw_aligned_text": "我把你的旧围巾搭上鞍头",
+      "start_sec": 124.804,
+      "end_sec": 130.727,
+      "duration_sec": 5.923,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L18",
+      "index": 18,
+      "text": "抬眼看雪线之上云层游走",
+      "raw_aligned_text": "抬眼看雪线之上云层游走",
+      "start_sec": 131.358,
+      "end_sec": 136.304,
+      "duration_sec": 4.946,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L19",
+      "index": 19,
+      "text": "等不到归人我就等灯芯燃完",
+      "raw_aligned_text": "等不到归人我就等灯芯燃完",
+      "start_sec": 137.547,
+      "end_sec": 142.334,
+      "duration_sec": 4.787,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L20",
+      "index": 20,
+      "text": "等不到回音我就等云开雾散",
+      "raw_aligned_text": "等不到回音我就等云开雾散",
+      "start_sec": 144.108,
+      "end_sec": 148.861,
+      "duration_sec": 4.753,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L21",
+      "index": 21,
+      "text": "等不到相见我就把铜铃握暖",
+      "raw_aligned_text": "等不到相见我就把铜铃握暖",
+      "start_sec": 150.738,
+      "end_sec": 155.429,
+      "duration_sec": 4.691,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L22",
+      "index": 22,
+      "text": "等不到归期我就守雪原",
+      "raw_aligned_text": "等不到归期我就守雪原",
+      "start_sec": 157.299,
+      "end_sec": 161.937,
+      "duration_sec": 4.638,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L23",
+      "index": 23,
+      "text": "冰雪会融化成春天的溪水",
+      "raw_aligned_text": "冰雪会融化成春天的溪水",
+      "start_sec": 165.047,
+      "end_sec": 171.068,
+      "duration_sec": 6.021,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L24",
+      "index": 24,
+      "text": "所有未说出口的爱都在风里",
+      "raw_aligned_text": "所有未说出口的爱都在风里",
+      "start_sec": 171.586,
+      "end_sec": 179.622,
+      "duration_sec": 8.036,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L25",
+      "index": 25,
+      "text": "Khangri la o",
+      "raw_aligned_text": "Khangrilao",
+      "start_sec": 183.999,
+      "end_sec": 184.944,
+      "duration_sec": 0.945,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L26",
+      "index": 26,
+      "text": "Khangri la o",
+      "raw_aligned_text": "Khangrilao",
+      "start_sec": 184.966,
+      "end_sec": 187.465,
+      "duration_sec": 2.499,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L27",
+      "index": 27,
+      "text": "山风啊替我带走半句牵挂",
+      "raw_aligned_text": "山风啊替我带走半句牵挂",
+      "start_sec": 187.65,
+      "end_sec": 191.344,
+      "duration_sec": 3.694,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L28",
+      "index": 28,
+      "text": "冰河啊冻住眼角滚烫的泪",
+      "raw_aligned_text": "冰河啊冻住眼角滚烫的泪",
+      "start_sec": 191.344,
+      "end_sec": 195.049,
+      "duration_sec": 3.705,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L29",
+      "index": 29,
+      "text": "Lungta la o",
+      "raw_aligned_text": "Lungtalao",
+      "start_sec": 197.104,
+      "end_sec": 198.746,
+      "duration_sec": 1.642,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L30",
+      "index": 30,
+      "text": "雪山不语却记住所有离别",
+      "raw_aligned_text": "雪山不语却记住所有离别",
+      "start_sec": 200.718,
+      "end_sec": 203.499,
+      "duration_sec": 2.781,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L31",
+      "index": 31,
+      "text": "若有来生再踏过万丈雪峰",
+      "raw_aligned_text": "若有来生再踏过万丈雪峰",
+      "start_sec": 204.095,
+      "end_sec": 208.719,
+      "duration_sec": 4.624,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L32",
+      "index": 32,
+      "text": "没留住今生",
+      "raw_aligned_text": "没留住今生",
+      "start_sec": 210.3,
+      "end_sec": 211.917,
+      "duration_sec": 1.617,
+      "all_words_aligned": true
+    },
+    {
+      "line_id": "L33",
+      "index": 33,
+      "text": "我就等来世",
+      "raw_aligned_text": "我就等来世",
+      "start_sec": 218.517,
+      "end_sec": 220.729,
+      "duration_sec": 2.212,
+      "all_words_aligned": true
+    }
+  ]
+}
